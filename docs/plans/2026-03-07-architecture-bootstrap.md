@@ -30,29 +30,108 @@ look good — readable typography, proper spacing, correct colors.
 
 ---
 
-## Architecture: The CUBE Stack
+## Architecture: Seven Files, Seven Layers
 
-Seven cascade layers, loaded in order (last wins):
+There are seven CSS files. The order is not alphabetical, not
+arbitrary, and not negotiable. Each file depends on the one
+before it, and the browser enforces this through cascade layers.
 
 ```
 @layer reset, tokens, globals, composition, blocks, utilities, exceptions;
 ```
 
-| Layer | File | Purpose | What belongs | What doesn't |
-|-------|------|---------|--------------|--------------|
-| **reset** | `reset.css` | Level playing field | Box-sizing, margin zero, font inherit | Opinions, colors, tokens |
-| **tokens** | `tokens.css` | Raw values + semantic aliases | 3-tier custom properties | Selectors, rulesets |
-| **globals** | `globals.css` | Base element styles | body font/color/bg, heading sizes, link colors, flow rhythm, focus rings | Classes, component-specific rules |
+### 1. `reset.css` — the level playing field
 
-**Why reset and globals are separate files:** Reset is project-agnostic — the
-same file in every project, copied wholesale, never references tokens. Globals
-is the first file that makes decisions specific to this project: this font,
-this color, this heading scale. If the token vocabulary changes, globals
-changes. Reset doesn't.
-| **composition** | `composition.css` | Layout primitives (Every Layout) | Geometry only: display, flex, grid, gap, margin, padding | Color, background, shadow, font, border-color |
-| **blocks** | `blocks.css` | Component-scoped styles | The leftover details after globals+composition+utilities | Data-attribute selectors (those go in exceptions) |
-| **utilities** | `utilities.css` | Named intents, one job each | Token appliers + interaction vocabulary | Multi-property component rules |
-| **exceptions** | `exceptions.css` | Data-attribute state variations | `[data-status]`, `[data-state]`, `[data-variant]` selectors | Layout properties (display, grid, flex, gap) |
+Depends on: nothing.
+
+Strips browser defaults. Box-sizing, margin zero, font inheritance.
+This file is the same in every project. It has no opinions, no
+tokens, no knowledge of what application it serves. You copy it
+wholesale and never touch it.
+
+### 2. `tokens.css` — every raw value, in one place
+
+Depends on: nothing.
+
+Three tiers of custom properties on `:root`. Primitives are
+meaningless names holding raw values (`--neutral-50: #F3F3F7`).
+Semantic tokens are intent names pointing at primitives
+(`--color-surface: var(--neutral-50)`). Component tokens are
+scoped to a block and reference semantics — earned, not premature.
+
+This file has no selectors. No rulesets. Just declarations. It
+sits between reset and globals because globals needs to reference
+it. It sits after reset because tokens are opinions, and reset
+has none.
+
+### 3. `globals.css` — what bare HTML looks like
+
+Depends on: tokens.
+
+The first file that makes project-specific decisions. It applies
+tokens to base HTML elements: body gets the font, headings get
+sizes, links get the brand color, focus gets a ring. After this
+file loads, a page with zero classes already looks good.
+
+This is not a CUBE layer — CUBE has four letters, and this isn't
+one of them. It's the CSS foundation that CUBE sits on top of.
+It's separate from reset because reset doesn't know tokens exist.
+It's separate from tokens because tokens are declarations and
+globals applies them. The three files can't merge without
+breaking the dependency chain.
+
+### 4. `composition.css` — Composition (the C)
+
+Depends on: tokens.
+
+Layout primitives from Every Layout: flow, stack, cluster, grid,
+sidebar, center, region. Geometry only — display, flex, grid, gap,
+margin, padding. Never color, background, shadow, or font.
+
+Comes after globals so composition classes override global element
+styles. When a heading inside a `.stack` needs different spacing
+than the global `* + *` rule, composition wins.
+
+### 5. `blocks.css` — Block (the B)
+
+Depends on: tokens, composition.
+
+Component-scoped styles: card, badge, button, input, table. By the
+time globals, composition, and utilities have done their work,
+blocks are tiny. A card is padding, border-radius, and a border.
+That's it.
+
+Comes after composition so block-specific layout overrides
+composition defaults when a component needs its own internal
+structure.
+
+### 6. `utilities.css` — Utility (the U)
+
+Depends on: tokens.
+
+Two kinds: token appliers (`.text-caption`, `.surface-raised`) and
+the named interaction vocabulary (`.hover-lift`, `.status-tinted`,
+`.active-press`). One job each.
+
+Comes after blocks so utilities override block defaults. You write
+`.card` with its default appearance, then add `.hover-lift` to
+layer on behavior. If blocks came after utilities, the block would
+always win and utilities would be dead code.
+
+### 7. `exceptions.css` — Exception (the E)
+
+Depends on: tokens, utilities.
+
+The only place where data drives visuals. Every selector targets
+a `[data-*]` attribute. Exceptions set `--status-color`, which
+utilities like `.status-tinted` consume.
+
+Last because exceptions are the final word. When
+`data-status="error"` is set, it overrides everything — the
+block's default, the utility's default, everything. If exceptions
+weren't last, a lower-priority rule could override a data-driven
+state, and the whole point of separating data from presentation
+falls apart.
 
 ### How the layers interact
 
