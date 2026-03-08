@@ -8,7 +8,8 @@
  *           position, align-items, justify-content, overflow, aspect-ratio
  *
  * BANNED:   color, background, border-color, box-shadow, font-*,
- *           opacity, transform (visual), text-*, fill, stroke
+ *           opacity, transform (visual), text-*, fill, stroke,
+ *           numeric literals (values come from consumers)
  *
  * Every composition is a reusable layout pattern, not a component.
  * Components live in blocks.css and USE compositions.
@@ -18,7 +19,7 @@
 /* ── Flow: vertical rhythm between siblings ── */
 
 .flow > * + * {
-  margin-block-start: var(--flow-space, var(--space-block));
+  margin-block-start: var(--flow-space);
 }
 
 
@@ -27,7 +28,7 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--stack-gap, var(--space-block));
+  gap: var(--stack-gap);
 }
 
 
@@ -37,7 +38,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--cluster-gap, var(--space-element));
+  gap: var(--cluster-gap);
 }
 
 
@@ -46,42 +47,33 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(
-    auto-fill,
-    minmax(var(--grid-min, 16rem), 1fr)
+    auto-fit,
+    minmax(var(--grid-min), 1fr)
   );
-  gap: var(--grid-gap, var(--space-block));
+  gap: var(--grid-gap);
 }
 
 
-/* ── Sidebar: main + sidebar layout ── */
+/* ── Bottombar: content above, bar pinned below ── */
 
-.sidebar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sidebar-gap, var(--space-block));
-}
-
-.sidebar > :first-child {
-  flex-grow: 1;
-}
-
-.sidebar > :last-child {
-  flex-basis: var(--sidebar-width, 20rem);
-  flex-grow: 999;
+.bottombar {
+  display: grid;
+  grid-template-rows: var(--bottombar-main) var(--bottombar-height);
+  gap: var(--bottombar-gap);
 }
 
 
 /* ── Center: max-width + auto margins ── */
 
 .center {
-  max-width: var(--center-max, 72rem);
+  max-width: var(--center-max);
   margin-inline: auto;
-  padding-inline: var(--space-block);
+  padding-inline: var(--center-padding);
 }
 
 
 /* ── Region: vertical section spacing ── */
 
 .region {
-  padding-block: var(--space-section);
+  padding-block: var(--region-padding);
 }

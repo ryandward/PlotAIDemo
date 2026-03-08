@@ -13,7 +13,7 @@
  *
  * Rules:
  *   1. Every selector here targets a [data-*] attribute.
- *   2. Reference SEMANTIC or COMPONENT tokens only.
+ *   2. Reference intent aliases only. Never raw values.
  *   3. Set properties on the [data-*] CONTAINER.
  *      Let children inherit via currentColor / inherit.
  *   4. No layout properties here (display, grid, flex, gap).
@@ -107,6 +107,34 @@
 
 [data-priority="low"] {
   --status-color: var(--color-text-muted);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Chevron rotation
+ * ═══════════════════════════════════════════ */
+
+.chevron[data-expanded="true"] {
+  transform: rotate(180deg);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Tab button active state
+ * ═══════════════════════════════════════════ */
+
+.tab-btn[data-active="true"] {
+  border-bottom: 2px solid var(--color-interactive);
+  color: var(--color-text);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Input error state
+ * ═══════════════════════════════════════════ */
+
+.input[data-error] {
+  border-color: color-mix(in srgb, var(--color-danger) 60%, transparent);
 }
 
 

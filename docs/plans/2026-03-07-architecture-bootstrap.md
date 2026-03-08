@@ -3,7 +3,7 @@
 ## Goal
 
 Stand up a fully-styled CSS architecture using CUBE methodology:
-cascade layers, 3-tier design tokens, global base styles, composition
+cascade layers, design tokens, global base styles, composition
 primitives, a named interaction vocabulary, and lint enforcement.
 After loading the stylesheets, a page with zero classes should already
 look good — readable typography, proper spacing, correct colors.
@@ -24,9 +24,9 @@ look good — readable typography, proper spacing, correct colors.
 3. **Enforce, don't document.** Every architectural rule that can
    be checked by a linter must be. Convention is memory. Lint is law.
 
-4. **Earn complexity.** No component tokens until a block has 3+ states.
-   No utility until 2+ blocks use the same single-property override.
-   No abstraction until the concrete pattern repeats.
+4. **Earn complexity.** No utility until 2+ blocks use the same
+   single-property override. No abstraction until the concrete
+   pattern repeats.
 
 ---
 
@@ -97,11 +97,11 @@ wholesale and never touch it.
 
 Depends on: nothing.
 
-Three tiers of custom properties on `:root`. Primitives are
-meaningless names holding raw values (`--neutral-50: #F3F3F7`).
-Semantic tokens are intent names pointing at primitives
-(`--color-surface: var(--neutral-50)`). Component tokens are
-scoped to a block and reference semantics — earned, not premature.
+A flat file of custom properties on `:root`. Raw values at the top
+(`--neutral-50: #F3F3F7`), intent-based aliases below
+(`--color-surface: var(--neutral-50)`). Aliases reference raw values
+for maintainability — change one hex, reskin the app. The cascade
+layers handle enforcement.
 
 This file has no selectors. No rulesets. Just declarations. It
 sits between reset and globals because globals needs to reference
@@ -369,24 +369,12 @@ primitives, never from domain-named CSS classes.
 
 ## The CSS Files (Already Created)
 
-### `tokens.css` — 3-Tier Design Tokens
+### `tokens.css` — Design Tokens
 
-The only file where raw values live.
-
-- **Tier 1 (Primitive):** Meaningless names, raw values.
-  `--neutral-50`, `--indigo-600`, `--shadow-md`, `--space-4`,
-  `--radius-lg`, `--duration-fast`, `--ease-out`
-
-- **Tier 2 (Semantic):** Intent names, reference primitives.
-  `--color-surface`, `--color-danger`, `--color-interactive`,
-  `--space-block`, `--radius-surface`, `--shadow-raised`,
-  `--transition-interact`
-
-- **Tier 3 (Component):** Scoped to a block, reference semantic.
-  Empty until earned. Example: `--button-bg: var(--color-interactive)`
-
-To re-skin the app, change primitive hex values. Semantic names
-stay the same. No other file touches raw values.
+The only file where raw values live. Raw values at the top,
+intent-based aliases below. Aliases reference raw values so
+you can re-skin the app by changing hex values in one place.
+The cascade layers handle which files can use what.
 
 ### `globals.css` — The Cascade Does the Work
 
@@ -478,7 +466,7 @@ Elevation comes from `.hover-lift` utility. Typography comes
 from globals. Layout comes from `.flow` or `.stack` composition.
 
 Rules:
-1. Reference semantic or component tokens only. Never primitives.
+1. Reference intent-based aliases, not raw values.
 2. No `[data-*]` selectors — those belong in exceptions.
 3. Hover/focus/active for the block itself goes here.
    Data-driven state goes in exceptions.
@@ -769,42 +757,22 @@ Every data-dependent view gets StableKit wrappers:
 
 ---
 
-## Phase 4: Component Tokens (Earned)
+## Phase 4: CI Enforcement
 
-Only when a block has 3+ visual states or the same semantic
-token appears 4+ times in one block's rules.
-
-```css
-/* tokens.css — Tier 3 */
-:root {
-  --button-bg:        var(--color-interactive);
-  --button-bg-hover:  var(--color-interactive-hover);
-  --button-text:      var(--color-text-inverse);
-  --button-radius:    var(--radius-control);
-}
-```
-
-Then blocks.css references `--button-bg` instead of
-`--color-interactive`. The indirection is earned, not premature.
-
----
-
-## Phase 5: CI Enforcement
-
-### 5.1 Pre-commit hook
+### 4.1 Pre-commit hook
 
 ```bash
 npm run lint
 npm test
 ```
 
-### 5.2 CI pipeline checks
+### 4.2 CI pipeline checks
 
 1. `npm run lint` — zero ESLint + Stylelint errors
 2. `npm test` — all tests pass
-3. Tier boundary check — no primitive references outside tokens.css
+3. Token boundary check — no raw value references outside tokens.css
 
-### 5.3 Tier boundary verification
+### 4.3 Token boundary verification
 
 ```bash
 # Should find ZERO hex values outside tokens.css:
@@ -823,7 +791,7 @@ grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.cs
 | Every Layout composition | Intrinsic layout primitives. No breakpoints, no magic numbers. Browser decides. |
 | Named interaction vocabulary | 11 utilities (hover-lift, status-tinted, etc.) prevent interaction fragmentation. |
 | Custom property contracts | Utility reads `--status-color`, consumer sets it. One utility, many colors. |
-| 3-tier tokens | Primitive → Semantic → Component. Tier boundary enforced by lint. |
+| Flat token file | Raw values + intent aliases in one file. Cascade layers handle enforcement. |
 | No Tailwind palette in JSX | Colors live in CSS, not in component classNames. |
 | No optimistic updates | $1000+ per computation. UI must not predict outcomes. |
 | StableKit for geometry | Layout shift in a data-dense app erodes trust. |

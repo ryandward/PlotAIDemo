@@ -1,0 +1,416 @@
+@import "tailwindcss";
+
+@theme {
+  /* ── Neutrals: Blue-undertone system (no zinc/slate) ── */
+  --color-background: #F3F3F7;
+  --color-foreground: #0A0A0C;
+
+  --color-card: #FFFFFF;
+  --color-card-foreground: #0A0A0C;
+
+  --color-muted: #F0F0F5;
+  --color-muted-foreground: #6E7087;
+
+  --color-border: #E4E4EC;
+
+  /* ── Brand: Indigo-violet ── */
+  --color-brand: #5B4AEE;
+  --color-brand-hover: #4D3ED6;
+  --color-brand-foreground: #FFFFFF;
+  --color-brand-from: #6366F1;
+  --color-brand-to: #8B5CF6;
+
+  /* ── Focus ring ── */
+  --color-ring: #5B4AEE;
+
+  /* ── Status (foreground / text) ── */
+  --color-success: #059669;
+  --color-warning: #D97706;
+  --color-destructive: #DC2626;
+
+  /* ── Status (badge: subtle bg + border) ── */
+  --color-success-subtle: #F0FDF6;
+  --color-success-border: #A7F3D0;
+  --color-warning-subtle: #FFFBEB;
+  --color-warning-border: #FDE68A;
+  --color-destructive-subtle: #FEF2F2;
+  --color-destructive-border: #FECACA;
+
+  /* ── Paradigm annotations (demo badges) ── */
+  --color-paradigm-spatial: #EDE9FE;
+  --color-paradigm-spatial-foreground: #6D28D9;
+  --color-paradigm-spatial-border: #DDD6FE;
+
+  --color-paradigm-temporal: #E0F2FE;
+  --color-paradigm-temporal-foreground: #0369A1;
+  --color-paradigm-temporal-border: #BAE6FD;
+
+  --color-paradigm-monotonic: #FEF3C7;
+  --color-paradigm-monotonic-foreground: #B45309;
+  --color-paradigm-monotonic-border: #FDE68A;
+
+  --color-paradigm-animation: #FFE4E6;
+  --color-paradigm-animation-foreground: #BE123C;
+  --color-paradigm-animation-border: #FECDD3;
+
+  /* ── Typography scale ── */
+  --text-display: 2rem;
+  --text-body-lg: 1.125rem;
+  --text-body-sm: 13px;
+  --text-fine: 12px;
+  --text-micro: 11px;
+  --text-nano: 10px;
+
+  /* ── Transition timing ── */
+  --ease-standard: var(--sk-ease-standard);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 200ms;
+  --duration-normal: 300ms;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+
+/* ── Card: shared surface + hover lift ────────────────────────────────────── */
+
+.sk-card {
+  border-radius: var(--radius-xl, 0.75rem);
+  border: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+  background-color: var(--color-card);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  transition: transform var(--duration-normal) var(--ease-standard),
+              box-shadow var(--duration-normal) var(--ease-standard);
+}
+
+.sk-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+}
+
+/* ── Shared typography + micro-interaction classes ────────────────────────── */
+
+.sk-heading {
+  font-size: var(--text-xl, 1.25rem);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.sk-caption {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.sk-card-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+
+.sk-badge {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border-radius: 9999px;
+  border: 1px solid;
+  padding: 0.125rem 0.625rem;
+}
+
+.sk-badge[data-variant="active"] {
+  color: var(--color-success);
+  background-color: var(--color-success-subtle);
+  border-color: var(--color-success-border);
+}
+
+.sk-badge[data-variant="trial"] {
+  color: var(--color-warning);
+  background-color: var(--color-warning-subtle);
+  border-color: var(--color-warning-border);
+}
+
+.sk-badge[data-variant="churned"] {
+  color: var(--color-destructive);
+  background-color: var(--color-destructive-subtle);
+  border-color: var(--color-destructive-border);
+}
+
+.sk-form-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-card-foreground);
+  margin-bottom: 0.25rem;
+}
+
+.sk-button {
+  border-radius: var(--radius-lg, 0.5rem);
+  padding: 0.5rem 1rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sk-button[data-variant="primary"] {
+  background-color: var(--color-brand);
+  color: var(--color-brand-foreground);
+}
+
+.sk-button[data-variant="primary"]:hover {
+  background-color: var(--color-brand-hover);
+}
+
+.sk-button[data-variant="secondary"] {
+  border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent);
+  font-weight: 500;
+  color: var(--color-muted-foreground);
+}
+
+.sk-button[data-variant="secondary"]:hover {
+  background-color: var(--color-muted);
+}
+
+/* ── SK Label (paradigm annotation badges) ────────────────────────────────── */
+
+.sk-label {
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.sk-label[data-visible="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.sk-label[data-paradigm="spatial"] {
+  color: var(--color-paradigm-spatial-foreground);
+  background-color: var(--color-paradigm-spatial);
+  border-color: var(--color-paradigm-spatial-border);
+}
+
+.sk-label[data-paradigm="temporal"] {
+  color: var(--color-paradigm-temporal-foreground);
+  background-color: var(--color-paradigm-temporal);
+  border-color: var(--color-paradigm-temporal-border);
+}
+
+.sk-label[data-paradigm="monotonic"] {
+  color: var(--color-paradigm-monotonic-foreground);
+  background-color: var(--color-paradigm-monotonic);
+  border-color: var(--color-paradigm-monotonic-border);
+}
+
+.sk-label[data-paradigm="animation"] {
+  color: var(--color-paradigm-animation-foreground);
+  background-color: var(--color-paradigm-animation);
+  border-color: var(--color-paradigm-animation-border);
+}
+
+/* ── CLS Counter rating badge ─────────────────────────────────────────────── */
+
+.sk-cls-badge[data-rating="none"],
+.sk-cls-badge[data-rating="good"] {
+  color: var(--color-success);
+  background-color: var(--color-success-subtle);
+  border-color: var(--color-success-border);
+}
+
+.sk-cls-badge[data-rating="needs-work"] {
+  color: var(--color-warning);
+  background-color: var(--color-warning-subtle);
+  border-color: var(--color-warning-border);
+}
+
+.sk-cls-badge[data-rating="poor"] {
+  color: var(--color-destructive);
+  background-color: var(--color-destructive-subtle);
+  border-color: var(--color-destructive-border);
+}
+
+/* ── Counter change sentiment ─────────────────────────────────────────────── */
+
+.sk-change[data-sentiment="positive"] {
+  color: var(--color-success);
+}
+
+.sk-change[data-sentiment="negative"] {
+  color: var(--color-destructive);
+}
+
+/* ── Form field error state ───────────────────────────────────────────────── */
+
+.sk-error-text {
+  font-size: 12px;
+  color: var(--color-destructive);
+  margin-top: 0.25rem;
+}
+
+.sk-input[data-error] {
+  border-color: color-mix(in srgb, var(--color-destructive) 60%, transparent);
+}
+
+/* ── Hero ──────────────────────────────────────────────────────────────────── */
+
+.sk-hero-glow {
+  background: radial-gradient(ellipse 70% 50% at 50% -10%, rgba(99, 102, 241, 0.07), transparent);
+}
+
+.sk-hero-pill {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* ── Mode toggle slider ───────────────────────────────────────────────────── */
+
+.sk-toggle-slider[data-enabled="true"] {
+  left: calc(50% + 2px);
+  background: linear-gradient(to right, var(--color-brand-from), var(--color-brand-to));
+  box-shadow: 0 1px 4px rgba(91, 74, 238, 0.3);
+}
+
+.sk-toggle-slider[data-enabled="false"] {
+  left: 0.25rem;
+  background-color: var(--color-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.sk-toggle-slider ~ .sk-toggle-btn[data-active="true"] {
+  color: var(--color-foreground);
+}
+
+.sk-toggle-slider ~ .sk-toggle-btn[data-active="false"] {
+  color: var(--color-muted-foreground);
+}
+
+.sk-toggle-slider[data-enabled="true"] ~ .sk-toggle-btn[data-active="true"] {
+  color: var(--color-brand-foreground);
+}
+
+/* ── Chevron rotation ────────────────────────────────────────────────────── */
+
+.sk-chevron {
+  transition: transform var(--duration-normal) var(--ease-out-expo);
+}
+
+.sk-chevron[data-expanded="true"] {
+  transform: rotate(180deg);
+}
+
+/* ── Customer card annotation ─────────────────────────────────────────────── */
+
+.sk-annotation[data-expanded="false"] {
+  opacity: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* ── Close button focus ring ──────────────────────────────────────────────── */
+
+.sk-morph-close:hover {
+  box-shadow: 0 0 0 2px rgba(91, 74, 238, 0.15);
+}
+
+.sk-transition-colors {
+  transition-property: color, background-color, border-color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-standard);
+}
+
+/* ── Canopy: frosted glass header ─────────────────────────────────────────── */
+
+.sk-canopy {
+  background-color: rgba(243, 243, 247, 0.7);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(9, 9, 11, 0.08);
+  box-shadow: 0 2px 15px -3px rgba(0, 0, 0, 0.07);
+}
+
+::selection {
+  background: var(--color-brand);
+  color: white;
+  opacity: 0.9;
+}
+
+/* ── Font-swap CLS fix ─────────────────────────────────────────────────────
+   Inter metric overrides for system fallback. Prevents layout shift when
+   the web font loads by making the fallback occupy the same geometry.
+   See: https://meowni.ca/font-style-matcher/ */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  size-adjust: 107%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+body {
+  font-family: "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: -0.011em;
+}
+
+/* ── Avatar ↔ Close morph ───────────────────────────────────────────────────
+   ON  path: LayoutView data-state drives CSS transitions on the parent wrapper.
+             Bidirectional — entrance AND exit both animate.
+   OFF path: ternary remount plays keyframe on the child element (entrance only).
+   The only structural difference: StateSwap prevents width shift. */
+
+/* OFF path: keyframe entrance on mount (no data-state ancestor) */
+.sk-morph-close {
+  animation: sk-morph-in var(--duration-normal) var(--ease-out-expo) both;
+}
+.sk-morph-avatar {
+  animation: sk-morph-avatar-in var(--duration-normal) var(--ease-out-expo) both;
+}
+
+/* ON path: suppress child keyframes — parent LayoutView handles transitions */
+[data-state] > .sk-morph-close,
+[data-state] > .sk-morph-avatar {
+  animation: none;
+}
+
+/* ON path: bidirectional morph transitions on LayoutView wrappers */
+.sk-layout-view:has(.sk-morph-close),
+.sk-layout-view:has(.sk-morph-avatar) {
+  transition: transform var(--duration-normal) var(--ease-out-expo),
+              opacity var(--duration-fast) var(--ease-standard),
+              visibility var(--duration-fast);
+}
+
+.sk-layout-view:has(.sk-morph-close)[data-state="inactive"] {
+  transform: scale(0.8) rotate(45deg);
+}
+
+.sk-layout-view:has(.sk-morph-avatar)[data-state="inactive"] {
+  transform: scale(0.85);
+}
+
+/* OFF path: keyframes (entrance only — no exit animation on unmount) */
+/* ── Tab button: active/inactive via data-attribute ── */
+
+.sk-tab-btn {
+  color: var(--color-muted-foreground);
+}
+
+.sk-tab-btn:hover {
+  color: var(--color-foreground);
+}
+
+.sk-tab-btn[data-active="true"] {
+  border-bottom: 2px solid var(--color-brand);
+  color: var(--color-foreground);
+}
+
+@keyframes sk-morph-in {
+  from { transform: scale(0.8) rotate(-45deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes sk-morph-avatar-in {
+  from { transform: scale(0.85); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}

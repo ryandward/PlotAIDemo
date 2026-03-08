@@ -1,29 +1,16 @@
 /*
- * NurtureBio CSS Architecture
+ * NurtureBio CSS Architecture — 4 layers
  *
- * CUBE CSS + 3-Tier Design Tokens + Cascade Layers
- *
- * Layer order declares cascade priority (last wins):
- *   reset       — normalize browser defaults
- *   tokens      — design tokens (primitive → semantic → component)
- *   globals     — apply tokens to base HTML elements
- *   composition — layout primitives (flow, stack, cluster, grid, sidebar)
- *   blocks      — component-scoped styles (.card, .badge, .toolbar)
- *   utilities   — single-purpose overrides + named interaction vocabulary
- *   exceptions  — data-attribute state variations ([data-status], [data-state])
- *
- * After reset + tokens + globals, a page with ZERO classes should already
- * look good: readable typography, proper spacing, correct colors.
- * Composition adds layout. Blocks add component details.
- * Utilities apply named intents. Exceptions handle state.
+ * primitives  — raw values, intent aliases, element styles
+ * composition — layout geometry only (stack, grid, cluster, sidebar)
+ * semantics   — blocks (components) + utilities (named behaviors)
+ * exceptions  — data-attribute state variations ([data-status], [data-variant])
  */
 
-@layer reset, tokens, globals, composition, blocks, utilities, exceptions;
+@layer primitives, composition, semantics, exceptions;
 
-@import "./reset.css" layer(reset);
-@import "./tokens.css" layer(tokens);
-@import "./globals.css" layer(globals);
+@import "./reset.css" layer(primitives);
+@import "./primitives.css" layer(primitives);
 @import "./composition.css" layer(composition);
-@import "./blocks.css" layer(blocks);
-@import "./utilities.css" layer(utilities);
+@import "./semantics.css" layer(semantics);
 @import "./exceptions.css" layer(exceptions);
