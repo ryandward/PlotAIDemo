@@ -1,3 +1,30 @@
+import { useEffect, useState } from "react";
+import { TissueAtlas } from "./chapters/TissueAtlas";
+import { HistoneMarks } from "./chapters/HistoneMarks";
+import { ChromatinStates } from "./chapters/ChromatinStates";
+import { VariantTracing } from "./chapters/VariantTracing";
+import { Conservation } from "./chapters/Conservation";
+import { RawData } from "./chapters/RawData";
+import { getDB } from "./lib/db";
+
+function DBStatus() {
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    getDB()
+      .then(() => setStatus("ready"))
+      .catch((e) => {
+        setStatus("error");
+        setErrorMsg(String(e));
+      });
+  }, []);
+
+  if (status === "loading") return <div className="text-caption color-muted">Initializing DuckDB WASM...</div>;
+  if (status === "error") return <div className="error-text">DuckDB init failed: {errorMsg}</div>;
+  return null;
+}
+
 export function Walkthrough() {
   return (
     <>
@@ -7,45 +34,37 @@ export function Walkthrough() {
           <a className="nav-link-chapter" href="#atlas">Tissue Atlas</a>
           <a className="nav-link-chapter" href="#histones">Histone Marks</a>
           <a className="nav-link-chapter" href="#chromatin">Chromatin States</a>
-          <a className="nav-link-chapter" href="#variants">Variant Tracing</a>
+          <a className="nav-link-chapter" href="#variants">GWAS</a>
           <a className="nav-link-chapter" href="#conservation">Conservation</a>
+          <a className="nav-link-chapter" href="#data">Raw Data</a>
         </div>
       </nav>
 
-      <main>
+      <main className="center">
+        <DBStatus />
+
         <section id="atlas" className="region">
-          <div className="stack">
-            <h2>Tissue Transcriptome Atlas</h2>
-            <p>11 tissue types profiled with integrative next-generation sequencing.</p>
-          </div>
+          <TissueAtlas />
         </section>
 
         <section id="histones" className="region">
-          <div className="stack">
-            <h2>Histone Mark Profiling</h2>
-            <p>Five histone modifications mapped across all tissue types.</p>
-          </div>
+          <HistoneMarks />
         </section>
 
         <section id="chromatin" className="region">
-          <div className="stack">
-            <h2>Chromatin States</h2>
-            <p>Distinct chromatin states deciphered from combinatorial histone patterns.</p>
-          </div>
+          <ChromatinStates />
         </section>
 
         <section id="variants" className="region">
-          <div className="stack">
-            <h2>Variant-to-Tissue Tracing</h2>
-            <p>Phenotype-associated variants traced to their tissue of origin.</p>
-          </div>
+          <VariantTracing />
         </section>
 
         <section id="conservation" className="region">
-          <div className="stack">
-            <h2>Cross-Species Conservation</h2>
-            <p>Conserved and dynamic epigenomic changes at tissue- and species-specific resolution.</p>
-          </div>
+          <Conservation />
+        </section>
+
+        <section id="data" className="region">
+          <RawData />
         </section>
       </main>
     </>

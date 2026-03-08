@@ -49,12 +49,18 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-element);
-  margin-inline-start: auto;
   padding-inline: var(--space-inline);
   padding-block: var(--space-element);
   border-radius: var(--radius-pill);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
+  cursor: pointer;
+  background-color: transparent;
+  border: 1px solid var(--color-border-frosted);
+  transition:
+    background-color var(--transition-interact),
+    color var(--transition-interact),
+    border-color var(--transition-interact);
 }
 
 
@@ -80,6 +86,7 @@
   -webkit-backdrop-filter: var(--backdrop-frosted);
   border-bottom: 1px solid var(--color-border);
   padding: var(--space-inline);
+  transition: transform var(--transition-state);
 }
 
 
@@ -241,6 +248,308 @@
 }
 
 
+/* ── Canvas Frame (visualization container) ── */
+
+.canvas-frame {
+  border-radius: var(--radius-surface);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-raised);
+  padding: var(--space-block);
+  overflow-x: auto;
+}
+
+
+/* ── Stat Value (large metric display) ── */
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: var(--text-heading);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-none);
+}
+
+
+/* ── Stat Label ── */
+
+.stat-label {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-medium);
+}
+
+
+/* ── Legend Swatch (color key indicator) ── */
+
+.legend-swatch {
+  width: var(--space-element);
+  height: var(--space-element);
+  border-radius: var(--radius-sm);
+}
+
+
+/* ── Sort Button (table column sort) ── */
+
+.sort-btn {
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+.sort-btn:hover {
+  color: var(--color-text);
+}
+
+
+/* ── Canopy (sticky instrumentation panel) ── */
+
+.canopy {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  border-left: 1px solid var(--color-border);
+  padding: var(--space-inline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-inline);
+}
+
+.canopy__section + .canopy__section {
+  border-top: 1px solid var(--color-border-frosted);
+  padding-top: var(--space-inline);
+}
+
+.canopy__label {
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-element);
+}
+
+.canopy__params {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-element);
+  align-items: center;
+  font-family: var(--font-code);
+  font-size: var(--text-caption);
+}
+
+.canopy__param-label {
+  grid-column: 1 / -1;
+  font-size: var(--text-label);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-text-muted);
+}
+
+.canopy__param-value {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  min-width: 4rem;
+}
+
+.canopy__metric {
+  font-family: var(--font-code);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.canopy__select {
+  appearance: none;
+  background-color: rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--color-border-frosted);
+  border-radius: var(--radius-control);
+  padding: var(--space-element) var(--space-inline);
+  padding-inline-end: calc(var(--space-inline) * 2);
+  font-family: var(--font-body);
+  font-size: var(--text-caption);
+  color: var(--color-text);
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' stroke='%23666' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-element) center;
+  transition: border-color var(--transition-interact);
+}
+
+.canopy__select:focus {
+  outline: none;
+  border-color: var(--color-ring);
+}
+
+
+.canopy__params input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: var(--space-1);
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius-pill);
+  border: none;
+}
+
+.canopy__params input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--white);
+  border: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+
+.canopy__params input[type="range"]::-moz-range-track {
+  height: var(--space-1);
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius-pill);
+  border: none;
+}
+
+.canopy__params input[type="range"]::-moz-range-thumb {
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--white);
+  border: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+
+/* ── Advisor Panel (chat narration) ── */
+
+.advisor {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  border-left: 1px solid var(--color-border);
+  width: 360px;
+  max-height: var(--advisor-h, 100vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.advisor__header {
+  padding: var(--space-inline);
+  flex-shrink: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  color: var(--color-text-muted);
+}
+
+.advisor__log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-inline);
+  margin: var(--space-element);
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.08);
+  border-radius: var(--radius-sm);
+}
+
+.advisor__message {
+  font-size: var(--text-caption);
+  font-family: var(--font-body);
+  color: var(--color-text);
+  line-height: var(--leading-relaxed);
+}
+
+.advisor__placeholder {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  font-style: italic;
+  margin: 0;
+}
+
+.advisor__streaming {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+
+/* ── Enrichment Track (inline data bar) ── */
+
+.enrichment-track {
+  width: var(--space-16);
+  height: var(--space-2);
+  background-color: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  position: relative;
+}
+
+.enrichment-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background-color: var(--color-accent);
+  border-radius: var(--radius-sm);
+  transition: width var(--transition-state);
+}
+
+
+/* ── Conservation Feature Label ── */
+
+.conservation-feature {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+
+/* ── Bar Track + Fill (comparison bars) ── */
+
+.bar-label {
+  color: var(--color-text-muted);
+}
+
+.bar-track {
+  width: 100%;
+  height: var(--space-2);
+  background-color: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  position: relative;
+}
+
+.bar-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  transition: width var(--transition-state);
+}
+
+.bar-fill-dog {
+  background-color: var(--color-accent);
+}
+
+.bar-fill-human {
+  background-color: var(--color-interactive-hover);
+}
+
+.bar-fill-shared {
+  background-color: var(--color-text);
+}
+
+
 /* ═══════════════════════════════════════════
  * Utilities — named intents, one job each
  *
@@ -381,6 +690,31 @@
 .hover-lift:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-raised);
+}
+
+/* ── Hover: glass specular shift ──
+   Simulates light catching the surface at a new angle.
+   Additive — does not replace existing box-shadow.
+   Contract: consumer sets --glass-specular to change the highlight. */
+
+.hover-glass {
+  position: relative;
+}
+
+.hover-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-specular,
+    linear-gradient(135deg, var(--glass-tint) 0%, transparent 60%));
+  opacity: 0;
+  transition: opacity var(--transition-interact);
+  pointer-events: none;
+}
+
+.hover-glass:hover::after {
+  opacity: 1;
 }
 
 /* ── Hover: deepen existing shadow ── */

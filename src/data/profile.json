@@ -1,0 +1,2032 @@
+{
+  "barkbase": {
+    "row_count": 65,
+    "columns": {
+      "Species": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "Canis lupus familiaris",
+          "Species"
+        ],
+        "max_length": 22,
+        "longest": "Canis lupus familiaris"
+      },
+      "Library Strategy": {
+        "type": "VARCHAR",
+        "distinct": 3,
+        "values": [
+          "ATAC-seq",
+          "Library Strategy",
+          "RNA-Seq"
+        ],
+        "max_length": 16,
+        "longest": "Library Strategy"
+      },
+      "Tissue": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "Tissue",
+          "cerebellum",
+          "colon",
+          "frontal_cortex",
+          "kidney_cortex",
+          "kidney_medulla",
+          "liver",
+          "lung",
+          "pancreas",
+          "spleen",
+          "stomach"
+        ],
+        "max_length": 14,
+        "longest": "frontal_cortex"
+      },
+      "Matched tissue": {
+        "type": "VARCHAR",
+        "distinct": 10,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "Matched tissue",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 14,
+        "longest": "Matched tissue"
+      },
+      "Experiment Accession": {
+        "type": "VARCHAR",
+        "distinct": 65,
+        "max_length": 20,
+        "longest": "Experiment Accession"
+      },
+      "Study Accession": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "SRP114662",
+          "Study Accession"
+        ],
+        "max_length": 15,
+        "longest": "Study Accession"
+      },
+      "Sample Accession": {
+        "type": "VARCHAR",
+        "distinct": 65,
+        "max_length": 16,
+        "longest": "Sample Accession"
+      },
+      "Age (year)": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "Age (year)",
+          "adult"
+        ],
+        "max_length": 10,
+        "longest": "Age (year)"
+      },
+      "Database": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "BarkBase",
+          "Database"
+        ],
+        "max_length": 8,
+        "longest": "BarkBase"
+      }
+    }
+  },
+  "chip_seq_qc": {
+    "row_count": 131,
+    "columns": {
+      "replicate": {
+        "type": "VARCHAR",
+        "distinct": 4,
+        "values": [
+          "ctl1",
+          "ctl2",
+          "rep1",
+          "rep2"
+        ],
+        "max_length": 4,
+        "longest": "rep1"
+      },
+      "title": {
+        "type": "VARCHAR",
+        "distinct": 66,
+        "max_length": 14,
+        "longest": "ChIP_CL_k27me3"
+      },
+      "dog_label": {
+        "type": "JSON",
+        "distinct": 3,
+        "values": [
+          "\"jj8\"",
+          "244",
+          "679"
+        ]
+      },
+      "dog_sex": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "F",
+          "M"
+        ],
+        "max_length": 1,
+        "longest": "M"
+      },
+      "total_reads": {
+        "type": "BIGINT",
+        "distinct": 131,
+        "min": 39658692.0,
+        "max": 102933012.0
+      },
+      "nodup_mapped_reads (mapq > 30)": {
+        "type": "BIGINT",
+        "distinct": 131,
+        "min": 10575764.0,
+        "max": 75895194.0
+      },
+      "NRF": {
+        "type": "DOUBLE",
+        "distinct": 130,
+        "min": 0.438585,
+        "max": 0.989638
+      },
+      "PBC1": {
+        "type": "DOUBLE",
+        "distinct": 131,
+        "min": 0.455765,
+        "max": 0.989631
+      },
+      "PBC2": {
+        "type": "DOUBLE",
+        "distinct": 131,
+        "min": 1.898885,
+        "max": 96.372054
+      },
+      "NSC": {
+        "type": "DOUBLE",
+        "distinct": 110,
+        "min": 1.007798,
+        "max": 1.918711
+      },
+      "RSC": {
+        "type": "DOUBLE",
+        "distinct": 110,
+        "min": 0.6692913,
+        "max": 3.82174
+      },
+      "num_peaks (each)": {
+        "type": "BIGINT",
+        "distinct": 110,
+        "min": 43462.0,
+        "max": 491091.0
+      },
+      "mean_size (each)": {
+        "type": "DOUBLE",
+        "distinct": 110,
+        "min": 184.648771753265,
+        "max": 657.440522981479
+      },
+      "num_peaks (pooled_optimal)": {
+        "type": "BIGINT",
+        "distinct": 55,
+        "min": 7863.0,
+        "max": 239795.0
+      },
+      "mean_size (pooled_optimal)": {
+        "type": "DOUBLE",
+        "distinct": 55,
+        "min": 225.156492855352,
+        "max": 1006.64765715862
+      },
+      "Pearson correlation": {
+        "type": "DOUBLE",
+        "distinct": 51,
+        "min": 0.002,
+        "max": 0.955
+      },
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "tissue": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CO",
+          "Cerebellum",
+          "Cortex",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "ST",
+          "Spleen"
+        ],
+        "max_length": 10,
+        "longest": "Cerebellum"
+      },
+      "histone_mark": {
+        "type": "VARCHAR",
+        "distinct": 6,
+        "values": [
+          "Input",
+          "k27ac",
+          "k27me3",
+          "k4me1",
+          "k4me3",
+          "k9me3"
+        ],
+        "max_length": 6,
+        "longest": "k27me3"
+      },
+      "assay": {
+        "type": "VARCHAR",
+        "distinct": 1,
+        "values": [
+          "ChIP-seq"
+        ],
+        "max_length": 8,
+        "longest": "ChIP-seq"
+      }
+    }
+  },
+  "chromatin_bed": {
+    "row_count": 4860145,
+    "columns": {
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "chrom": {
+        "type": "VARCHAR",
+        "distinct": 39,
+        "values": [
+          "chr1",
+          "chr10",
+          "chr11",
+          "chr12",
+          "chr13",
+          "chr14",
+          "chr15",
+          "chr16",
+          "chr17",
+          "chr18",
+          "chr19",
+          "chr2",
+          "chr20",
+          "chr21",
+          "chr22",
+          "chr23",
+          "chr24",
+          "chr25",
+          "chr26",
+          "chr27",
+          "chr28",
+          "chr29",
+          "chr3",
+          "chr30",
+          "chr31",
+          "chr32",
+          "chr33",
+          "chr34",
+          "chr35",
+          "chr36",
+          "chr37",
+          "chr38",
+          "chr4",
+          "chr5",
+          "chr6",
+          "chr7",
+          "chr8",
+          "chr9",
+          "chrX"
+        ],
+        "max_length": 5,
+        "longest": "chr10"
+      },
+      "start": {
+        "type": "BIGINT",
+        "distinct": 523719,
+        "min": 0.0,
+        "max": 123868800.0
+      },
+      "end": {
+        "type": "BIGINT",
+        "distinct": 523722,
+        "min": 200.0,
+        "max": 123869000.0
+      },
+      "state_name": {
+        "type": "BIGINT",
+        "distinct": 13,
+        "values": [
+          "1",
+          "10",
+          "11",
+          "12",
+          "13",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "min": 1.0,
+        "max": 13.0
+      },
+      "item_rgb": {
+        "type": "VARCHAR",
+        "distinct": 13,
+        "values": [
+          "101,68,155",
+          "115,146,70",
+          "129,173,220",
+          "147,138,83",
+          "154,115,178",
+          "184,210,154",
+          "20,116,187",
+          "203,181,69",
+          "238,54,50",
+          "243,111,42",
+          "253,189,41",
+          "255,255,255",
+          "82,139,201"
+        ],
+        "max_length": 11,
+        "longest": "255,255,255"
+      }
+    }
+  },
+  "chromatin_states": {
+    "row_count": 143,
+    "columns": {
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "state_name": {
+        "type": "VARCHAR",
+        "distinct": 13,
+        "values": [
+          "1",
+          "10",
+          "11",
+          "12",
+          "13",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "max_length": 2,
+        "longest": "10"
+      },
+      "segment_count": {
+        "type": "INTEGER",
+        "distinct": 143,
+        "min": 72.0,
+        "max": 255603.0
+      },
+      "total_bp": {
+        "type": "BIGINT",
+        "distinct": 143,
+        "min": 22800.0,
+        "max": 2257233800.0
+      }
+    }
+  },
+  "dog_gwas": {
+    "row_count": 122,
+    "columns": {
+      "id": {
+        "type": "BIGINT",
+        "distinct": 116,
+        "min": 1.0,
+        "max": 128.0
+      },
+      "survey.name": {
+        "type": "VARCHAR",
+        "distinct": 13,
+        "values": [
+          "Attitude",
+          "Body Language",
+          "Communication",
+          "Coping with the Unfamiliar",
+          "Hunting",
+          "Independence",
+          "Physical Traits",
+          "Physical Traits (subcategory)",
+          "Play",
+          "Socialization with Animals",
+          "Socialization with Humans",
+          "The Great Outdoors",
+          "The Ins and Outs"
+        ],
+        "max_length": 29,
+        "longest": "Physical Traits (subcategory)"
+      },
+      "abbr_text": {
+        "type": "VARCHAR",
+        "distinct": 122,
+        "max_length": 41,
+        "longest": "coat-color_solid-chocolate_vs_solid-black"
+      }
+    }
+  },
+  "expression_long": {
+    "row_count": 271084,
+    "columns": {
+      "gene_id": {
+        "type": "VARCHAR",
+        "distinct": 24644,
+        "max_length": 18,
+        "longest": "ENSCAFG00000000229"
+      },
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "fpkm": {
+        "type": "DOUBLE",
+        "distinct": 154154,
+        "min": 0.0,
+        "max": 14059732.08
+      }
+    }
+  },
+  "expression_wide": {
+    "row_count": 24644,
+    "columns": {
+      "gene_id": {
+        "type": "VARCHAR",
+        "distinct": 24644,
+        "max_length": 18,
+        "longest": "ENSCAFG00000000001"
+      },
+      "CL": {
+        "type": "DOUBLE",
+        "distinct": 15441,
+        "min": 0.0,
+        "max": 224796.7397
+      },
+      "CR": {
+        "type": "DOUBLE",
+        "distinct": 15473,
+        "min": 0.0,
+        "max": 119356.546
+      },
+      "CO": {
+        "type": "DOUBLE",
+        "distinct": 14130,
+        "min": 0.0,
+        "max": 688612.8385
+      },
+      "KI": {
+        "type": "DOUBLE",
+        "distinct": 14296,
+        "min": 0.0,
+        "max": 712662.995
+      },
+      "LI": {
+        "type": "DOUBLE",
+        "distinct": 13009,
+        "min": 0.0,
+        "max": 948124.1811
+      },
+      "LU": {
+        "type": "DOUBLE",
+        "distinct": 15287,
+        "min": 0.0,
+        "max": 520891.799
+      },
+      "MG": {
+        "type": "DOUBLE",
+        "distinct": 14551,
+        "min": 0.0,
+        "max": 425704.0103
+      },
+      "OV": {
+        "type": "DOUBLE",
+        "distinct": 15527,
+        "min": 0.0,
+        "max": 300038.97
+      },
+      "PA": {
+        "type": "DOUBLE",
+        "distinct": 7578,
+        "min": 0.0,
+        "max": 14059732.08
+      },
+      "SP": {
+        "type": "DOUBLE",
+        "distinct": 14798,
+        "min": 0.0,
+        "max": 155218.5539
+      },
+      "ST": {
+        "type": "DOUBLE",
+        "distinct": 14107,
+        "min": 0.0,
+        "max": 517755.9496
+      }
+    }
+  },
+  "gene_categories": {
+    "row_count": 6,
+    "columns": {
+      "category": {
+        "type": "VARCHAR",
+        "distinct": 6,
+        "values": [
+          "Expressed-In-All",
+          "Group-Enriched",
+          "Mixed",
+          "Not-Expressed",
+          "Tissue-Enhanced",
+          "Tissue-Enriched"
+        ],
+        "max_length": 16,
+        "longest": "Expressed-In-All"
+      },
+      "gene_count": {
+        "type": "INTEGER",
+        "distinct": 6,
+        "values": [
+          "1301",
+          "14413",
+          "2144",
+          "2632",
+          "4321",
+          "8536"
+        ],
+        "min": 1301.0,
+        "max": 14413.0
+      }
+    }
+  },
+  "human_gwas": {
+    "row_count": 49,
+    "columns": {
+      "Domain": {
+        "type": "VARCHAR",
+        "distinct": 12,
+        "values": [
+          "Cognitive",
+          "Connective-tissue",
+          "Dermatological",
+          "Endocrine",
+          "Gastrointestinal",
+          "Immunological",
+          "Metabolic",
+          "Neoplasms",
+          "Neurological",
+          "Psychiatric",
+          "Respiratory",
+          "Skeletal"
+        ],
+        "max_length": 17,
+        "longest": "Connective-tissue"
+      },
+      "Traits": {
+        "type": "VARCHAR",
+        "distinct": 48,
+        "values": [
+          "Alzheimer disease",
+          "Antisocial behavior",
+          "Anxious",
+          "Asthma",
+          "Basophil count",
+          "Benign neoplasm of colon rectum anus and anal canal",
+          "Blood urea nitrogen",
+          "Body mass index",
+          "Chronic kidney disease",
+          "Crohns disease",
+          "Depressive symptoms",
+          "Diabetes",
+          "Eczema",
+          "Eosinophil count",
+          "FEV1",
+          "FEV1/FVC ratio",
+          "Familial parkinson disease",
+          "Glioma",
+          "Granulocyte count",
+          "HDL cholesterol",
+          "Heigh",
+          "Hematocrit",
+          "Hemoglobin concentration",
+          "Inflammatory bowel disease",
+          "Insomnia",
+          "Insulin sensitivity index",
+          "Intelligence",
+          "LDL cholesterol",
+          "Lymphocyte count",
+          "Monocyte count",
+          "Nervous",
+          "Neuroblastoma",
+          "Neuroticism",
+          "Neutrophil count",
+          "Other and nspecified osteoarthritis",
+          "Other arthritis",
+          "Pancreatic cancer",
+          "Platelet count",
+          "Prostate cancer",
+          "Reticulocyte count",
+          "Rheumatoid arthritis",
+          "Sensitivity",
+          "Systemic lupus erythematosus",
+          "Thyroid stimulating hormone",
+          "Total\u2212cholesterol",
+          "Type 2 diabetes",
+          "Ulcerative colitis",
+          "White blood cell count"
+        ],
+        "max_length": 51,
+        "longest": "Benign neoplasm of colon rectum anus and anal canal"
+      },
+      "PMID": {
+        "type": "JSON",
+        "distinct": 27,
+        "values": [
+          "\"This-study\"",
+          "21372204",
+          "21829596",
+          "22523087",
+          "22886559",
+          "23222812",
+          "24097068",
+          "24390342",
+          "26482879",
+          "26635072",
+          "27089181",
+          "27416945",
+          "27863252",
+          "28067908",
+          "28604731",
+          "28979981",
+          "29500382",
+          "29848360",
+          "29942086",
+          "30054458",
+          "30124842",
+          "30367059",
+          "30617256",
+          "30804560",
+          "30804565",
+          "31152163",
+          "31427789"
+        ]
+      },
+      "id": {
+        "type": "BIGINT",
+        "distinct": 47,
+        "values": [
+          "1070",
+          "1079",
+          "1086",
+          "1088",
+          "1093",
+          "1135",
+          "1203",
+          "1208",
+          "2029",
+          "2030",
+          "2031",
+          "210",
+          "3328",
+          "3435",
+          "3666",
+          "3695",
+          "3700",
+          "3701",
+          "3785",
+          "3786",
+          "3841",
+          "3843",
+          "3844",
+          "3848",
+          "3853",
+          "3859",
+          "3866",
+          "3868",
+          "3869",
+          "3874",
+          "3899",
+          "3957",
+          "3994",
+          "3996",
+          "3997",
+          "4017",
+          "4043",
+          "4045",
+          "4094",
+          "4208",
+          "4210",
+          "4288",
+          "4369",
+          "55",
+          "56",
+          "65",
+          "73",
+          null
+        ],
+        "min": 55.0,
+        "max": 4369.0
+      },
+      "Year": {
+        "type": "BIGINT",
+        "distinct": 9,
+        "values": [
+          "2011",
+          "2012",
+          "2013",
+          "2014",
+          "2015",
+          "2016",
+          "2017",
+          "2018",
+          "2019"
+        ],
+        "min": 2011.0,
+        "max": 2019.0
+      },
+      "Types": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "Disease",
+          "Non-disease"
+        ],
+        "max_length": 11,
+        "longest": "Non-disease"
+      },
+      "Significance in enrichment analysis": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "No",
+          "Yes"
+        ],
+        "max_length": 3,
+        "longest": "Yes"
+      }
+    }
+  },
+  "mbd_seq_qc": {
+    "row_count": 33,
+    "columns": {
+      "replicate": {
+        "type": "VARCHAR",
+        "distinct": 3,
+        "values": [
+          "ctl1",
+          "rep1",
+          "rep2"
+        ],
+        "max_length": 4,
+        "longest": "rep1"
+      },
+      "title": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "MBD_CL",
+          "MBD_CO",
+          "MBD_CR",
+          "MBD_KI",
+          "MBD_LI",
+          "MBD_LU",
+          "MBD_MG",
+          "MBD_OV",
+          "MBD_PA",
+          "MBD_SP",
+          "MBD_ST"
+        ],
+        "max_length": 6,
+        "longest": "MBD_CL"
+      },
+      "dog_label": {
+        "type": "JSON",
+        "distinct": 3,
+        "values": [
+          "\"jj8\"",
+          "244",
+          "679"
+        ]
+      },
+      "dog_sex": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "F",
+          "M"
+        ],
+        "max_length": 1,
+        "longest": "F"
+      },
+      "total_reads": {
+        "type": "BIGINT",
+        "distinct": 33,
+        "values": [
+          "57445948",
+          "57592910",
+          "58353322",
+          "59441584",
+          "59445352",
+          "59857208",
+          "59953112",
+          "60744838",
+          "61388742",
+          "62028176",
+          "62145516",
+          "62809534",
+          "63295224",
+          "63978256",
+          "64153284",
+          "65312072",
+          "67161550",
+          "67723724",
+          "68050494",
+          "70428680",
+          "71255046",
+          "71255152",
+          "71258494",
+          "71258580",
+          "71258618",
+          "71259414",
+          "71260950",
+          "72210166",
+          "76951794",
+          "79520492",
+          "79867202",
+          "82358818",
+          "82624710"
+        ],
+        "min": 57445948.0,
+        "max": 82624710.0
+      },
+      "nodup_mapped_reads (mapq > 30)": {
+        "type": "BIGINT",
+        "distinct": 33,
+        "values": [
+          "35625076",
+          "39416718",
+          "39419150",
+          "40568888",
+          "40756070",
+          "41729554",
+          "42217878",
+          "42404736",
+          "43401386",
+          "43688082",
+          "43701920",
+          "44504974",
+          "44649142",
+          "45629328",
+          "45923054",
+          "46919580",
+          "47196108",
+          "47758792",
+          "48601936",
+          "49258868",
+          "49436538",
+          "50039050",
+          "50100974",
+          "50111574",
+          "50358524",
+          "50650964",
+          "51119122",
+          "51119972",
+          "51201568",
+          "52161254",
+          "54019594",
+          "57267704",
+          "58191558"
+        ],
+        "min": 35625076.0,
+        "max": 58191558.0
+      },
+      "NRF": {
+        "type": "DOUBLE",
+        "distinct": 33,
+        "values": [
+          "0.849814",
+          "0.850068",
+          "0.859759",
+          "0.869801",
+          "0.870928",
+          "0.872522",
+          "0.87859",
+          "0.906474",
+          "0.90758",
+          "0.908802",
+          "0.913591",
+          "0.915359",
+          "0.915956",
+          "0.920216",
+          "0.925923",
+          "0.926048",
+          "0.926964",
+          "0.930211",
+          "0.932238",
+          "0.933548",
+          "0.936438",
+          "0.936681",
+          "0.938549",
+          "0.939059",
+          "0.94344",
+          "0.94413",
+          "0.944406",
+          "0.945125",
+          "0.945282",
+          "0.946411",
+          "0.953065",
+          "0.954477",
+          "0.959169"
+        ],
+        "min": 0.849814,
+        "max": 0.959169
+      },
+      "PBC1": {
+        "type": "DOUBLE",
+        "distinct": 33,
+        "values": [
+          "0.853977",
+          "0.856927",
+          "0.86654",
+          "0.875966",
+          "0.877305",
+          "0.878695",
+          "0.880559",
+          "0.90925",
+          "0.911188",
+          "0.911312",
+          "0.916942",
+          "0.91787",
+          "0.918378",
+          "0.921321",
+          "0.926876",
+          "0.927383",
+          "0.927481",
+          "0.930258",
+          "0.933514",
+          "0.933697",
+          "0.936788",
+          "0.937502",
+          "0.938983",
+          "0.939452",
+          "0.94402",
+          "0.945052",
+          "0.945435",
+          "0.945842",
+          "0.945991",
+          "0.946799",
+          "0.953683",
+          "0.955215",
+          "0.959657"
+        ],
+        "min": 0.853977,
+        "max": 0.959657
+      },
+      "PBC2": {
+        "type": "DOUBLE",
+        "distinct": 33,
+        "values": [
+          "11.222935",
+          "11.584237",
+          "11.68877",
+          "12.27153",
+          "12.594593",
+          "12.770171",
+          "12.8785",
+          "13.650478",
+          "14.014824",
+          "14.035246",
+          "14.337518",
+          "15.104536",
+          "15.302452",
+          "15.901225",
+          "16.206926",
+          "16.49151",
+          "16.619647",
+          "18.027659",
+          "18.398601",
+          "18.430446",
+          "18.628937",
+          "18.91824",
+          "18.97859",
+          "21.883914",
+          "22.702077",
+          "25.09078",
+          "7.037851",
+          "7.310617",
+          "7.853251",
+          "8.442163",
+          "8.513462",
+          "8.549403",
+          "8.642536"
+        ],
+        "min": 7.037851,
+        "max": 25.09078
+      },
+      "NSC": {
+        "type": "DOUBLE",
+        "distinct": 22,
+        "values": [
+          "1.173755",
+          "1.213513",
+          "1.216835",
+          "1.230142",
+          "1.235496",
+          "1.282164",
+          "1.336738",
+          "1.363349",
+          "1.363512",
+          "1.368821",
+          "1.398043",
+          "1.409084",
+          "1.448966",
+          "1.45236",
+          "1.459943",
+          "1.46217",
+          "1.462189",
+          "1.489239",
+          "1.495041",
+          "1.535843",
+          "1.548981",
+          "1.906884",
+          null
+        ],
+        "min": 1.173755,
+        "max": 1.906884
+      },
+      "RSC": {
+        "type": "DOUBLE",
+        "distinct": 22,
+        "values": [
+          "1.199789",
+          "1.223927",
+          "1.282811",
+          "1.326818",
+          "1.354573",
+          "1.386488",
+          "1.397101",
+          "1.404243",
+          "1.422789",
+          "1.433769",
+          "1.434523",
+          "1.435403",
+          "1.43728",
+          "1.438008",
+          "1.448275",
+          "1.500585",
+          "1.578036",
+          "1.602188",
+          "1.628313",
+          "1.733568",
+          "1.753362",
+          "1.906588",
+          null
+        ],
+        "min": 1.199789,
+        "max": 1.906588
+      },
+      "num_peaks (each)": {
+        "type": "BIGINT",
+        "distinct": 22,
+        "values": [
+          "208100",
+          "249728",
+          "251362",
+          "291932",
+          "295981",
+          "297153",
+          "303618",
+          "305793",
+          "313868",
+          "315691",
+          "325662",
+          "340550",
+          "351100",
+          "356961",
+          "359307",
+          "367401",
+          "376263",
+          "376848",
+          "388453",
+          "395212",
+          "441958",
+          "475522",
+          null
+        ],
+        "min": 208100.0,
+        "max": 475522.0
+      },
+      "mean_size (each)": {
+        "type": "DOUBLE",
+        "distinct": 22,
+        "values": [
+          "424.07702648818",
+          "430.359158045905",
+          "447.747358684481",
+          "463.334305565924",
+          "481.944778280027",
+          "487.58816763735",
+          "495.785309016229",
+          "497.947673420763",
+          "499.592296972609",
+          "522.44414692146",
+          "524.375038378876",
+          "533.047254461972",
+          "545.98834730902",
+          "548.992262155775",
+          "569.653014889469",
+          "569.884927079352",
+          "574.128667990773",
+          "604.003223353383",
+          "623.027483435788",
+          "630.471559568029",
+          "680.413373374848",
+          "732.486144566835",
+          null
+        ],
+        "min": 424.07702648818,
+        "max": 732.486144566835
+      },
+      "num_peaks (pooled_optimal)": {
+        "type": "BIGINT",
+        "distinct": 11,
+        "values": [
+          "260977",
+          "268082",
+          "268940",
+          "271855",
+          "283049",
+          "292162",
+          "306766",
+          "307360",
+          "311374",
+          "359065",
+          "370761",
+          null
+        ],
+        "min": 260977.0,
+        "max": 370761.0
+      },
+      "mean_size (pooled_optimal)": {
+        "type": "DOUBLE",
+        "distinct": 11,
+        "values": [
+          "524.780215281355",
+          "534.537652491264",
+          "540.891361598317",
+          "542.711783188778",
+          "569.548871126526",
+          "587.910700942994",
+          "592.829013839103",
+          "631.689819290548",
+          "644.549251691827",
+          "645.478305831572",
+          "649.916370859465",
+          null
+        ],
+        "min": 524.780215281355,
+        "max": 649.916370859465
+      },
+      "Coverage": {
+        "type": "BIGINT",
+        "distinct": 11,
+        "values": [
+          "145003238",
+          "151300348",
+          "153431171",
+          "158559760",
+          "169886660",
+          "174718229",
+          "176683015",
+          "188430208",
+          "198108658",
+          "200985162",
+          "219797878",
+          null
+        ],
+        "min": 145003238.0,
+        "max": 219797878.0
+      },
+      "Pearson correlation": {
+        "type": "DOUBLE",
+        "distinct": 11,
+        "values": [
+          "0.913182729312489",
+          "0.942503076254665",
+          "0.956462028056149",
+          "0.963357911592339",
+          "0.964604518534615",
+          "0.9658958244861",
+          "0.976002536719087",
+          "0.976243429867246",
+          "0.978743894178583",
+          "0.980696320971105",
+          "0.980771406151274",
+          null
+        ],
+        "min": 0.913182729312489,
+        "max": 0.980771406151274
+      },
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "tissue": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CO",
+          "Cerebellum",
+          "Cortex",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "ST",
+          "Spleen"
+        ],
+        "max_length": 10,
+        "longest": "Cerebellum"
+      },
+      "assay": {
+        "type": "VARCHAR",
+        "distinct": 1,
+        "values": [
+          "MBD-seq"
+        ],
+        "max_length": 7,
+        "longest": "MBD-seq"
+      }
+    }
+  },
+  "methylome": {
+    "row_count": 1564925,
+    "columns": {
+      "source": {
+        "type": "VARCHAR",
+        "distinct": 3,
+        "values": [
+          "MBD_CMR_hyper.merged",
+          "MBD_tsDMR_hyper",
+          "MBD_tsDMR_hypo"
+        ],
+        "max_length": 20,
+        "longest": "MBD_CMR_hyper.merged"
+      },
+      "chrom": {
+        "type": "VARCHAR",
+        "distinct": 39,
+        "values": [
+          "chr1",
+          "chr10",
+          "chr11",
+          "chr12",
+          "chr13",
+          "chr14",
+          "chr15",
+          "chr16",
+          "chr17",
+          "chr18",
+          "chr19",
+          "chr2",
+          "chr20",
+          "chr21",
+          "chr22",
+          "chr23",
+          "chr24",
+          "chr25",
+          "chr26",
+          "chr27",
+          "chr28",
+          "chr29",
+          "chr3",
+          "chr30",
+          "chr31",
+          "chr32",
+          "chr33",
+          "chr34",
+          "chr35",
+          "chr36",
+          "chr37",
+          "chr38",
+          "chr4",
+          "chr5",
+          "chr6",
+          "chr7",
+          "chr8",
+          "chr9",
+          "chrX"
+        ],
+        "max_length": 5,
+        "longest": "chr10"
+      },
+      "start": {
+        "type": "BIGINT",
+        "distinct": 736080,
+        "min": 2.0,
+        "max": 123868702.0
+      },
+      "end": {
+        "type": "BIGINT",
+        "distinct": 720047,
+        "min": 200.0,
+        "max": 123869000.0
+      }
+    }
+  },
+  "rna_seq_qc": {
+    "row_count": 22,
+    "columns": {
+      "replicate": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "rep1",
+          "rep2"
+        ],
+        "max_length": 4,
+        "longest": "rep1"
+      },
+      "title": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "RNA_CL",
+          "RNA_CO",
+          "RNA_CR",
+          "RNA_KI",
+          "RNA_LI",
+          "RNA_LU",
+          "RNA_MG",
+          "RNA_OV",
+          "RNA_PA",
+          "RNA_SP",
+          "RNA_ST"
+        ],
+        "max_length": 6,
+        "longest": "RNA_CL"
+      },
+      "dog_label": {
+        "type": "JSON",
+        "distinct": 3,
+        "values": [
+          "\"jj8\"",
+          "244",
+          "679"
+        ]
+      },
+      "dog_sex": {
+        "type": "VARCHAR",
+        "distinct": 2,
+        "values": [
+          "F",
+          "M"
+        ],
+        "max_length": 1,
+        "longest": "M"
+      },
+      "total_reads": {
+        "type": "BIGINT",
+        "distinct": 22,
+        "values": [
+          "100999475",
+          "102269811",
+          "105483698",
+          "111185266",
+          "112850956",
+          "113231695",
+          "113807077",
+          "129535068",
+          "130025216",
+          "133868618",
+          "148466602",
+          "157570406",
+          "165149485",
+          "232791622",
+          "51768472",
+          "59302852",
+          "78149129",
+          "87094547",
+          "87136535",
+          "87400229",
+          "90019687",
+          "94430246"
+        ],
+        "min": 51768472.0,
+        "max": 232791622.0
+      },
+      "mapped_reads": {
+        "type": "BIGINT",
+        "distinct": 22,
+        "values": [
+          "100144789",
+          "103592188",
+          "109271157",
+          "110213741",
+          "110804611",
+          "111833105",
+          "127688156",
+          "128050162",
+          "132220122",
+          "146317524",
+          "155222787",
+          "163541860",
+          "231987563",
+          "49948794",
+          "57137586",
+          "76435664",
+          "84378189",
+          "84504194",
+          "85137398",
+          "88398560",
+          "91322457",
+          "99171666"
+        ],
+        "min": 49948794.0,
+        "max": 231987563.0
+      },
+      "fraction of mapq>30": {
+        "type": "DOUBLE",
+        "distinct": 22,
+        "values": [
+          "15.574694522296856",
+          "28.413068954053383",
+          "40.848839303728006",
+          "47.424835949036634",
+          "48.78503720386052",
+          "50.64533289305045",
+          "50.69536850205739",
+          "54.260612871683534",
+          "55.95489817955149",
+          "56.42858575342434",
+          "56.53938746533102",
+          "57.32476914063537",
+          "60.32355910760923",
+          "61.342521168726016",
+          "64.03887710062098",
+          "66.00617295603962",
+          "66.69668565742545",
+          "67.22389292466659",
+          "69.11149855898266",
+          "76.79196326289097",
+          "78.77853018742952",
+          "79.23305273749735"
+        ],
+        "min": 15.574694522296856,
+        "max": 79.23305273749735
+      },
+      "Pearson correlation": {
+        "type": "DOUBLE",
+        "distinct": 11,
+        "values": [
+          "0.9086495336602582",
+          "0.9128029670618978",
+          "0.9153233078877817",
+          "0.9166008937632858",
+          "0.9220953188274537",
+          "0.9258232404618995",
+          "0.9308681388344988",
+          "0.9439370991966655",
+          "0.9462914670654747",
+          "0.9523768819853572",
+          "0.9571935638288545",
+          null
+        ],
+        "min": 0.9086495336602582,
+        "max": 0.9571935638288545
+      },
+      "TIN": {
+        "type": "DOUBLE",
+        "distinct": 22,
+        "values": [
+          "59.6238062196856",
+          "65.1848024515646",
+          "69.9142223312299",
+          "70.6192961605013",
+          "71.4729533470718",
+          "75.2467248240126",
+          "76.3982804190314",
+          "76.5024803772402",
+          "78.2981760993508",
+          "78.3066130018176",
+          "79.465826614346",
+          "79.5066757383971",
+          "81.1854055480416",
+          "81.3537438377412",
+          "82.0689402547046",
+          "82.261097949629",
+          "82.4172330715087",
+          "82.5694279502621",
+          "82.7099817461684",
+          "82.8308310426753",
+          "83.062621531112",
+          "85.2471528813024"
+        ],
+        "min": 59.6238062196856,
+        "max": 85.2471528813024
+      },
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "tissue": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CO",
+          "Cerebellum",
+          "Cortex",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "ST",
+          "Spleen"
+        ],
+        "max_length": 10,
+        "longest": "Cerebellum"
+      },
+      "assay": {
+        "type": "VARCHAR",
+        "distinct": 1,
+        "values": [
+          "RNA-seq"
+        ],
+        "max_length": 7,
+        "longest": "RNA-seq"
+      }
+    }
+  },
+  "species_specific_genes": {
+    "row_count": 3370,
+    "columns": {
+      "GeneID": {
+        "type": "VARCHAR",
+        "distinct": 3370,
+        "max_length": 18,
+        "longest": "ENSCAFG00000000008"
+      },
+      "k_cluster": {
+        "type": "VARCHAR",
+        "distinct": 6,
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "max_length": 1,
+        "longest": "1"
+      },
+      "Gene name": {
+        "type": "VARCHAR",
+        "distinct": 3274,
+        "max_length": 11,
+        "longest": "C10H22orf23"
+      },
+      "Human gene stable ID": {
+        "type": "VARCHAR",
+        "distinct": 3370,
+        "max_length": 15,
+        "longest": "ENSG00000141759"
+      },
+      "Human gene name": {
+        "type": "VARCHAR",
+        "distinct": 3370,
+        "max_length": 11,
+        "longest": "FMC1-LUC7L2"
+      },
+      "Mouse gene stable ID": {
+        "type": "VARCHAR",
+        "distinct": 3370,
+        "max_length": 18,
+        "longest": "ENSMUSG00000057130"
+      },
+      "Mouse gene name": {
+        "type": "VARCHAR",
+        "distinct": 3370,
+        "max_length": 13,
+        "longest": "4930503L19Rik"
+      }
+    }
+  },
+  "super_enhancers": {
+    "row_count": 26783,
+    "columns": {
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 12,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "Domain",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 6,
+        "longest": "Domain"
+      },
+      "chrom": {
+        "type": "VARCHAR",
+        "distinct": 39,
+        "values": [
+          "chr1",
+          "chr10",
+          "chr11",
+          "chr12",
+          "chr13",
+          "chr14",
+          "chr15",
+          "chr16",
+          "chr17",
+          "chr18",
+          "chr19",
+          "chr2",
+          "chr20",
+          "chr21",
+          "chr22",
+          "chr23",
+          "chr24",
+          "chr25",
+          "chr26",
+          "chr27",
+          "chr28",
+          "chr29",
+          "chr3",
+          "chr30",
+          "chr31",
+          "chr32",
+          "chr33",
+          "chr34",
+          "chr35",
+          "chr36",
+          "chr37",
+          "chr38",
+          "chr4",
+          "chr5",
+          "chr6",
+          "chr7",
+          "chr8",
+          "chr9",
+          "chrX"
+        ],
+        "max_length": 5,
+        "longest": "chr31"
+      },
+      "start": {
+        "type": "BIGINT",
+        "distinct": 17899,
+        "min": 1568.0,
+        "max": 123856092.0
+      },
+      "end": {
+        "type": "BIGINT",
+        "distinct": 17897,
+        "min": 16558.0,
+        "max": 123868790.0
+      }
+    }
+  },
+  "tissue_specific_genes": {
+    "row_count": 2410,
+    "columns": {
+      "GeneID": {
+        "type": "VARCHAR",
+        "distinct": 2410,
+        "max_length": 18,
+        "longest": "ENSCAFG00000000013"
+      },
+      "k_cluster": {
+        "type": "VARCHAR",
+        "distinct": 12,
+        "values": [
+          "0",
+          "1",
+          "10",
+          "11",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "max_length": 2,
+        "longest": "11"
+      },
+      "Gene name": {
+        "type": "VARCHAR",
+        "distinct": 2370,
+        "max_length": 11,
+        "longest": "C21H11orf54"
+      },
+      "Human gene stable ID": {
+        "type": "VARCHAR",
+        "distinct": 2410,
+        "max_length": 15,
+        "longest": "ENSG00000256463"
+      },
+      "Human gene name": {
+        "type": "VARCHAR",
+        "distinct": 2410,
+        "max_length": 10,
+        "longest": "ST6GALNAC4"
+      },
+      "Mouse gene stable ID": {
+        "type": "VARCHAR",
+        "distinct": 2410,
+        "max_length": 18,
+        "longest": "ENSMUSG00000024565"
+      },
+      "Mouse gene name": {
+        "type": "VARCHAR",
+        "distinct": 2410,
+        "max_length": 13,
+        "longest": "1700028P14Rik"
+      }
+    }
+  },
+  "tissues": {
+    "row_count": 11,
+    "columns": {
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST"
+        ],
+        "max_length": 2,
+        "longest": "CL"
+      },
+      "tissue_name": {
+        "type": "VARCHAR",
+        "distinct": 11,
+        "values": [
+          "Cerebellum",
+          "Colon",
+          "Cortex",
+          "Kidney",
+          "Liver",
+          "Lung",
+          "Mammary Gland",
+          "Ovary",
+          "Pancreas",
+          "Spleen",
+          "Stomach"
+        ],
+        "max_length": 13,
+        "longest": "Mammary Gland"
+      }
+    }
+  },
+  "tsdmr_stats": {
+    "row_count": 14,
+    "columns": {
+      "tissue_code": {
+        "type": "VARCHAR",
+        "distinct": 14,
+        "values": [
+          "CL",
+          "CO",
+          "CR",
+          "CRCL",
+          "Genome coverage (%)",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "SP",
+          "ST",
+          "Total count"
+        ],
+        "max_length": 19,
+        "longest": "Genome coverage (%)"
+      },
+      "tissue": {
+        "type": "VARCHAR",
+        "distinct": 14,
+        "values": [
+          "CO",
+          "Cerebellum",
+          "Cortex",
+          "Cortex+Cerebellum",
+          "Genome coverage (%)",
+          "KI",
+          "LI",
+          "LU",
+          "MG",
+          "OV",
+          "PA",
+          "ST",
+          "Spleen",
+          "Total count"
+        ],
+        "max_length": 19,
+        "longest": "Genome coverage (%)"
+      },
+      "hyper_100bp": {
+        "type": "JSON",
+        "distinct": 14,
+        "values": [
+          "\"=SUM(C4:C15)\"",
+          "0.00891033562087741",
+          "10",
+          "18",
+          "194",
+          "20",
+          "29",
+          "306",
+          "385",
+          "44",
+          "47",
+          "48",
+          "64",
+          "909"
+        ]
+      },
+      "hypo_100bp": {
+        "type": "JSON",
+        "distinct": 14,
+        "values": [
+          "\"=SUM(D4:D15)\"",
+          "0.07889126953045897",
+          "14572",
+          "167",
+          "185",
+          "26",
+          "2788",
+          "354",
+          "39",
+          "46",
+          "51",
+          "60",
+          "68",
+          "7"
+        ]
+      },
+      "total": {
+        "type": "JSON",
+        "distinct": 14,
+        "values": [
+          "\"=SUM(C10:D10)\"",
+          "\"=SUM(C11:D11)\"",
+          "\"=SUM(C12:D12)\"",
+          "\"=SUM(C13:D13)\"",
+          "\"=SUM(C14:D14)\"",
+          "\"=SUM(C15:D15)\"",
+          "\"=SUM(C16:D16)\"",
+          "\"=SUM(C4:D4)\"",
+          "\"=SUM(C5:D5)\"",
+          "\"=SUM(C6:D6)\"",
+          "\"=SUM(C7:D7)\"",
+          "\"=SUM(C8:D8)\"",
+          "\"=SUM(C9:D9)\"",
+          "0.08780160515133636"
+        ]
+      }
+    }
+  }
+}

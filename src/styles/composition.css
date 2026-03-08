@@ -63,6 +63,16 @@
 }
 
 
+/* ── Sidebar: main content + side panel ── */
+
+.sidebar {
+  display: grid;
+  grid-template-columns: 1fr var(--sidebar-width, 14rem);
+  gap: var(--sidebar-gap, var(--grid-gap));
+  align-items: start;
+}
+
+
 /* ── Center: max-width + auto margins ── */
 
 .center {
@@ -75,5 +85,6 @@
 /* ── Region: vertical section spacing ── */
 
 .region {
-  padding-block: var(--region-padding);
+  padding-block-start: var(--region-padding);
+  padding-block-end: calc(var(--region-padding) + var(--space-16));
 }

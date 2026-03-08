@@ -798,6 +798,124 @@ grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.cs
 
 ---
 
+## Data Pipeline: Offline Profiling
+
+### The Problem
+
+Components need to know the shape of data before it arrives: how many
+columns, how many distinct values, the longest string in a column.
+Without this, geometry is either hardcoded (magic numbers that break
+when data changes) or computed at render time (layout shift).
+
+### The Solution: Build-Time Profile
+
+A Python script profiles all Parquet files offline and writes a static
+JSON manifest. The app imports this manifest synchronously — values
+are available at module initialization, before any render or effect.
+
+```
+scripts/profile-parquet.py → src/data/profile.json → src/data/profile.ts → components
+```
+
+**Run the profiler after any data change:**
+
+```bash
+pipenv run python scripts/profile-parquet.py
+```
+
+The profiler reads from `public/data/*.parquet` and writes to
+`src/data/profile.json`. It lives in `src/data/` (not `public/data/`)
+because Vite bundles it as a static import — the profile is baked into
+the JS bundle at build time. No network request, no async, no loading state.
+
+### What the profiler captures
+
+For every column in every Parquet file:
+
+| Field | Type | When |
+|-------|------|------|
+| `type` | string | Always |
+| `distinct` | number | Always |
+| `values` | string[] | When distinct count <= 50 |
+| `min`, `max` | number | Numeric columns |
+| `max_length` | number | VARCHAR columns |
+| `longest` | string | VARCHAR columns |
+
+### Using the profile in components
+
+```ts
+import { columnValues, rowCount, longestValue } from "../data/profile";
+
+// Available at module level — no hooks, no effects, no async
+const TISSUE_CODES = columnValues("expression_wide", "tissue");
+const LONGEST_GENE = longestValue("expression_wide", "gene_id");
+```
+
+These constants drive canvas geometry, grid column widths, and
+StableKit `reserve` props. Because they resolve at import time,
+components can compute exact layout before the first render.
+
+### Data-Driven Geometry with StableKit
+
+The profile feeds directly into StableKit components to pre-allocate
+space:
+
+```tsx
+<SizeRatchet axis="width" resetKey={sortTissue}>
+  <StableCounter
+    value=""
+    reserve={LONGEST_GENE}
+    style={{ height: 0, overflow: "hidden" }}
+  />
+  {/* actual gene labels */}
+</SizeRatchet>
+```
+
+`StableCounter` renders a hidden ghost node with the longest possible
+value. `SizeRatchet` locks the width at its maximum. Together they
+guarantee the column never resizes when data loads or filters change.
+
+**The rule:** If a dimension depends on data content, it must come
+from the profiler, not from a magic number or runtime measurement.
+
+### Canvas Rendering (`src/lib/canvas.ts`)
+
+Canvas-based visualizations (heatmaps, ChIP-seq signals) use a
+separate color pipeline from the CSS theme:
+
+- **Theme colors** (warm amber) — CSS tokens for UI chrome
+- **Data colors** (blue scale) — `heatmapColor()` in canvas.ts
+
+These must use different hues to avoid visual confusion between
+UI decoration and data encoding. The heatmap uses blue
+(`hsl(220-235)`) because the theme uses warm amber (`hsl(55-80)`).
+
+### Nav Ejection Pattern
+
+The sticky navbar ejects when the heatmap's sticky headers reach it,
+using IntersectionObserver + CSS exception:
+
+```tsx
+// Sentinel div above the heatmap
+<div ref={sentinelRef} />
+```
+
+```tsx
+// Observer sets data-attribute on nav
+navEl.setAttribute("data-state", isIntersecting ? "" : "ejected");
+```
+
+```css
+/* exceptions.css */
+.nav-header[data-state="ejected"] {
+  transform: translateY(-100%);
+}
+```
+
+JS sets state. CSS handles visuals. No inline z-index calculations.
+
+---
+
 ## Checklist Before Writing Any Component
 
 - [ ] Does the classless HTML already look reasonable? (If not, fix globals)
@@ -809,6 +927,9 @@ grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.cs
 - [ ] Is async data wrapped in LoadingBoundary?
 - [ ] Are boolean state swaps using StateSwap, not ternaries?
 - [ ] Does `npm run lint` pass with zero errors?
+- [ ] Are data-dependent dimensions from the profiler, not magic numbers?
+- [ ] Has `pipenv run python scripts/profile-parquet.py` been re-run after data changes?
+- [ ] Are canvas data colors on a different hue from the CSS theme?
 
 ---
 

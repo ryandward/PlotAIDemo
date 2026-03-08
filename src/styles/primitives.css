@@ -122,6 +122,10 @@
   --backdrop-frosted: blur(20px) saturate(180%);
   --backdrop-deep:    blur(32px) saturate(200%);
 
+  /* ── Glassmorphism (warm light) ── */
+  --glass-tint:       rgba(80, 60, 30, 0.06);
+  --glass-tint-dim:   rgba(80, 60, 30, 0.03);
+
   /* ── Z-index ── */
   --z-base:     0;
   --z-raised:   1;
@@ -217,6 +221,7 @@
   --shadow-surface:  var(--shadow-xs);
   --shadow-raised:   var(--shadow-md);
   --shadow-floating: var(--shadow-lg);
+  --shadow-glass:    var(--shadow-lg);
 
   /* ── Z-layers ── */
   --z-nav:     var(--z-sticky);

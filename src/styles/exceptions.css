@@ -150,3 +150,27 @@
 [data-state="expanded"] > .card {
   border-color: var(--color-interactive);
 }
+
+
+/* ═══════════════════════════════════════════
+ * Badge selection state
+ * ═══════════════════════════════════════════ */
+
+.badge[data-state="active"] {
+  background-color: var(--color-interactive);
+  color: var(--color-text-inverse);
+  border-color: transparent;
+  --glass-specular:
+    linear-gradient(135deg, var(--glass-tint-dim) 0%, transparent 60%);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Nav ejection — canopy pushes nav off-screen
+ * ═══════════════════════════════════════════ */
+
+.nav-header[data-state="ejected"] {
+  transform: translateY(-100%);
+}
+
+
