@@ -7,7 +7,7 @@
  *   Component  — scoped to a specific block. References semantic tokens only.
  *
  * Naming convention:
- *   Primitive:  --[category]-[shade]         e.g. --gray-200, --space-4
+ *   Primitive:  --[category]-[shade]         e.g. --neutral-200, --space-4
  *   Semantic:   --color-[intent]             e.g. --color-danger, --color-surface
  *   Component:  --[block]-[property]-[state] e.g. --button-bg-hover, --card-border
  */

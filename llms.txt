@@ -16,10 +16,10 @@ The UI never owns the data — it reflects the river.
 
 ## Architecture
 
-Six layers with strict one-directional dependency flow:
+Seven layers with strict one-directional dependency flow:
 
 ```
-Data → Contract → Structure → Composition → Presentation → Exception
+Data → Contract → Structure → Globals → Composition → Presentation → Exception
 ```
 
 | # | Layer | Question | Where |
@@ -27,9 +27,10 @@ Data → Contract → Structure → Composition → Presentation → Exception
 | 1 | Data | What is the value? | Server / TanStack Query cache |
 | 2 | Contract | What values are valid? | TypeScript types |
 | 3 | Structure | What is the DOM? | React components (.tsx) |
-| 4 | Composition | What is the spatial layout? | composition.css |
-| 5 | Presentation | What does it look like? | tokens.css, blocks.css, utilities.css |
-| 6 | Exception | What changes when data changes? | exceptions.css |
+| 4 | Globals | What does bare HTML look like? | globals.css |
+| 5 | Composition | What is the spatial layout? | composition.css |
+| 6 | Presentation | What does it look like? | tokens.css, blocks.css, utilities.css |
+| 7 | Exception | What changes when data changes? | exceptions.css |
 
 Each layer depends only on those to its left.
 
@@ -44,7 +45,7 @@ Each layer depends only on those to its left.
 ### Cascade Layers (browser-enforced priority)
 
 ```css
-@layer reset, tokens, composition, blocks, utilities, exceptions;
+@layer reset, tokens, globals, composition, blocks, utilities, exceptions;
 ```
 
 The browser enforces this order. Lower layers cannot override higher
@@ -56,9 +57,10 @@ layers without !important — and !important is banned.
 |------|-------|----------|----------------|
 | reset.css | reset | Browser normalization | Opinions, tokens, classes |
 | tokens.css | tokens | All design values (3 tiers) | Component logic, selectors |
+| globals.css | globals | Base element styles (body, headings, links, focus) | Classes, component-specific rules |
 | composition.css | composition | Layout primitives (stack, grid, cluster) | Color, background, shadow, font-* |
 | blocks.css | blocks | Component styles (.card, .badge) | data-attribute state rules |
-| utilities.css | utilities | Single-purpose overrides | Layout, functional color tokens |
+| utilities.css | utilities | Single-purpose overrides + interaction vocabulary | Layout, functional color tokens |
 | exceptions.css | exceptions | data-attribute state mappings | Layout (display, grid, flex, gap) |
 
 ### 3-Tier Design Tokens (in tokens.css)
@@ -72,14 +74,15 @@ Component  → scoped, references semantic  (--button-bg-hover, --card-border)
 The rule: blocks, utilities, and exceptions reference semantic or component
 tokens. Never primitives. The linter enforces this.
 
-### CUBE Mapping
+### CUBE CSS Mapping
 
-| CUBE Layer | Our Layer | What it does |
-|------------|-----------|-------------|
-| Composition | composition.css | Layout primitives (.stack, .grid, .cluster) |
-| Utility | utilities.css | Single-purpose classes (.sr-only, .text-heading) |
-| Block | blocks.css | Component-scoped styles (.card, .badge) |
-| Exception | exceptions.css | Data-attribute state variations |
+| Layer | Our File | What it does |
+|-------|----------|-------------|
+| CSS (cascade foundation) | globals.css | Base element styles — body font/color, heading sizes, link colors, focus rings |
+| Composition | composition.css | Layout primitives (.stack, .grid, .cluster, .sidebar, .center) |
+| Utility | utilities.css | Token appliers + interaction vocabulary (.hover-lift, .status-tinted) |
+| Block | blocks.css | Component-scoped styles (.card, .badge, .button) |
+| Exception | exceptions.css | Data-attribute state variations ([data-status], [data-variant]) |
 
 ## State Transitions
 

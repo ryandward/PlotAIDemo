@@ -41,7 +41,7 @@
   align-items: center;
   gap: var(--space-element);
   padding-inline: var(--space-inline);
-  padding-block: var(--space-1);
+  padding-block: var(--space-element);
   border-radius: var(--radius-pill);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
