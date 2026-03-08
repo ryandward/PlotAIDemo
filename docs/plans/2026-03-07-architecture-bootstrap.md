@@ -177,17 +177,33 @@ weren't last, a lower-priority rule could override a data-driven
 state, and the whole point of separating data from presentation
 falls apart.
 
+### `index.css` — the entry point
+
+```css
+@layer reset, tokens, globals, composition, blocks, utilities, exceptions;
+
+@import "./reset.css" layer(reset);
+@import "./tokens.css" layer(tokens);
+@import "./globals.css" layer(globals);
+@import "./composition.css" layer(composition);
+@import "./blocks.css" layer(blocks);
+@import "./utilities.css" layer(utilities);
+@import "./exceptions.css" layer(exceptions);
+```
+
+The first line declares the priority order. The imports assign
+each file to its layer. This is the only file that knows about
+layers — everything else is just CSS.
+
 ### What a page author actually sees
 
-You never import layers. You import `index.css` once:
+A component imports `index.css` once (typically in `main.tsx`):
 
 ```tsx
-// src/main.tsx
 import "./styles/index.css";
 ```
 
-That's it. `index.css` handles all seven layers internally.
-The page author never writes `@layer` or `@import`. They write
+After that, they never write `@layer` or `@import`. They write
 HTML with classes and data-attributes:
 
 ```tsx
