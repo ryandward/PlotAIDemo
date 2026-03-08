@@ -1,37 +1,124 @@
 /*
  * Exceptions — data-attribute state variations
  *
- * CUBE "Exception" layer. The highest-priority style layer.
+ * CUBE "E" layer. The highest-priority style layer.
  *
- * This is the ONLY place where data-driven visual changes live.
- * Structure (React) declares intent via data-attributes.
+ * This is the ONLY place where data drives visuals.
+ * React declares intent via data-attributes.
  * This file maps that intent to visual treatment.
+ *
+ * Pattern: set --status-color on the container, let
+ * the .status-tinted or .status-solid utility consume it.
+ * Children inherit via currentColor.
  *
  * Rules:
  *   1. Every selector here targets a [data-*] attribute.
  *   2. Reference SEMANTIC or COMPONENT tokens only.
- *   3. Set visual properties on the [data-*] CONTAINER.
+ *   3. Set properties on the [data-*] CONTAINER.
  *      Let children inherit via currentColor / inherit.
- *      NO:  .badge[data-status="error"] .icon { color: red; }
- *      YES: .badge[data-status="error"] { color: var(--color-danger); }
- *   4. No layout properties here (display, grid, flex, gap, padding, margin).
- *      If data changes geometry, that's a StableKit LayoutGroup concern,
- *      not a CSS exception.
+ *   4. No layout properties here (display, grid, flex, gap).
+ *      If data changes geometry, that's a StableKit concern.
  *
- * Intent vocabulary (populate as the design takes shape):
+ * Intent vocabulary:
  *
  *   data-status   — server-driven status (active, inactive, error, pending)
  *   data-state    — UI state (open, closed, loading, expanded)
  *   data-variant  — visual variation (primary, secondary, ghost)
  *   data-priority — urgency level (low, medium, high, critical)
- *
- * Each attribute value maps to a named intent:
- *
- *   [data-status="active"]   → "confirmed"  — the computation succeeded, safe state
- *   [data-status="error"]    → "alarming"   — something failed, needs attention
- *   [data-status="pending"]  → "waiting"    — computation in progress, no action yet
- *   [data-status="inactive"] → "dormant"    — not in play, de-emphasized
- *
- * The intent names are for humans and LLMs reading this file.
- * The data-attribute values are for the code.
  */
+
+
+/* ═══════════════════════════════════════════
+ * Status → --status-color contract
+ *
+ * Consumed by .status-tinted and .status-solid utilities.
+ * The utility decides HOW to render. The exception decides
+ * WHICH color based on the data-attribute value.
+ * ═══════════════════════════════════════════ */
+
+/* ── Confirmed: computation succeeded ── */
+.badge[data-status="active"] {
+  --status-color: var(--color-success);
+}
+
+/* ── Alarming: something failed ── */
+.badge[data-status="error"] {
+  --status-color: var(--color-danger);
+}
+
+/* ── Waiting: computation in progress ── */
+.badge[data-status="pending"],
+.badge[data-status="computing"] {
+  --status-color: var(--color-warning);
+}
+
+/* ── Dormant: not in play ── */
+.badge[data-status="inactive"] {
+  --status-color: var(--color-text-muted);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Button variants
+ * ═══════════════════════════════════════════ */
+
+.button[data-variant="secondary"] {
+  background-color: transparent;
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+.button[data-variant="secondary"]:hover {
+  background-color: var(--color-surface-sunken);
+}
+
+.button[data-variant="ghost"] {
+  background-color: transparent;
+  color: var(--color-text);
+  border-color: transparent;
+}
+
+.button[data-variant="ghost"]:hover {
+  background-color: var(--color-surface-sunken);
+}
+
+.button[data-variant="danger"] {
+  background-color: var(--color-danger);
+  color: var(--color-text-inverse);
+}
+
+.button[data-variant="danger"]:hover {
+  background-color: color-mix(in srgb, var(--color-danger) 85%, black);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Priority
+ * ═══════════════════════════════════════════ */
+
+[data-priority="high"],
+[data-priority="critical"] {
+  --status-color: var(--color-danger);
+}
+
+[data-priority="medium"] {
+  --status-color: var(--color-warning);
+}
+
+[data-priority="low"] {
+  --status-color: var(--color-text-muted);
+}
+
+
+/* ═══════════════════════════════════════════
+ * UI state
+ * ═══════════════════════════════════════════ */
+
+[data-state="loading"] {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+[data-state="expanded"] > .card {
+  border-color: var(--color-interactive);
+}
