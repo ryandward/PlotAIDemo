@@ -350,57 +350,21 @@ is declared, every data-attribute has a home.
 
 Now pick actual colors. This is a one-file change in tokens.css.
 
-### 5.1 Bootstrap palette
+### 5.1 Palette is already populated
 
-Adapt from the StableKit demo palette (blue-undertone neutrals,
-indigo-violet brand). Populate `tokens.css` semantic layer:
+`src/styles/tokens.css` is pre-populated with a properly tiered
+palette adapted from the StableKit demo:
 
-```css
-/* tokens.css — Semantic */
-:root {
-  /* ── Neutrals: blue-undertone ── */
-  --color-surface:          #F3F3F7;
-  --color-surface-raised:   #FFFFFF;
-  --color-surface-sunken:   #F0F0F5;
-  --color-text:             #0A0A0C;
-  --color-text-muted:       #6E7087;
-  --color-border:           #E4E4EC;
+- **Tier 1 (Primitive):** `--neutral-50`, `--indigo-600`,
+  `--emerald-600`, etc. Raw hex values. Meaningless names.
+- **Tier 2 (Semantic):** `--color-surface`, `--color-danger`,
+  `--color-interactive`, etc. Reference primitives only.
+- **Tier 3 (Component):** Empty. Populated as blocks are built.
 
-  /* ── Brand: indigo-violet ── */
-  --color-brand:            #5B4AEE;
-  --color-brand-hover:      #4D3ED6;
-  --color-brand-foreground: #FFFFFF;
+To re-skin the app, change primitive hex values. Semantic names
+stay the same. No other file touches color.
 
-  /* ── Focus ── */
-  --color-ring:             #5B4AEE;
-
-  /* ── Status ── */
-  --color-success:          #059669;
-  --color-warning:          #D97706;
-  --color-danger:           #DC2626;
-
-  /* ── Status surfaces (badges, alerts) ── */
-  --color-success-subtle:   #F0FDF6;
-  --color-success-border:   #A7F3D0;
-  --color-warning-subtle:   #FFFBEB;
-  --color-warning-border:   #FDE68A;
-  --color-danger-subtle:    #FEF2F2;
-  --color-danger-border:    #FECACA;
-}
-```
-
-Start here. If the NurtureBio brand diverges, change values in
-this one block. Every block, utility, and exception already
-references these tokens — the entire app re-skins in one edit.
-
-### 5.2 Add a primitive tier only when earned
-
-A primitive scale (e.g. `--indigo-50` through `--indigo-950`)
-is only needed when multiple semantic tokens reference different
-shades of the same hue. Until then, semantic tokens hold raw
-values directly. Earn the indirection.
-
-### 5.3 Verify the tier boundary
+### 5.2 Verify the tier boundary
 
 ```bash
 # Should find ZERO hex values outside tokens.css:

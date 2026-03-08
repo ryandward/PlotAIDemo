@@ -22,14 +22,31 @@
  * ═══════════════════════════════════════════ */
 
 :root {
-  /* ── Scale: Gray ── */
-  /* Populate when brand is defined */
+  /* ── Scale: Neutral (blue-undertone) ── */
+  --neutral-50:  #F3F3F7;
+  --neutral-100: #F0F0F5;
+  --neutral-200: #E4E4EC;
+  --neutral-500: #6E7087;
+  --neutral-950: #0A0A0C;
+  --white:       #FFFFFF;
 
-  /* ── Scale: Brand ── */
-  /* Populate when brand is defined */
+  /* ── Scale: Brand (indigo-violet) ── */
+  --indigo-500:  #6366F1;
+  --indigo-600:  #5B4AEE;
+  --indigo-700:  #4D3ED6;
+  --violet-500:  #8B5CF6;
 
   /* ── Scale: Status ── */
-  /* Populate when brand is defined */
+  --emerald-600: #059669;
+  --amber-600:   #D97706;
+  --red-600:     #DC2626;
+
+  --emerald-50:  #F0FDF6;
+  --emerald-200: #A7F3D0;
+  --amber-50:    #FFFBEB;
+  --amber-200:   #FDE68A;
+  --red-50:      #FEF2F2;
+  --red-200:     #FECACA;
 
   /* ── Space ── */
   --space-0: 0;
@@ -91,29 +108,37 @@
 
 :root {
   /* ── Surfaces ── */
-  /* --color-surface:          var(--...); */
-  /* --color-surface-raised:   var(--...); */
-  /* --color-surface-sunken:   var(--...); */
-  /* --color-surface-overlay:  var(--...); */
+  --color-surface:          var(--neutral-50);
+  --color-surface-raised:   var(--white);
+  --color-surface-sunken:   var(--neutral-100);
 
   /* ── Text ── */
-  /* --color-text:             var(--...); */
-  /* --color-text-muted:       var(--...); */
-  /* --color-text-inverse:     var(--...); */
+  --color-text:             var(--neutral-950);
+  --color-text-muted:       var(--neutral-500);
+  --color-text-inverse:     var(--white);
 
   /* ── Borders ── */
-  /* --color-border:           var(--...); */
-  /* --color-border-strong:    var(--...); */
+  --color-border:           var(--neutral-200);
 
-  /* ── Interactive ── */
-  /* --color-interactive:      var(--...); */
-  /* --color-interactive-hover:var(--...); */
+  /* ── Interactive (brand) ── */
+  --color-interactive:       var(--indigo-600);
+  --color-interactive-hover: var(--indigo-700);
+
+  /* ── Focus ── */
+  --color-ring:             var(--indigo-600);
 
   /* ── Status ── */
-  /* --color-danger:           var(--...); */
-  /* --color-warning:          var(--...); */
-  /* --color-success:          var(--...); */
-  /* --color-info:             var(--...); */
+  --color-success:          var(--emerald-600);
+  --color-warning:          var(--amber-600);
+  --color-danger:           var(--red-600);
+
+  /* ── Status surfaces ── */
+  --color-success-subtle:   var(--emerald-50);
+  --color-success-border:   var(--emerald-200);
+  --color-warning-subtle:   var(--amber-50);
+  --color-warning-border:   var(--amber-200);
+  --color-danger-subtle:    var(--red-50);
+  --color-danger-border:    var(--red-200);
 
   /* ── Spacing (semantic) ── */
   --space-block: var(--space-4);
