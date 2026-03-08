@@ -201,7 +201,7 @@ export function ExperimentList({ experiments }) {
           <h1>Experiments</h1>
           <p>Gene expression analysis results.</p>
 
-          <div className="grid" style={{ "--grid-min": "20rem" }}>
+          <div className="grid">
             {experiments.map(exp => (
               <article key={exp.id} className="card hover-lift surface-raised">
                 <div className="flow">
