@@ -177,34 +177,76 @@ weren't last, a lower-priority rule could override a data-driven
 state, and the whole point of separating data from presentation
 falls apart.
 
-### How the layers interact
+### What a page author actually sees
 
-A card component demonstrates the full stack:
+You never import layers. You import `index.css` once:
 
-```html
-<article class="card hover-lift surface-raised">
-  <div class="flow">
-    <h3>Experiment Alpha</h3>
-    <p>Gene expression analysis complete.</p>
-    <span class="badge status-tinted"
-          style="--status-color: var(--color-success)"
-          data-status="active">
-      Active
-    </span>
-  </div>
-</article>
+```tsx
+// src/main.tsx
+import "./styles/index.css";
 ```
 
-- **globals** gave `<h3>` its size, `<p>` its color, and the page its background
-- **composition** `.flow` set vertical rhythm between siblings
-- **block** `.card` added padding and border-radius (tiny — most work is done)
-- **block** `.badge` added inline-flex and pill radius
-- **utility** `.hover-lift` gave the card elevation on hover
-- **utility** `.surface-raised` gave it a white background + subtle shadow
-- **utility** `.status-tinted` tinted the badge using the `--status-color` contract
-- **exception** `[data-status="active"]` could set `--status-color` in exceptions.css
-  instead of inline — either works, exceptions.css is better when the
-  mapping is stable
+That's it. `index.css` handles all seven layers internally.
+The page author never writes `@layer` or `@import`. They write
+HTML with classes and data-attributes:
+
+```tsx
+// src/pages/ExperimentList.tsx
+
+export function ExperimentList({ experiments }) {
+  return (
+    <main className="center">
+      <div className="region">
+        <div className="stack">
+          <h1>Experiments</h1>
+          <p>Gene expression analysis results.</p>
+
+          <div className="grid" style={{ "--grid-min": "20rem" }}>
+            {experiments.map(exp => (
+              <article key={exp.id} className="card hover-lift surface-raised">
+                <div className="flow">
+                  <h3>{exp.name}</h3>
+                  <p className="text-caption">{exp.description}</p>
+
+                  <div className="cluster">
+                    <Badge status={exp.status} className="status-tinted">
+                      {exp.status}
+                    </Badge>
+                    <span className="text-caption color-muted">
+                      {exp.date}
+                    </span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+```
+
+Nothing in this file references a color, a font size, a shadow,
+or a hex value. Every visual decision is a class name or a
+data-attribute. Here's what each layer contributed:
+
+| What you see in the code | Which layer handled it |
+|--------------------------|----------------------|
+| `<h1>`, `<h3>`, `<p>` just work — right font, right size, right color | **globals** — base element styles |
+| `.center` constrains width, `.region` adds section padding | **composition** — layout geometry |
+| `.stack` spaces children vertically, `.grid` makes columns | **composition** — layout geometry |
+| `.flow` adds rhythm between siblings | **composition** — layout geometry |
+| `.card` adds padding, border-radius, border | **block** — component details |
+| `.hover-lift` elevates the card on hover | **utility** — named interaction |
+| `.surface-raised` gives it a white background + shadow | **utility** — token applier |
+| `.status-tinted` tints the badge | **utility** — reads `--status-color` contract |
+| `.text-caption`, `.color-muted` | **utility** — token appliers |
+| `data-status="active"` on the Badge | **exception** — sets `--status-color: var(--color-success)` |
+
+The page author's job is to pick the right class names and
+set the right data-attributes. Seven CSS files make that
+work. The page author touches zero of them.
 
 ---
 
