@@ -331,11 +331,16 @@ the consumer sets it on the element. This is how one utility
 serves many colors without class proliferation.
 
 ```html
-<!-- status-tinted reads --status-color, badge sets it -->
-<span class="badge status-tinted"
-      style="--status-color: var(--color-success)">
+<!-- status-tinted reads --status-color, exception sets it -->
+<span class="badge status-tinted" data-status="active">
   Active
 </span>
+```
+
+In exceptions.css, the mapping:
+
+```css
+.badge[data-status="active"] { --status-color: var(--color-success); }
 ```
 
 ### `blocks.css` — Component Details (Tiny)
@@ -559,7 +564,7 @@ Wrap content in layout primitives:
   <div class="region">
     <div class="stack">
       <h1>Experiments</h1>
-      <div class="grid" style="--grid-min: 20rem">
+      <div class="grid">
         {experiments.map(e => <ExperimentCard key={e.id} experiment={e} />)}
       </div>
     </div>
@@ -697,7 +702,7 @@ grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.cs
 |----------|-----------|
 | CUBE CSS methodology | Data-attribute exceptions match our Contract → Presentation model. The cascade does most of the work. |
 | 7 cascade layers | reset → tokens → globals → composition → blocks → utilities → exceptions. Browser-enforced priority. |
-| Globals layer (the "C") | Base element styles so blocks stay tiny. A classless page should look good. |
+| Globals layer | Base element styles so blocks stay tiny. A classless page should look good. |
 | Every Layout composition | Intrinsic layout primitives. No breakpoints, no magic numbers. Browser decides. |
 | Named interaction vocabulary | 11 utilities (hover-lift, status-tinted, etc.) prevent interaction fragmentation. |
 | Custom property contracts | Utility reads `--status-color`, consumer sets it. One utility, many colors. |
