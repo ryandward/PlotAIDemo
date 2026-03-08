@@ -6,7 +6,7 @@
  * Layer order declares cascade priority (last wins):
  *   reset       — normalize browser defaults
  *   tokens      — design tokens (primitive → semantic → component)
- *   globals     — apply tokens to base HTML elements (the "C" in CUBE)
+ *   globals     — apply tokens to base HTML elements
  *   composition — layout primitives (flow, stack, cluster, grid, sidebar)
  *   blocks      — component-scoped styles (.card, .badge, .toolbar)
  *   utilities   — single-purpose overrides + named interaction vocabulary

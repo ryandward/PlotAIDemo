@@ -1,13 +1,9 @@
 /*
- * Globals — the "CSS" in "CUBE CSS"
+ * Globals — base element styles
  *
- * Apply design tokens to base HTML elements. This is where
- * the cascade does the heavy lifting. After this file loads,
- * a page with zero classes should already look good:
- * readable typography, proper spacing, correct colors.
- *
- * Bell: "By the time you get down to the block level,
- * most of your styling has actually been done."
+ * Apply design tokens to bare HTML elements. After this file
+ * loads, a page with zero classes already looks good: readable
+ * typography, proper spacing, correct colors.
  *
  * Rules:
  *   1. Reference SEMANTIC tokens only. Never primitives.

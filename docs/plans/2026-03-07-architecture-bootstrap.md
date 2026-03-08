@@ -42,7 +42,7 @@ Seven cascade layers, loaded in order (last wins):
 |-------|------|---------|--------------|--------------|
 | **reset** | `reset.css` | Level playing field | Box-sizing, margin zero, font inherit | Opinions, colors, tokens |
 | **tokens** | `tokens.css` | Raw values + semantic aliases | 3-tier custom properties | Selectors, rulesets |
-| **globals** | `globals.css` | The "CSS" in "CUBE CSS" — cascade does the work | Base element styles: body font/color/bg, heading sizes, link colors, flow rhythm, focus rings | Classes, component-specific rules |
+| **globals** | `globals.css` | Base element styles | body font/color/bg, heading sizes, link colors, flow rhythm, focus rings | Classes, component-specific rules |
 | **composition** | `composition.css` | Layout primitives (Every Layout) | Geometry only: display, flex, grid, gap, margin, padding | Color, background, shadow, font, border-color |
 | **blocks** | `blocks.css` | Component-scoped styles | The leftover details after globals+composition+utilities | Data-attribute selectors (those go in exceptions) |
 | **utilities** | `utilities.css` | Named intents, one job each | Token appliers + interaction vocabulary | Multi-property component rules |
