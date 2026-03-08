@@ -43,6 +43,12 @@ Seven cascade layers, loaded in order (last wins):
 | **reset** | `reset.css` | Level playing field | Box-sizing, margin zero, font inherit | Opinions, colors, tokens |
 | **tokens** | `tokens.css` | Raw values + semantic aliases | 3-tier custom properties | Selectors, rulesets |
 | **globals** | `globals.css` | Base element styles | body font/color/bg, heading sizes, link colors, flow rhythm, focus rings | Classes, component-specific rules |
+
+**Why reset and globals are separate files:** Reset is project-agnostic — the
+same file in every project, copied wholesale, never references tokens. Globals
+is the first file that makes decisions specific to this project: this font,
+this color, this heading scale. If the token vocabulary changes, globals
+changes. Reset doesn't.
 | **composition** | `composition.css` | Layout primitives (Every Layout) | Geometry only: display, flex, grid, gap, margin, padding | Color, background, shadow, font, border-color |
 | **blocks** | `blocks.css` | Component-scoped styles | The leftover details after globals+composition+utilities | Data-attribute selectors (those go in exceptions) |
 | **utilities** | `utilities.css` | Named intents, one job each | Token appliers + interaction vocabulary | Multi-property component rules |
