@@ -1,0 +1,25 @@
+/*
+ * Blocks — component-scoped styles
+ *
+ * CUBE "Block" layer. Each block is a self-contained UI component.
+ *
+ * Rules:
+ *   1. Reference SEMANTIC or COMPONENT tokens only. Never primitives.
+ *      YES: color: var(--color-text);
+ *      NO:  color: var(--gray-900);
+ *      NO:  color: #1a1a1a;
+ *
+ *   2. No descendant visual properties inside data-attribute selectors.
+ *      Those belong in exceptions.css.
+ *      YES (here):   .badge { color: var(--color-text); }
+ *      NO  (here):   .badge[data-status="error"] { color: var(--color-danger); }
+ *      YES (exceptions.css): .badge[data-status="error"] { color: var(--color-danger); }
+ *
+ *   3. Blocks can set their own layout (display, flex, grid)
+ *      but should prefer composition classes for page-level layout.
+ *
+ *   4. Hover/focus/active states for the BLOCK ITSELF go here.
+ *      State variations driven by DATA go in exceptions.css.
+ *
+ * Populate as components are built.
+ */

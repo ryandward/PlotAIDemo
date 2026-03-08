@@ -1,0 +1,49 @@
+/*
+ * Utilities — single-purpose overrides
+ *
+ * CUBE "Utility" layer. Each utility does ONE thing.
+ *
+ * Rules:
+ *   1. One property per utility (occasionally a tight group like sr-only).
+ *   2. Reference SEMANTIC tokens only. Never primitives.
+ *   3. No functional color tokens (--color-status-*) in utilities.
+ *      Functional colors belong in exceptions.css on scoped selectors.
+ *   4. Utilities are for PRESENTATION (color, typography, spacing),
+ *      not for layout. Layout belongs in composition.css.
+ *
+ * Populate as needed. Keep this file thin — if a utility is only
+ * used by one block, it should be a declaration in blocks.css instead.
+ */
+
+
+/* ── Screen reader only ── */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+
+/* ── Text ── */
+
+.text-heading {
+  font-size: var(--text-heading);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-bold);
+}
+
+.text-caption {
+  font-size: var(--text-caption);
+  line-height: var(--leading-normal);
+}
+
+.text-mono {
+  font-family: var(--font-code);
+}

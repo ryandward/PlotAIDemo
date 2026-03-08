@@ -1,0 +1,87 @@
+/*
+ * Composition — layout primitives
+ *
+ * CUBE "Composition" layer. Geometry only.
+ * These create the spatial skeleton of the page.
+ *
+ * ALLOWED:  display, flex, grid, gap, padding, margin, width, height,
+ *           position, align-items, justify-content, overflow, aspect-ratio
+ *
+ * BANNED:   color, background, border-color, box-shadow, font-*,
+ *           opacity, transform (visual), text-*, fill, stroke
+ *
+ * Every composition is a reusable layout pattern, not a component.
+ * Components live in blocks.css and USE compositions.
+ */
+
+
+/* ── Flow: vertical rhythm between siblings ── */
+
+.flow > * + * {
+  margin-block-start: var(--flow-space, var(--space-block));
+}
+
+
+/* ── Stack: vertical flex with gap ── */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-gap, var(--space-block));
+}
+
+
+/* ── Cluster: horizontal flex with wrapping ── */
+
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cluster-gap, var(--space-element));
+}
+
+
+/* ── Grid: auto-fill responsive grid ── */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(var(--grid-min, 16rem), 1fr)
+  );
+  gap: var(--grid-gap, var(--space-block));
+}
+
+
+/* ── Sidebar: main + sidebar layout ── */
+
+.sidebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sidebar-gap, var(--space-block));
+}
+
+.sidebar > :first-child {
+  flex-grow: 1;
+}
+
+.sidebar > :last-child {
+  flex-basis: var(--sidebar-width, 20rem);
+  flex-grow: 999;
+}
+
+
+/* ── Center: max-width + auto margins ── */
+
+.center {
+  max-width: var(--center-max, 72rem);
+  margin-inline: auto;
+  padding-inline: var(--space-block);
+}
+
+
+/* ── Region: vertical section spacing ── */
+
+.region {
+  padding-block: var(--space-section);
+}

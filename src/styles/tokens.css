@@ -1,0 +1,161 @@
+/*
+ * Design Tokens — the only file where raw values live
+ *
+ * Three tiers:
+ *   Primitive  — raw values (colors, sizes, durations). Never referenced outside this file.
+ *   Semantic   — intent-based aliases. WHY a value exists.
+ *   Component  — scoped to a specific block. References semantic tokens only.
+ *
+ * Naming convention:
+ *   Primitive:  --[category]-[shade]         e.g. --gray-200, --space-4
+ *   Semantic:   --color-[intent]             e.g. --color-danger, --color-surface
+ *   Component:  --[block]-[property]-[state] e.g. --button-bg-hover, --card-border
+ */
+
+
+/* ═══════════════════════════════════════════
+ * Tier 1: Primitives
+ *
+ * Raw palette. These names carry NO meaning.
+ * They exist so that semantic tokens can reference them.
+ * Nothing outside this file should ever write var(--gray-200).
+ * ═══════════════════════════════════════════ */
+
+:root {
+  /* ── Scale: Gray ── */
+  /* Populate when brand is defined */
+
+  /* ── Scale: Brand ── */
+  /* Populate when brand is defined */
+
+  /* ── Scale: Status ── */
+  /* Populate when brand is defined */
+
+  /* ── Space ── */
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* ── Typography ── */
+  --font-sans: system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.75;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ── Radius ── */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-full: 9999px;
+
+  /* ── Duration ── */
+  --duration-fast: 100ms;
+  --duration-normal: 200ms;
+  --duration-slow: 400ms;
+
+  /* ── Easing ── */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Tier 2: Semantic Tokens
+ *
+ * Intent-based. These names answer WHY.
+ * "danger" not "red". "surface" not "gray-100".
+ * Everything below this point references primitives only.
+ * ═══════════════════════════════════════════ */
+
+:root {
+  /* ── Surfaces ── */
+  /* --color-surface:          var(--...); */
+  /* --color-surface-raised:   var(--...); */
+  /* --color-surface-sunken:   var(--...); */
+  /* --color-surface-overlay:  var(--...); */
+
+  /* ── Text ── */
+  /* --color-text:             var(--...); */
+  /* --color-text-muted:       var(--...); */
+  /* --color-text-inverse:     var(--...); */
+
+  /* ── Borders ── */
+  /* --color-border:           var(--...); */
+  /* --color-border-strong:    var(--...); */
+
+  /* ── Interactive ── */
+  /* --color-interactive:      var(--...); */
+  /* --color-interactive-hover:var(--...); */
+
+  /* ── Status ── */
+  /* --color-danger:           var(--...); */
+  /* --color-warning:          var(--...); */
+  /* --color-success:          var(--...); */
+  /* --color-info:             var(--...); */
+
+  /* ── Spacing (semantic) ── */
+  --space-block: var(--space-4);
+  --space-inline: var(--space-4);
+  --space-section: var(--space-12);
+  --space-element: var(--space-2);
+
+  /* ── Typography (semantic) ── */
+  --font-body: var(--font-sans);
+  --font-code: var(--font-mono);
+  --text-body: var(--text-base);
+  --text-heading: var(--text-2xl);
+  --text-caption: var(--text-sm);
+
+  /* ── Motion (semantic) ── */
+  --transition-interact: var(--duration-fast) var(--ease-out);
+  --transition-state: var(--duration-normal) var(--ease-out);
+  --transition-layout: var(--duration-slow) var(--ease-in-out);
+
+  /* ── Radius (semantic) ── */
+  --radius-surface: var(--radius-lg);
+  --radius-control: var(--radius-md);
+  --radius-pill: var(--radius-full);
+}
+
+
+/* ═══════════════════════════════════════════
+ * Tier 3: Component Tokens
+ *
+ * Scoped to a specific block. References semantic only.
+ * These exist when a block needs to diverge from the
+ * semantic default, or when a block has many states
+ * that each need distinct values.
+ *
+ * Populated as blocks are built.
+ * ═══════════════════════════════════════════ */
+
+:root {
+  /* Example (uncomment when building buttons):
+   * --button-bg: var(--color-interactive);
+   * --button-bg-hover: var(--color-interactive-hover);
+   * --button-text: var(--color-text-inverse);
+   * --button-radius: var(--radius-control);
+   */
+}

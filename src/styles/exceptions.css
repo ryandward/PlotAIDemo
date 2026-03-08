@@ -1,0 +1,37 @@
+/*
+ * Exceptions — data-attribute state variations
+ *
+ * CUBE "Exception" layer. The highest-priority style layer.
+ *
+ * This is the ONLY place where data-driven visual changes live.
+ * Structure (React) declares intent via data-attributes.
+ * This file maps that intent to visual treatment.
+ *
+ * Rules:
+ *   1. Every selector here targets a [data-*] attribute.
+ *   2. Reference SEMANTIC or COMPONENT tokens only.
+ *   3. Set visual properties on the [data-*] CONTAINER.
+ *      Let children inherit via currentColor / inherit.
+ *      NO:  .badge[data-status="error"] .icon { color: red; }
+ *      YES: .badge[data-status="error"] { color: var(--color-danger); }
+ *   4. No layout properties here (display, grid, flex, gap, padding, margin).
+ *      If data changes geometry, that's a StableKit LayoutGroup concern,
+ *      not a CSS exception.
+ *
+ * Intent vocabulary (populate as the design takes shape):
+ *
+ *   data-status   — server-driven status (active, inactive, error, pending)
+ *   data-state    — UI state (open, closed, loading, expanded)
+ *   data-variant  — visual variation (primary, secondary, ghost)
+ *   data-priority — urgency level (low, medium, high, critical)
+ *
+ * Each attribute value maps to a named intent:
+ *
+ *   [data-status="active"]   → "confirmed"  — the computation succeeded, safe state
+ *   [data-status="error"]    → "alarming"   — something failed, needs attention
+ *   [data-status="pending"]  → "waiting"    — computation in progress, no action yet
+ *   [data-status="inactive"] → "dormant"    — not in play, de-emphasized
+ *
+ * The intent names are for humans and LLMs reading this file.
+ * The data-attribute values are for the code.
+ */
