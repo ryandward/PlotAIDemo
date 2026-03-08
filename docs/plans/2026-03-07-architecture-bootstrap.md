@@ -350,52 +350,61 @@ is declared, every data-attribute has a home.
 
 Now pick actual colors. This is a one-file change in tokens.css.
 
-### 5.1 Define the primitive palette
+### 5.1 Bootstrap palette
+
+Adapt from the StableKit demo palette (blue-undertone neutrals,
+indigo-violet brand). Populate `tokens.css` semantic layer:
 
 ```css
-/* tokens.css — Tier 1 */
+/* tokens.css — Semantic */
 :root {
-  --gray-50:  #fafafa;
-  --gray-100: #f5f5f5;
-  --gray-200: #e5e5e5;
-  --gray-300: #d4d4d4;
-  --gray-400: #a3a3a3;
-  --gray-500: #737373;
-  --gray-600: #525252;
-  --gray-700: #404040;
-  --gray-800: #262626;
-  --gray-900: #171717;
-  --gray-950: #0a0a0a;
+  /* ── Neutrals: blue-undertone ── */
+  --color-surface:          #F3F3F7;
+  --color-surface-raised:   #FFFFFF;
+  --color-surface-sunken:   #F0F0F5;
+  --color-text:             #0A0A0C;
+  --color-text-muted:       #6E7087;
+  --color-border:           #E4E4EC;
 
-  /* Brand, status scales — TBD with design */
+  /* ── Brand: indigo-violet ── */
+  --color-brand:            #5B4AEE;
+  --color-brand-hover:      #4D3ED6;
+  --color-brand-foreground: #FFFFFF;
+
+  /* ── Focus ── */
+  --color-ring:             #5B4AEE;
+
+  /* ── Status ── */
+  --color-success:          #059669;
+  --color-warning:          #D97706;
+  --color-danger:           #DC2626;
+
+  /* ── Status surfaces (badges, alerts) ── */
+  --color-success-subtle:   #F0FDF6;
+  --color-success-border:   #A7F3D0;
+  --color-warning-subtle:   #FFFBEB;
+  --color-warning-border:   #FDE68A;
+  --color-danger-subtle:    #FEF2F2;
+  --color-danger-border:    #FECACA;
 }
 ```
 
-### 5.2 Wire semantic tokens to primitives
+Start here. If the NurtureBio brand diverges, change values in
+this one block. Every block, utility, and exception already
+references these tokens — the entire app re-skins in one edit.
 
-```css
-/* tokens.css — Tier 2 */
-:root {
-  --color-surface:        var(--gray-50);
-  --color-surface-raised: var(--white, #ffffff);
-  --color-text:           var(--gray-900);
-  --color-text-muted:     var(--gray-500);
-  /* ... etc */
-}
-```
+### 5.2 Add a primitive tier only when earned
 
-### 5.3 The entire app gets its skin
+A primitive scale (e.g. `--indigo-50` through `--indigo-950`)
+is only needed when multiple semantic tokens reference different
+shades of the same hue. Until then, semantic tokens hold raw
+values directly. Earn the indirection.
 
-Every block, utility, and exception already references semantic
-tokens. When the semantic tokens resolve to primitives, color
-appears everywhere simultaneously. No file other than tokens.css
-is touched.
-
-### 5.4 Verify the tier boundary
+### 5.3 Verify the tier boundary
 
 ```bash
-# Should find ZERO matches outside tokens.css:
-grep -rn 'var(--gray-\|var(--blue-\|var(--red-' src/styles/ --include='*.css' | grep -v tokens.css
+# Should find ZERO hex values outside tokens.css:
+grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.css
 ```
 
 If anything matches, the tier boundary has leaked. Fix it.
