@@ -30,15 +30,59 @@ look good — readable typography, proper spacing, correct colors.
 
 ---
 
+## How CSS Decides Who Wins
+
+When two CSS rules try to style the same element, the browser
+uses three tiebreakers, checked in order:
+
+**1. Layer.** A rule in a later `@layer` beats a rule in an
+earlier one, regardless of everything else. This is the nuclear
+option — it overrides specificity and source order.
+
+**2. Specificity.** If two rules are in the same layer, the more
+specific selector wins. `.card[data-status="error"]` beats `.card`
+because the attribute selector adds weight. But
+`.hover-lift:hover` has the *same* specificity as
+`.card[data-status="error"]` — both are two selectors. Tie.
+
+**3. Source order.** If layer and specificity are both tied,
+whichever rule appears last in the stylesheet wins. This is
+fragile. Rearrange your imports and things break silently.
+
+The `@layer` declaration tells the browser, upfront, which
+categories of rules outrank which. A rule in the `exceptions`
+layer always beats a rule in the `utilities` layer, always beats
+`blocks`, always beats `composition`. No ties, no ambiguity, no
+silent breakage from import reordering.
+
+Without `@layer`, the only tools are specificity (write more
+specific selectors) and source order (hope your files load right).
+People used `!important` as an escape hatch, but that creates an
+arms race. `@layer` makes the priority order explicit and
+permanent.
+
+This is why exceptions cannot live in the same file as blocks.
+If they share a layer, a utility hover effect and a data-driven
+error state have equal specificity, and source order decides which
+one the user sees. Put them in separate layers and the data always
+wins — which is the whole point of an architecture that separates
+data from presentation.
+
+---
+
 ## Architecture: Seven Files, Seven Layers
 
 There are seven CSS files. The order is not alphabetical, not
 arbitrary, and not negotiable. Each file depends on the one
-before it, and the browser enforces this through cascade layers.
+before it, and the browser enforces priority through `@layer`.
 
 ```
 @layer reset, tokens, globals, composition, blocks, utilities, exceptions;
 ```
+
+That line says: "Here are seven buckets. Exceptions beat
+utilities beat blocks beat composition beat globals beat tokens
+beat reset. Always."
 
 ### 1. `reset.css` — the level playing field
 
