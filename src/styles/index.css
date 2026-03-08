@@ -6,24 +6,23 @@
  * Layer order declares cascade priority (last wins):
  *   reset       — normalize browser defaults
  *   tokens      — design tokens (primitive → semantic → component)
- *   composition — layout primitives (flow, stack, cluster, grid)
- *   blocks      — component-scoped styles (.card, .badge, .table)
- *   utilities   — single-purpose overrides (@utility)
+ *   globals     — apply tokens to base HTML elements (the "C" in CUBE)
+ *   composition — layout primitives (flow, stack, cluster, grid, sidebar)
+ *   blocks      — component-scoped styles (.card, .badge, .toolbar)
+ *   utilities   — single-purpose overrides + named interaction vocabulary
  *   exceptions  — data-attribute state variations ([data-status], [data-state])
  *
- * Rules:
- *   1. Tokens reference DOWN only (component → semantic → primitive)
- *   2. Blocks/utilities/exceptions reference semantic or component tokens, never primitives
- *   3. No hardcoded colors, sizes, or spacing outside tokens.css
- *   4. No visual properties in composition.css (color, background, shadow, border-color)
- *   5. No layout properties in exceptions.css (display, grid, flex, gap, padding, margin)
- *   6. No !important anywhere
+ * After reset + tokens + globals, a page with ZERO classes should already
+ * look good: readable typography, proper spacing, correct colors.
+ * Composition adds layout. Blocks add component details.
+ * Utilities apply named intents. Exceptions handle state.
  */
 
-@layer reset, tokens, composition, blocks, utilities, exceptions;
+@layer reset, tokens, globals, composition, blocks, utilities, exceptions;
 
 @import "./reset.css" layer(reset);
 @import "./tokens.css" layer(tokens);
+@import "./globals.css" layer(globals);
 @import "./composition.css" layer(composition);
 @import "./blocks.css" layer(blocks);
 @import "./utilities.css" layer(utilities);

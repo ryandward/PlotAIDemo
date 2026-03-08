@@ -2,30 +2,221 @@
 
 ## Goal
 
-Stand up a colorless, formless CSS architecture that enforces separation
-of concerns through cascade layers, 3-tier design tokens, CUBE methodology,
-and lint rules — before any brand, color, or component work begins.
+Stand up a fully-styled CSS architecture using CUBE methodology:
+cascade layers, 3-tier design tokens, global base styles, composition
+primitives, a named interaction vocabulary, and lint enforcement.
+After loading the stylesheets, a page with zero classes should already
+look good — readable typography, proper spacing, correct colors.
 
 ## Principles
 
-1. **The river, not the dam.** The UI never owns data. It captures
-   snapshots. Every visual state is a reflection of server truth.
+1. **The cascade does the heavy lifting.** Global styles on base HTML
+   elements handle typography, color, spacing, and rhythm. By the
+   time you write a block, most of the styling is already done.
+   (Bell: "By the time you get down to the block level, most of
+   your styling has actually been done.")
 
 2. **Intent before implementation.** Name what something means
    (data-status="error") before deciding what it looks like
    (color: var(--color-danger)). The name survives redesigns.
    The color doesn't.
 
-3. **Geometry before paint.** Every page must work in black and white
-   with stable layouts before any color token is populated. If the
-   layout breaks without color, the structure is wrong.
+3. **Enforce, don't document.** Every architectural rule that can
+   be checked by a linter must be. Convention is memory. Lint is law.
 
-4. **Enforce, don't document.** Every architectural rule that can be
-   checked by a linter must be. Convention is memory. Lint is law.
-
-5. **Earn complexity.** No component tokens until a block has 3+ states.
+4. **Earn complexity.** No component tokens until a block has 3+ states.
    No utility until 2+ blocks use the same single-property override.
    No abstraction until the concrete pattern repeats.
+
+---
+
+## Architecture: The CUBE Stack
+
+Seven cascade layers, loaded in order (last wins):
+
+```
+@layer reset, tokens, globals, composition, blocks, utilities, exceptions;
+```
+
+| Layer | File | Purpose | What belongs | What doesn't |
+|-------|------|---------|--------------|--------------|
+| **reset** | `reset.css` | Level playing field | Box-sizing, margin zero, font inherit | Opinions, colors, tokens |
+| **tokens** | `tokens.css` | Raw values + semantic aliases | 3-tier custom properties | Selectors, rulesets |
+| **globals** | `globals.css` | The "C" in CUBE — cascade does the work | Base element styles: body font/color/bg, heading sizes, link colors, flow rhythm, focus rings | Classes, component-specific rules |
+| **composition** | `composition.css` | Layout primitives (Every Layout) | Geometry only: display, flex, grid, gap, margin, padding | Color, background, shadow, font, border-color |
+| **blocks** | `blocks.css` | Component-scoped styles | The leftover details after globals+composition+utilities | Data-attribute selectors (those go in exceptions) |
+| **utilities** | `utilities.css` | Named intents, one job each | Token appliers + interaction vocabulary | Multi-property component rules |
+| **exceptions** | `exceptions.css` | Data-attribute state variations | `[data-status]`, `[data-state]`, `[data-variant]` selectors | Layout properties (display, grid, flex, gap) |
+
+### How the layers interact
+
+A card component demonstrates the full stack:
+
+```html
+<article class="card hover-lift surface-raised">
+  <div class="flow">
+    <h3>Experiment Alpha</h3>
+    <p>Gene expression analysis complete.</p>
+    <span class="badge status-tinted"
+          style="--status-color: var(--color-success)"
+          data-status="active">
+      Active
+    </span>
+  </div>
+</article>
+```
+
+- **globals** gave `<h3>` its size, `<p>` its color, and the page its background
+- **composition** `.flow` set vertical rhythm between siblings
+- **block** `.card` added padding and border-radius (tiny — most work is done)
+- **block** `.badge` added inline-flex and pill radius
+- **utility** `.hover-lift` gave the card elevation on hover
+- **utility** `.surface-raised` gave it a white background + subtle shadow
+- **utility** `.status-tinted` tinted the badge using the `--status-color` contract
+- **exception** `[data-status="active"]` could set `--status-color` in exceptions.css
+  instead of inline — either works, exceptions.css is better when the
+  mapping is stable
+
+---
+
+## The CSS Files (Already Created)
+
+### `tokens.css` — 3-Tier Design Tokens
+
+The only file where raw values live.
+
+- **Tier 1 (Primitive):** Meaningless names, raw values.
+  `--neutral-50`, `--indigo-600`, `--shadow-md`, `--space-4`,
+  `--radius-lg`, `--duration-fast`, `--ease-out`
+
+- **Tier 2 (Semantic):** Intent names, reference primitives.
+  `--color-surface`, `--color-danger`, `--color-interactive`,
+  `--space-block`, `--radius-surface`, `--shadow-raised`,
+  `--transition-interact`
+
+- **Tier 3 (Component):** Scoped to a block, reference semantic.
+  Empty until earned. Example: `--button-bg: var(--color-interactive)`
+
+To re-skin the app, change primitive hex values. Semantic names
+stay the same. No other file touches raw values.
+
+### `globals.css` — The Cascade Does the Work
+
+Applies tokens to base HTML elements. After this file loads,
+a classless page is already styled:
+
+- `body` gets font, color, background from semantic tokens
+- `h1`–`h4` get sizes from the type scale
+- `* + *` establishes flow rhythm (lobotomized owl)
+- `a` gets interactive color
+- `:focus-visible` gets a ring
+- `p` gets `max-width: 65ch` for readability
+- `::selection` uses brand color
+
+No classes. No components. Just the cascade.
+
+### `composition.css` — Layout Primitives
+
+Geometry only. From Every Layout:
+
+| Primitive | Purpose | Custom property |
+|-----------|---------|-----------------|
+| `.flow` | Vertical rhythm between siblings | `--flow-space` |
+| `.stack` | Vertical flex with gap | `--stack-gap` |
+| `.cluster` | Horizontal flex, wrapping | `--cluster-gap` |
+| `.grid` | Auto-fill responsive grid | `--grid-min`, `--grid-gap` |
+| `.sidebar` | Main + sidebar layout | `--sidebar-width` |
+| `.center` | Max-width + auto margins | `--center-max` |
+| `.region` | Section vertical padding | uses `--space-section` |
+
+If a page needs a layout that doesn't exist, add it here.
+Never inline layout logic in blocks.
+
+### `utilities.css` — Named Interaction Vocabulary
+
+Two kinds of utilities:
+
+**Token appliers** — apply one semantic token:
+`.text-caption`, `.weight-bold`, `.surface-raised`,
+`.radius-pill`, `.color-muted`
+
+**Interaction vocabulary** — named behaviors, reusable across blocks:
+
+| Utility | Behavior | Contract |
+|---------|----------|----------|
+| `.hover-surface` | Background highlights on hover | — |
+| `.hover-lift` | Gains elevation on hover | — |
+| `.hover-deepen` | Deepens existing shadow | — |
+| `.hover-tint` | Text tints on hover | `--hover-color` |
+| `.hover-fill` | Background fills on hover | `--hover-color` |
+| `.active-press` | Scale-down on press | — |
+| `.disabled-dim` | Half opacity, no interaction | — |
+| `.toggle-on` | Tint + border from toggle color | `--toggle-color` |
+| `.status-tinted` | Text + subtle bg from status | `--status-color` |
+| `.status-solid` | Solid bg from status | `--status-color` |
+
+**Custom property contracts:** The utility reads the property,
+the consumer sets it on the element. This is how one utility
+serves many colors without class proliferation.
+
+```html
+<!-- status-tinted reads --status-color, badge sets it -->
+<span class="badge status-tinted"
+      style="--status-color: var(--color-success)">
+  Active
+</span>
+```
+
+### `blocks.css` — Component Details (Tiny)
+
+By the time globals, composition, and utilities have done their
+work, blocks are small. A card block might only need:
+
+```css
+.card {
+  padding: var(--space-block);
+  border-radius: var(--radius-surface);
+  border: 1px solid var(--color-border);
+}
+```
+
+That's it. Background comes from `.surface-raised` utility.
+Elevation comes from `.hover-lift` utility. Typography comes
+from globals. Layout comes from `.flow` or `.stack` composition.
+
+Rules:
+1. Reference semantic or component tokens only. Never primitives.
+2. No `[data-*]` selectors — those belong in exceptions.
+3. Hover/focus/active for the block itself goes here.
+   Data-driven state goes in exceptions.
+4. Prefer composition classes for layout over inline flex/grid.
+
+### `exceptions.css` — Data-Attribute State Variations
+
+The only place where data drives visuals. Every selector
+targets a `[data-*]` attribute.
+
+Intent vocabulary:
+
+| Attribute | Values | Meaning |
+|-----------|--------|---------|
+| `data-status` | active, inactive, error, pending | Server-driven computation status |
+| `data-state` | open, closed, loading, expanded | UI state |
+| `data-variant` | primary, secondary, ghost | Visual variation |
+| `data-priority` | low, medium, high, critical | Urgency level |
+
+Each value maps to a named intent and sets `--status-color`
+for the status utilities to consume:
+
+```css
+.badge[data-status="error"] {
+  --status-color: var(--color-danger);
+}
+
+.badge[data-status="active"] {
+  --status-color: var(--color-success);
+}
+```
 
 ---
 
@@ -108,8 +299,7 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-The CSS files in `src/styles/` are already created. `index.css`
-declares layer order and imports each file into its layer.
+The CSS files in `src/styles/` are already created and populated.
 
 ---
 
@@ -151,7 +341,7 @@ npx eslint src/
 npx stylelint "src/**/*.css"
 ```
 
-Both must exit clean before proceeding to Phase 3.
+Both must exit clean before proceeding.
 
 ### 2.4 Add npm scripts
 
@@ -161,64 +351,89 @@ Both must exit clean before proceeding to Phase 3.
     "dev": "vite",
     "build": "tsc && vite build",
     "lint": "eslint src/ && stylelint 'src/**/*.css'",
-    "test": "vitest run",
-    "audit:css": "node -e 'require(\"stablekit.ts/stylelint\").auditCSS(\"src/styles/index.css\")'"
+    "test": "vitest run"
   }
 }
 ```
 
 ---
 
-## Phase 3: Geometry Pass (Black & White)
+## Phase 3: Build Pages Top-Down
 
-Build the entire application layout with no colors. Every page,
-every component, every data state — structurally complete in
-monochrome.
+With the full CUBE stack loaded, build pages using the layers
+in the order they were designed to be used:
 
-### 3.1 Identify page layouts
+### 3.1 Verify the classless baseline
 
-For each page in the application, determine which composition
-primitives it needs:
+Before writing any component, open a page with just HTML:
 
-| Layout need | Composition class | Custom property |
-|-------------|-------------------|-----------------|
-| Vertical content flow | `.flow` | `--flow-space` |
-| Stacked sections | `.stack` | `--stack-gap` |
-| Horizontal button/tag groups | `.cluster` | `--cluster-gap` |
-| Card grids, data grids | `.grid` | `--grid-min`, `--grid-gap` |
-| Main + sidebar | `.sidebar` | `--sidebar-width` |
-| Centered content column | `.center` | `--center-max` |
-| Section vertical padding | `.region` | uses `--space-section` |
+```tsx
+<main>
+  <h1>NurtureBio</h1>
+  <p>Gene expression analysis platform.</p>
+  <a href="/experiments">View experiments</a>
+</main>
+```
 
-If a page needs a layout that doesn't exist, add it to
-composition.css as a new named primitive. Do not inline layout
-logic in blocks.
+This should already look good. Readable font, proper color,
+spaced headings, colored links, focus rings. If it doesn't,
+fix globals.css — don't compensate in blocks.
 
-### 3.2 Build component shells
+### 3.2 Add composition for layout
 
-For each UI component (card, badge, table row, toolbar, modal):
+Wrap content in layout primitives:
 
-1. Create a `createPrimitive` definition with variant props.
-2. Add a block selector in `blocks.css` with geometry only
-   (display, padding, gap, border-radius via semantic token).
-3. Do NOT add colors, shadows, or backgrounds yet.
-4. List every data-attribute the component will use in
-   `exceptions.css` intent vocabulary comment.
+```tsx
+<main class="center">
+  <div class="region">
+    <div class="stack">
+      <h1>Experiments</h1>
+      <div class="grid" style="--grid-min: 20rem">
+        {experiments.map(e => <ExperimentCard key={e.id} experiment={e} />)}
+      </div>
+    </div>
+  </div>
+</main>
+```
 
-Example — a computation status badge:
+### 3.3 Build blocks (they should be tiny)
+
+A block only handles what globals + composition + utilities
+don't cover. Example card block:
+
+```css
+/* blocks.css */
+.card {
+  padding: var(--space-block);
+  border-radius: var(--radius-surface);
+  border: 1px solid var(--color-border);
+}
+```
+
+The component applies utilities for behavior:
+
+```tsx
+<article class="card hover-lift surface-raised">
+  <div class="flow">
+    <h3>{experiment.name}</h3>
+    <p class="text-caption">{experiment.description}</p>
+  </div>
+</article>
+```
+
+### 3.4 Use createPrimitive for UI primitives
 
 ```ts
-// src/components/ui/StatusBadge.ts
 import { createPrimitive } from "stablekit";
 
-export const StatusBadge = createPrimitive("span", "status-badge", {
+export const Badge = createPrimitive("span", "badge", {
   status: ["active", "inactive", "error", "pending", "computing"],
 });
 ```
 
 ```css
 /* blocks.css */
-.status-badge {
+.badge {
   display: inline-flex;
   align-items: center;
   gap: var(--space-element);
@@ -230,152 +445,38 @@ export const StatusBadge = createPrimitive("span", "status-badge", {
 }
 ```
 
-At this point the badge renders as a transparent pill with
-system-font text. No color. Structurally complete.
+### 3.5 Map exceptions for data-driven state
 
-### 3.3 Wire StableKit for async data
+```css
+/* exceptions.css */
+.badge[data-status="active"]   { --status-color: var(--color-success); }
+.badge[data-status="error"]    { --status-color: var(--color-danger); }
+.badge[data-status="pending"]  { --status-color: var(--color-warning); }
+.badge[data-status="inactive"] { --status-color: var(--color-text-muted); }
+```
+
+The badge uses `.status-tinted` utility to consume `--status-color`:
+
+```tsx
+<Badge status="active" class="status-tinted">Active</Badge>
+```
+
+### 3.6 Wire StableKit for async data
 
 Every data-dependent view gets StableKit wrappers:
 
 ```tsx
 <LoadingBoundary loading={query.isLoading} exitDuration={150}>
   <StableText as="h2">{experiment.name}</StableText>
-  <StatusBadge status={experiment.status}>
+  <Badge status={experiment.status} class="status-tinted">
     <StableText>{experiment.status}</StableText>
-  </StatusBadge>
+  </Badge>
 </LoadingBoundary>
 ```
 
-Verify: resize the browser, throttle the network, switch states.
-Nothing should jump, shift, or reflow.
-
-### 3.4 Audit composition
-
-Run `npm run audit:css`. Output should show zero hover patterns,
-zero state patterns. The only CSS is geometry.
-
 ---
 
-## Phase 4: Semantic Token Vocabulary
-
-Before picking colors, name the intents. This is the design
-conversation — what concepts does this application express?
-
-### 4.1 Surface vocabulary
-
-How many surface levels does the app need?
-
-| Token | Intent | Where used |
-|-------|--------|-----------|
-| `--color-surface` | Default page background | body, main content |
-| `--color-surface-raised` | Elevated elements | cards, modals, dropdowns |
-| `--color-surface-sunken` | Recessed areas | sidebar, table header, input bg |
-| `--color-surface-overlay` | Blocking overlays | modal backdrop |
-
-### 4.2 Text vocabulary
-
-| Token | Intent | Where used |
-|-------|--------|-----------|
-| `--color-text` | Primary readable text | body copy, headings |
-| `--color-text-muted` | De-emphasized text | captions, timestamps, helpers |
-| `--color-text-inverse` | Text on dark/brand surfaces | buttons, toasts |
-
-### 4.3 Status vocabulary
-
-This is critical for NurtureBio. Each status maps to a computation
-outcome. The vocabulary must be unambiguous.
-
-| Token | Intent name | Meaning |
-|-------|-------------|---------|
-| `--color-danger` | alarming | Computation failed, data integrity concern |
-| `--color-warning` | cautionary | Approaching threshold, needs attention soon |
-| `--color-success` | confirmed | Computation succeeded, result is trustworthy |
-| `--color-info` | informational | Neutral metadata, no action required |
-| `--color-pending` | waiting | Computation in progress, outcome unknown |
-
-### 4.4 Interactive vocabulary
-
-| Token | Intent name | Meaning |
-|-------|-------------|---------|
-| `--color-interactive` | actionable | This element does something when clicked |
-| `--color-interactive-hover` | engaged | User is considering this action |
-| `--color-interactive-active` | committed | User has initiated the action |
-
-### 4.5 Write the vocabulary into tokens.css
-
-Uncomment the semantic token section. Fill in the names.
-Leave the values as `/* var(--...); */` — no colors yet.
-The names ARE the deliverable of this phase.
-
-### 4.6 Write the intent mapping into exceptions.css
-
-For every data-attribute value, write the exception rule
-referencing the semantic token — even though the token has
-no value yet. This documents the mapping:
-
-```css
-/* exceptions.css */
-
-/* ── Status: alarming ── */
-.status-badge[data-status="error"] {
-  color: var(--color-danger);
-}
-
-/* ── Status: confirmed ── */
-.status-badge[data-status="active"] {
-  color: var(--color-success);
-}
-
-/* ── Status: waiting ── */
-.status-badge[data-status="pending"] {
-  color: var(--color-pending);
-}
-.status-badge[data-status="computing"] {
-  color: var(--color-pending);
-}
-
-/* ── Status: dormant ── */
-.status-badge[data-status="inactive"] {
-  color: var(--color-text-muted);
-}
-```
-
-At this point the app still renders in monochrome — the tokens
-resolve to nothing. But the *mapping* is complete. Every intent
-is declared, every data-attribute has a home.
-
----
-
-## Phase 5: Primitives (Color)
-
-Now pick actual colors. This is a one-file change in tokens.css.
-
-### 5.1 Palette is already populated
-
-`src/styles/tokens.css` is pre-populated with a properly tiered
-palette adapted from the StableKit demo:
-
-- **Tier 1 (Primitive):** `--neutral-50`, `--indigo-600`,
-  `--emerald-600`, etc. Raw hex values. Meaningless names.
-- **Tier 2 (Semantic):** `--color-surface`, `--color-danger`,
-  `--color-interactive`, etc. Reference primitives only.
-- **Tier 3 (Component):** Empty. Populated as blocks are built.
-
-To re-skin the app, change primitive hex values. Semantic names
-stay the same. No other file touches color.
-
-### 5.2 Verify the tier boundary
-
-```bash
-# Should find ZERO hex values outside tokens.css:
-grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.css
-```
-
-If anything matches, the tier boundary has leaked. Fix it.
-
----
-
-## Phase 6: Component Tokens (Earned)
+## Phase 4: Component Tokens (Earned)
 
 Only when a block has 3+ visual states or the same semantic
 token appears 4+ times in one block's rules.
@@ -385,38 +486,37 @@ token appears 4+ times in one block's rules.
 :root {
   --button-bg:        var(--color-interactive);
   --button-bg-hover:  var(--color-interactive-hover);
-  --button-bg-active: var(--color-interactive-active);
   --button-text:      var(--color-text-inverse);
   --button-radius:    var(--radius-control);
 }
 ```
 
-Then blocks.css and exceptions.css reference `--button-bg` instead
-of `--color-interactive`. The indirection is earned, not premature.
+Then blocks.css references `--button-bg` instead of
+`--color-interactive`. The indirection is earned, not premature.
 
 ---
 
-## Phase 7: CI Enforcement
+## Phase 5: CI Enforcement
 
-### 7.1 Pre-commit hook
+### 5.1 Pre-commit hook
 
 ```bash
 npm run lint
 npm test
 ```
 
-### 7.2 CI pipeline checks
+### 5.2 CI pipeline checks
 
 1. `npm run lint` — zero ESLint + Stylelint errors
 2. `npm test` — all tests pass
-3. `npm run audit:css` — pattern count below threshold
-4. Tier boundary check — no primitive references outside tokens.css
+3. Tier boundary check — no primitive references outside tokens.css
 
-### 7.3 Audit threshold
+### 5.3 Tier boundary verification
 
-Set a ceiling on unique patterns per state group. If the audit
-reports more than N unique hover patterns (start with 5), the
-build fails. This prevents fragmentation from creeping back in.
+```bash
+# Should find ZERO hex values outside tokens.css:
+grep -rn '#[0-9A-Fa-f]\{3,8\}' src/styles/ --include='*.css' | grep -v tokens.css
+```
 
 ---
 
@@ -424,28 +524,29 @@ build fails. This prevents fragmentation from creeping back in.
 
 | Decision | Rationale |
 |----------|-----------|
-| CUBE CSS methodology | Data-attribute exceptions match our Contract → Presentation model |
-| 3-tier tokens | Atlassian, GitLab, MetaMask precedent; lintable tier boundaries |
-| CSS cascade layers | Browser-enforced priority; no !important needed |
-| No Tailwind palette in JSX | Colors live in CSS, not in component classNames |
-| No optimistic updates | $1000+ per computation; UI must not predict outcomes |
-| StableKit for geometry | Layout shift in a data-dense app erodes trust |
-| Colorless-first development | Forces structural correctness before aesthetic decisions |
-| Physical file separation | composition.css cannot contain color; visible in diffs |
-| Intent vocabulary in exceptions.css | The "inviting"/"alarming" problem — name it or forget it |
+| CUBE CSS methodology | Data-attribute exceptions match our Contract → Presentation model. The cascade does most of the work. |
+| 7 cascade layers | reset → tokens → globals → composition → blocks → utilities → exceptions. Browser-enforced priority. |
+| Globals layer (the "C") | Base element styles so blocks stay tiny. A classless page should look good. |
+| Every Layout composition | Intrinsic layout primitives. No breakpoints, no magic numbers. Browser decides. |
+| Named interaction vocabulary | 11 utilities (hover-lift, status-tinted, etc.) prevent interaction fragmentation. |
+| Custom property contracts | Utility reads `--status-color`, consumer sets it. One utility, many colors. |
+| 3-tier tokens | Primitive → Semantic → Component. Tier boundary enforced by lint. |
+| No Tailwind palette in JSX | Colors live in CSS, not in component classNames. |
+| No optimistic updates | $1000+ per computation. UI must not predict outcomes. |
+| StableKit for geometry | Layout shift in a data-dense app erodes trust. |
 
 ---
 
 ## Checklist Before Writing Any Component
 
-- [ ] Is the data-attribute vocabulary for this component listed in exceptions.css?
+- [ ] Does the classless HTML already look reasonable? (If not, fix globals)
+- [ ] Is the layout handled by composition primitives? (Not inline flex/grid in blocks)
+- [ ] Does the block only contain leftover details? (Not typography, color, or layout)
+- [ ] Are interaction behaviors named utilities? (hover-lift, not ad-hoc :hover rules)
+- [ ] Are data-driven states in exceptions.css? (Not in blocks)
 - [ ] Does the component use createPrimitive (if it's a UI primitive)?
 - [ ] Is async data wrapped in LoadingBoundary?
 - [ ] Are boolean state swaps using StateSwap, not ternaries?
-- [ ] Are multi-state transitions using StateMap or LayoutGroup?
-- [ ] Do numeric displays use StableCounter?
-- [ ] Does blocks.css reference only semantic/component tokens?
-- [ ] Does the component work in black and white (before color)?
 - [ ] Does `npm run lint` pass with zero errors?
 
 ---
@@ -476,7 +577,6 @@ build fails. This prevents fragmentation from creeping back in.
 - [Smashing Magazine — Introduction to Cascade Layers](https://www.smashingmagazine.com/2022/01/introduction-css-cascade-layers/)
 - [Miriam Suzanne — Cascade Layers](https://www.miriamsuzanne.com/2022/09/06/layers/)
 - [CSS Cascade Layers Explainer (Oddbird)](https://css.oddbird.net/layers/explainer/)
-- [Panda CSS — Cascade Layers](https://panda-css.com/docs/concepts/cascade-layers)
 - [CSS-Tricks — Organizing Design System Patterns with Layers](https://css-tricks.com/organizing-design-system-component-patterns-with-css-cascade-layers/)
 - [Go Make Things — Public and Private Layers in a Design System](https://gomakethings.com/public-and-private-css-cascade-layers-in-a-design-system/)
 
@@ -488,7 +588,6 @@ build fails. This prevents fragmentation from creeping back in.
 - [MetaMask — ESLint Plugin Design Tokens](https://github.com/MetaMask/eslint-plugin-design-tokens)
 - [Michael Mang — Linting Design Tokens with Stylelint](https://www.michaelmang.dev/blog/linting-design-tokens-with-stylelint/)
 - [Martin Fowler — Design Token-Based UI Architecture](https://martinfowler.com/articles/design-token-based-ui-architecture.html)
-- [Medium — Design Tokens Enforcement](https://medium.com/@barshaya97_76274/design-tokens-enforcement-977310b2788e)
 - [GitLab — Design Tokens](https://design.gitlab.com/product-foundations/design-tokens/)
 
 ### CSS Architecture
@@ -497,9 +596,12 @@ build fails. This prevents fragmentation from creeping back in.
 - [Brad Frost — CSS Architecture for Design Systems](https://bradfrost.com/blog/post/css-architecture-for-design-systems/)
 - [Nue.js — Tailwind vs Semantic CSS](https://nuejs.org/blog/tailwind-vs-semantic-css/)
 - [MaintainableCSS — Semantics](https://maintainablecss.com/chapters/semantics/)
-- [Crinkle — My CSS Architecture](https://crinkle.dev/writing/my-css-architecture)
 - [CSS Guidelines (Harry Roberts)](https://cssguidelin.es/)
 - [Cory Rylan — Resilient CSS APIs for Design Systems](https://coryrylan.com/blog/resilient-css-apis-design-systems)
+
+### Layout Primitives
+
+- [Every Layout](https://every-layout.dev/) — Stack, Cluster, Sidebar, Switcher, Grid, Center, Cover, Frame
 
 ### Font Metrics / Fallback Matching
 
@@ -510,6 +612,5 @@ build fails. This prevents fragmentation from creeping back in.
 - [Frontside — Design Tokens and Components](https://frontside.com/blog/2021-01-15-design-tokens-and-components/)
 - [Maxime Heckel — Building a Design System from Scratch](https://blog.maximeheckel.com/posts/building-a-design-system-from-scratch/)
 - [The Design System Guide — Design Tokens](https://thedesignsystem.guide/design-tokens)
-- [W3C Design System](https://design-system.w3.org/)
 - [Nue.js — Design Systems](https://nuejs.org/docs/design-systems)
 - [Feature-Sliced — Design Tokens Architecture](https://feature-sliced.design/blog/design-tokens-architecture)

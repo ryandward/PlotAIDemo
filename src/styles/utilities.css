@@ -1,22 +1,72 @@
 /*
- * Utilities — single-purpose overrides
+ * Utilities — named intents, one job each
  *
- * CUBE "Utility" layer. Each utility does ONE thing.
+ * CUBE "Utility" layer. A utility applies a single design token
+ * or a single interaction behavior. That's it.
+ *
+ * Two kinds:
+ *   1. Token appliers — .text-caption, .weight-bold, .surface-raised
+ *      Apply one semantic token. Generated from the design vocabulary.
+ *
+ *   2. Interaction vocabulary — .hover-lift, .status-tinted, .active-press
+ *      Named interaction behaviors. Reusable across any block.
+ *      Some use custom property contracts (consumer sets the property,
+ *      utility reads it).
  *
  * Rules:
- *   1. One property per utility (occasionally a tight group like sr-only).
+ *   1. One property per utility (tight groups like sr-only are the exception).
  *   2. Reference SEMANTIC tokens only. Never primitives.
- *   3. No functional color tokens (--color-status-*) in utilities.
- *      Functional colors belong in exceptions.css on scoped selectors.
- *   4. Utilities are for PRESENTATION (color, typography, spacing),
- *      not for layout. Layout belongs in composition.css.
- *
- * Populate as needed. Keep this file thin — if a utility is only
- * used by one block, it should be a declaration in blocks.css instead.
+ *   3. If a utility is only used by one block, it's a block declaration, not a utility.
  */
 
 
-/* ── Screen reader only ── */
+/* ═══════════════════════════════════════════
+ * Token Appliers
+ * ═══════════════════════════════════════════ */
+
+/* ── Text ── */
+
+.text-heading {
+  font-size: var(--text-heading);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-bold);
+}
+
+.text-caption {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.text-mono {
+  font-family: var(--font-code);
+}
+
+.weight-medium  { font-weight: var(--weight-medium); }
+.weight-bold    { font-weight: var(--weight-bold); }
+
+/* ── Color ── */
+
+.color-muted    { color: var(--color-text-muted); }
+.color-inverse  { color: var(--color-text-inverse); }
+
+/* ── Surfaces ── */
+
+.surface-raised {
+  background-color: var(--color-surface-raised);
+  box-shadow: var(--shadow-surface);
+}
+
+.surface-sunken {
+  background-color: var(--color-surface-sunken);
+}
+
+/* ── Radius ── */
+
+.radius-surface { border-radius: var(--radius-surface); }
+.radius-control { border-radius: var(--radius-control); }
+.radius-pill    { border-radius: var(--radius-pill); }
+
+/* ── Accessibility ── */
 
 .sr-only {
   position: absolute;
@@ -31,19 +81,96 @@
 }
 
 
-/* ── Text ── */
+/* ═══════════════════════════════════════════
+ * Interaction Vocabulary
+ *
+ * Named behaviors. A block says class="card hover-lift"
+ * and the interaction is declared, reusable, auditable.
+ * ═══════════════════════════════════════════ */
 
-.text-heading {
-  font-size: var(--text-heading);
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-bold);
+/* ── Hover: surface highlight ── */
+
+.hover-surface {
+  transition: background-color var(--transition-interact);
+}
+.hover-surface:hover {
+  background-color: var(--color-surface-sunken);
 }
 
-.text-caption {
-  font-size: var(--text-caption);
-  line-height: var(--leading-normal);
+/* ── Hover: elevation lift ── */
+
+.hover-lift {
+  transition: box-shadow var(--transition-interact);
+}
+.hover-lift:hover {
+  box-shadow: var(--shadow-raised);
 }
 
-.text-mono {
-  font-family: var(--font-code);
+/* ── Hover: deepen existing shadow ── */
+
+.hover-deepen {
+  transition: box-shadow var(--transition-interact);
+}
+.hover-deepen:hover {
+  box-shadow: var(--shadow-floating);
+}
+
+/* ── Hover: tint with custom color ──
+   Contract: consumer sets --hover-color on the element. */
+
+.hover-tint {
+  transition: color var(--transition-interact);
+}
+.hover-tint:hover {
+  color: var(--hover-color, var(--color-interactive));
+}
+
+/* ── Hover: fill background with custom color ──
+   Contract: consumer sets --hover-color on the element. */
+
+.hover-fill {
+  transition: background-color var(--transition-interact);
+}
+.hover-fill:hover {
+  background-color: var(--hover-color, var(--color-interactive));
+  color: var(--color-text-inverse);
+}
+
+/* ── Active: press feedback ── */
+
+.active-press:active {
+  transform: scale(0.97);
+}
+
+/* ── Disabled: dim and block interaction ── */
+
+.disabled-dim {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ── Toggle: on state via custom color ──
+   Contract: consumer sets --toggle-color on the element.
+   Typically paired with a data-attribute in exceptions. */
+
+.toggle-on {
+  color: var(--toggle-color, var(--color-interactive));
+  border-color: var(--toggle-color, var(--color-interactive));
+}
+
+/* ── Status: tinted text + subtle background ──
+   Contract: consumer sets --status-color on the element. */
+
+.status-tinted {
+  color: var(--status-color);
+  background-color: color-mix(in srgb, var(--status-color) 10%, transparent);
+  border-color: color-mix(in srgb, var(--status-color) 25%, transparent);
+}
+
+/* ── Status: solid background ──
+   Contract: consumer sets --status-color and --status-bg. */
+
+.status-solid {
+  color: var(--color-text-inverse);
+  background-color: var(--status-color);
 }

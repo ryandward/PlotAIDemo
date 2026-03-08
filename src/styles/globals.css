@@ -1,0 +1,97 @@
+/*
+ * Globals — the "C" in CUBE
+ *
+ * Apply design tokens to base HTML elements. This is where
+ * the cascade does the heavy lifting. After this file loads,
+ * a page with zero classes should already look good:
+ * readable typography, proper spacing, correct colors.
+ *
+ * Bell: "By the time you get down to the block level,
+ * most of your styling has actually been done."
+ *
+ * Rules:
+ *   1. Reference SEMANTIC tokens only. Never primitives.
+ *   2. Target elements, not classes.
+ *   3. No component-specific styles — those are blocks.
+ */
+
+
+/* ── Page ── */
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--leading-normal);
+  color: var(--color-text);
+  background-color: var(--color-surface);
+}
+
+
+/* ── Headings ── */
+
+h1, h2, h3 {
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-bold);
+}
+
+h1 { font-size: var(--text-3xl); }
+h2 { font-size: var(--text-2xl); }
+h3 { font-size: var(--text-xl); }
+h4 { font-size: var(--text-lg); }
+
+
+/* ── Flow: vertical rhythm between siblings ──
+   The lobotomized owl. Every direct child after the
+   first gets top margin. Custom property lets any
+   parent adjust the rhythm without a new class. */
+
+* + * {
+  margin-block-start: var(--flow-space, 0);
+}
+
+
+/* ── Body text ── */
+
+p {
+  max-width: 65ch;
+}
+
+small {
+  font-size: var(--text-caption);
+}
+
+strong {
+  font-weight: var(--weight-semibold);
+}
+
+code, pre {
+  font-family: var(--font-code);
+  font-size: 0.875em;
+}
+
+
+/* ── Links ── */
+
+a {
+  color: var(--color-interactive);
+}
+
+a:hover {
+  color: var(--color-interactive-hover);
+}
+
+
+/* ── Focus ── */
+
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+
+/* ── Surfaces ── */
+
+::selection {
+  background-color: var(--color-interactive);
+  color: var(--color-text-inverse);
+}
