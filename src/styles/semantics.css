@@ -69,6 +69,46 @@
 }
 
 
+/* ── Nav Header (sticky study navigation) ── */
+
+.nav-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  background-color: var(--color-surface-frosted);
+  backdrop-filter: var(--backdrop-frosted);
+  -webkit-backdrop-filter: var(--backdrop-frosted);
+  border-bottom: 1px solid var(--color-border);
+  padding: var(--space-inline);
+}
+
+
+/* ── Chapter Nav Link ── */
+
+.nav-link-chapter {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transition: color var(--transition-interact);
+}
+
+.nav-link-chapter:hover {
+  color: var(--color-text);
+}
+
+
+/* ── Study Title (nav brand) ── */
+
+.study-title {
+  font-family: var(--font-display);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  letter-spacing: var(--tracking-snug);
+}
+
+
 /* ── Button ── */
 
 .button {
@@ -105,52 +145,6 @@
 
 .input:focus {
   border-color: var(--color-ring);
-}
-
-
-/* ── Canopy (frosted glass surface) ── */
-
-.canopy {
-  background-color: var(--color-surface-dark-frosted);
-  backdrop-filter: var(--backdrop-frosted);
-  -webkit-backdrop-filter: var(--backdrop-frosted);
-  border-bottom: 1px solid var(--color-border-dark);
-  box-shadow: var(--shadow-floating);
-  color: var(--color-text-on-dark-muted);
-}
-
-
-/* ── Taskbar (OS dock, fixed bottom) ── */
-
-.taskbar {
-  position: fixed;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: var(--z-nav);
-  display: flex;
-  justify-content: center;
-  gap: var(--space-section);
-  padding: var(--space-inline);
-  background-color: var(--color-surface-dark-frosted);
-  backdrop-filter: var(--backdrop-frosted);
-  -webkit-backdrop-filter: var(--backdrop-frosted);
-  border-top: 1px solid var(--color-border-dark);
-  box-shadow: var(--shadow-floating);
-  color: var(--color-text-on-dark-muted);
-}
-
-
-/* ── Taskbar Item (icon + label) ── */
-
-.taskbar-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-element);
-  color: inherit;
-  font-size: var(--text-icon);
-  text-decoration: none;
-  cursor: pointer;
 }
 
 
@@ -456,3 +450,4 @@
   color: var(--color-text-inverse);
   background-color: var(--status-color);
 }
+
