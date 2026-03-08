@@ -264,6 +264,107 @@ The page author's job is to pick the right class names and
 set the right data-attributes. Seven CSS files make that
 work. The page author touches zero of them.
 
+### How to compose a real page
+
+You don't create `.rna-seq-grid` or `.experiment-layout`.
+You compose by nesting the primitives. Each one does one
+thing, and nesting them builds the page:
+
+```tsx
+// An RNA-seq experiment results page
+
+<main className="center">              {/* constrain width */}
+  <div className="region">             {/* vertical section padding */}
+    <div className="stack">            {/* space children vertically */}
+
+      <h1>RNA-seq: {experiment.name}</h1>
+      <p className="text-caption">{experiment.description}</p>
+
+      {/* Summary stats in a horizontal row that wraps */}
+      <div className="cluster">
+        <Badge status={experiment.status} className="status-tinted">
+          {experiment.status}
+        </Badge>
+        <span className="text-caption color-muted">
+          {experiment.sampleCount} samples
+        </span>
+        <span className="text-caption color-muted">
+          {experiment.geneCount} genes
+        </span>
+      </div>
+
+      {/* Main content: table + sidebar */}
+      <div className="sidebar">
+        <div className="stack">        {/* left: stacked content */}
+          <h2>Differential Expression</h2>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Gene</th>
+                <th>log2FC</th>
+                <th>padj</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {genes.map(gene => (
+                <tr key={gene.id}>
+                  <td className="text-mono">{gene.symbol}</td>
+                  <td>{gene.log2fc}</td>
+                  <td>{gene.padj}</td>
+                  <td>
+                    <Badge status={gene.significance}
+                           className="status-tinted">
+                      {gene.significance}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="stack">        {/* right: sidebar */}
+          <h3>QC Metrics</h3>
+          <div className="card surface-raised">
+            <div className="flow">
+              <p>Mapping rate</p>
+              <p className="text-heading">{experiment.mappingRate}%</p>
+            </div>
+          </div>
+          <div className="card surface-raised">
+            <div className="flow">
+              <p>Duplication rate</p>
+              <p className="text-heading">{experiment.dupRate}%</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</main>
+```
+
+No new CSS was written. The page is:
+
+- `.center` > `.region` > `.stack` — centered, padded, vertically spaced
+- `.cluster` — stats in a horizontal wrapping row
+- `.sidebar` — table on the left, QC cards on the right
+- `.card.surface-raised` with `.flow` — metric cards with rhythm
+- `.table` — block with semantic tokens
+- `.badge.status-tinted` with `data-status` — server state drives color
+
+Every layout decision is a composition primitive. Every visual
+decision is a utility or exception. The page author never opens
+a CSS file.
+
+**When do you write new CSS?** When a component needs
+block-specific detail that no primitive covers — like a volcano
+plot container with a fixed aspect ratio. That's a new block in
+blocks.css. But the page layout is always composed from
+primitives, never from domain-named CSS classes.
+
 ---
 
 ## The CSS Files (Already Created)
