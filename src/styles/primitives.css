@@ -36,26 +36,15 @@
   --red-50:      #FEF2F2;
   --red-200:     #FECACA;
 
-  /* ── Scale: Midnight (OKLCH dark navy, hue 250) ── */
-  --midnight-50:  oklch(0.930 0.008 250);
-  --midnight-200: oklch(0.650 0.015 250);
-  --midnight-400: oklch(0.440 0.012 250);
-  --midnight-500: oklch(0.340 0.024 250);
-  --midnight-600: oklch(0.260 0.020 250);
-  --midnight-700: oklch(0.240 0.032 250);
-  --midnight-800: oklch(0.200 0.028 250);
-  --midnight-900: oklch(0.160 0.024 250);
-  --midnight-950: oklch(0.120 0.020 250);
-
-  /* ── Scale: Cyan (OKLCH electric accent, hue 195) ── */
-  --cyan-100: oklch(0.220 0.040 195);
-  --cyan-400: oklch(0.540 0.120 195);
-  --cyan-500: oklch(0.750 0.180 195);
-
-  /* ── Scale: Lavender (OKLCH soft violet, hue 280) ── */
-  --lavender-100: oklch(0.200 0.040 280);
-  --lavender-400: oklch(0.440 0.100 280);
-  --lavender-500: oklch(0.620 0.150 280);
+  /* ── Scale: Warm Editorial (OKLCH, hue 55–80) ── */
+  --warm-ground:    oklch(0.96 0.01 80);
+  --warm-surface:   oklch(0.99 0.005 80);
+  --warm-ink:       oklch(0.25 0.04 55);
+  --warm-muted:     oklch(0.55 0.03 60);
+  --warm-border:    oklch(0.88 0.02 75);
+  --warm-amber:     oklch(0.75 0.15 70);
+  --warm-amber-dim: oklch(0.65 0.10 70);
+  --warm-amber-subtle: oklch(0.92 0.04 75);
 
   /* ── Space ── */
   --space-0: 0;
@@ -69,9 +58,9 @@
   --space-16: 4rem;
 
   /* ── Typography ── */
-  --font-sans: "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "DM Sans", system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
+  --font-sans: "Outfit", "Outfit Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "DM Sans", "Outfit", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
@@ -112,12 +101,16 @@
   --duration-normal: 300ms;
   --duration-slow: 400ms;
   --duration-drift: 678ms;
+  --duration-breath: 4s;
+  --duration-breath-detuned: 6.472s; /* × φ — never syncs with primary */
+  --duration-shimmer: 2.4s;
 
   /* ── Easing ── */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-move: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-organic: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* ── Elevation (shadow) ── */
   --shadow-xs:  0 1px 2px 0 rgba(0, 0, 0, 0.05);
@@ -125,12 +118,9 @@
   --shadow-md:  0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
   --shadow-lg:  0 2px 15px -3px rgba(0, 0, 0, 0.07);
 
-  /* ── Glow ── */
-  --glow-cyan:   0 0 24px oklch(0.750 0.180 195 / 0.25);
-  --glow-violet: 0 0 24px oklch(0.620 0.150 280 / 0.20);
-
   /* ── Backdrop ── */
   --backdrop-frosted: blur(20px) saturate(180%);
+  --backdrop-deep:    blur(32px) saturate(200%);
 
   /* ── Z-index ── */
   --z-base:     0;
@@ -160,74 +150,68 @@
 
 :root {
   /* ── Surfaces ── */
-  --color-surface:              var(--neutral-50);
-  --color-surface-raised:       var(--white);
-  --color-surface-sunken:       var(--neutral-100);
-  --color-surface-frosted:      color-mix(in srgb, var(--neutral-50) 70%, transparent);
-  --color-surface-dark:         var(--midnight-900);
-  --color-surface-dark-raised:  var(--midnight-800);
-  --color-surface-dark-frosted: color-mix(in oklch, var(--midnight-950) 80%, transparent);
+  --color-surface:         var(--warm-ground);
+  --color-surface-raised:  var(--warm-surface);
+  --color-surface-sunken:  oklch(0.94 0.012 78);
+  --color-surface-frosted: color-mix(in oklch, var(--warm-surface) 80%, transparent);
 
   /* ── Text ── */
-  --color-text:             var(--neutral-950);
-  --color-text-muted:       var(--neutral-500);
-  --color-text-inverse:     var(--white);
-  --color-text-on-dark:       var(--midnight-50);
-  --color-text-on-dark-muted: var(--midnight-400);
+  --color-text:         var(--warm-ink);
+  --color-text-muted:   var(--warm-muted);
+  --color-text-inverse: var(--white);
 
   /* ── Borders ── */
-  --color-border:           var(--neutral-200);
-  --color-border-frosted:   color-mix(in srgb, var(--neutral-950) 8%, transparent);
-  --color-border-dark:      var(--midnight-600);
+  --color-border:         var(--warm-border);
+  --color-border-frosted: color-mix(in oklch, var(--warm-ink) 8%, transparent);
 
-  /* ── Interactive (brand) ── */
-  --color-interactive:       var(--indigo-600);
-  --color-interactive-hover: var(--indigo-700);
+  /* ── Interactive (amber) ── */
+  --color-interactive:       var(--warm-amber);
+  --color-interactive-hover: var(--warm-amber-dim);
 
-  /* ── Accent (cyan) ── */
-  --color-accent:     var(--cyan-500);
-  --color-accent-dim: var(--cyan-400);
+  /* ── Accent (amber) ── */
+  --color-accent:     var(--warm-amber);
+  --color-accent-dim: var(--warm-amber-dim);
 
   /* ── Focus ── */
-  --color-ring:             var(--indigo-600);
+  --color-ring: var(--warm-amber);
 
   /* ── Status ── */
-  --color-success:          var(--emerald-600);
-  --color-warning:          var(--amber-600);
-  --color-danger:           var(--red-600);
+  --color-success: var(--emerald-600);
+  --color-warning: var(--amber-600);
+  --color-danger:  var(--red-600);
 
   /* ── Status surfaces ── */
-  --color-success-subtle:   var(--emerald-50);
-  --color-success-border:   var(--emerald-200);
-  --color-warning-subtle:   var(--amber-50);
-  --color-warning-border:   var(--amber-200);
-  --color-danger-subtle:    var(--red-50);
-  --color-danger-border:    var(--red-200);
+  --color-success-subtle: var(--emerald-50);
+  --color-success-border: var(--emerald-200);
+  --color-warning-subtle: var(--amber-50);
+  --color-warning-border: var(--amber-200);
+  --color-danger-subtle:  var(--red-50);
+  --color-danger-border:  var(--red-200);
 
   /* ── Spacing ── */
-  --space-block: var(--space-4);
-  --space-inline: var(--space-4);
+  --space-block:   var(--space-4);
+  --space-inline:  var(--space-4);
   --space-section: var(--space-12);
   --space-element: var(--space-2);
 
   /* ── Typography ── */
   --font-body: var(--font-sans);
   --font-code: var(--font-mono);
-  --text-body: var(--text-base);
+  --text-body:    var(--text-base);
   --text-heading: var(--text-3xl);
   --text-caption: var(--text-sm);
-  --text-label: var(--text-xs);
-  --text-icon: var(--text-2xl);
+  --text-label:   var(--text-xs);
+  --text-icon:    var(--text-2xl);
 
   /* ── Motion ── */
   --transition-interact: var(--duration-fast) var(--ease-out);
-  --transition-state: var(--duration-normal) var(--ease-out);
-  --transition-layout: var(--duration-slow) var(--ease-in-out);
+  --transition-state:    var(--duration-normal) var(--ease-out);
+  --transition-layout:   var(--duration-slow) var(--ease-in-out);
 
   /* ── Radius ── */
   --radius-surface: var(--radius-lg);
   --radius-control: var(--radius-md);
-  --radius-pill: var(--radius-full);
+  --radius-pill:    var(--radius-full);
 
   /* ── Elevation ── */
   --shadow-surface:  var(--shadow-xs);
@@ -244,9 +228,9 @@
 /* ── Font-swap CLS fix ── */
 
 @font-face {
-  font-family: "Inter Fallback";
+  font-family: "Outfit Fallback";
   src: local("Arial");
-  size-adjust: 107%;
+  size-adjust: 100%;
   ascent-override: 90%;
   descent-override: 22%;
   line-gap-override: 0%;
@@ -265,7 +249,6 @@ body {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   letter-spacing: var(--tracking-normal);
 }
 
@@ -313,6 +296,6 @@ a:hover {
 }
 
 ::selection {
-  background-color: var(--color-interactive);
-  color: var(--color-text-inverse);
+  background-color: var(--warm-amber);
+  color: var(--white);
 }
