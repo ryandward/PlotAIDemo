@@ -221,8 +221,8 @@ app.post("/api/query", async (req, res) => {
 if (!process.env.ANTHROPIC_API_KEY) {
   console.warn("WARNING: ANTHROPIC_API_KEY not set — advisor will not work");
 }
-app.post("/api/claude/*", async (req, res) => {
-  const apiPath = req.originalUrl.replace(/^\/api\/claude/, "");
+app.post("/api/claude/:path+", async (req, res) => {
+  const apiPath = "/" + req.params.path;
   try {
     const upstream = await fetch(`https://api.anthropic.com${apiPath}`, {
       method: "POST",
