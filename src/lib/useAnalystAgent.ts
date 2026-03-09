@@ -279,7 +279,7 @@ export function useAnalystAgent() {
 
   /** Drain the queue. */
   const drainQueue = useCallback(async () => {
-    if (processingRef.current || queueRef.current.length === 0) return;
+    if (processingRef.current || pendingRef.current || queueRef.current.length === 0) return;
     processingRef.current = true;
     setProcessing(true);
 
@@ -302,8 +302,8 @@ export function useAnalystAgent() {
   const send = useCallback(
     (text: string) => {
       queueRef.current.push(text);
-      // Don't drain if there's a pending tool call — wait for approval
-      if (!processingRef.current) {
+      // Don't drain if busy or waiting for tool approval
+      if (!processingRef.current && !pendingRef.current) {
         drainQueue();
       }
     },
