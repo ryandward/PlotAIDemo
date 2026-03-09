@@ -55,12 +55,11 @@ const Z_GREATEST = `GREATEST(${TC.map((t) => `z_${t}`).join(", ")})`;
 const TOP_CASE = TC.map((t) => `WHEN z_${t} = max_z THEN '${t}'`).join(" ");
 
 function buildSQL(
-  sortTissue: TissueCode | null,
   exprFloor: number,
   percentileMin: number,
   genesPerTissue: number,
 ): string {
-  const baseCTEs = `
+  return `
     WITH names AS (
       SELECT GeneID, "Gene name" FROM tissue_specific_genes
       UNION
@@ -98,35 +97,22 @@ function buildSQL(
       JOIN gene_percentiles gp
         ON wt.gene_id = gp.gene_id AND wt.top_tissue = gp.tissue_code
       WHERE gp.percentile >= ${percentileMin / 100}
-    )`;
-
-  const selectCols = `
-    r.gene_id, COALESCE(n."Gene name", r.gene_id) AS symbol,
-    ${TC.map((t) => `r."${t}"`).join(", ")},
-    ${TC.map((t) => `r.z_${t}`).join(", ")},
-    r.max_z, r.top_tissue`;
-
-  if (sortTissue === null) {
-    return `${baseCTEs},
+    ),
     ranked AS (
       SELECT *, ROW_NUMBER() OVER (
         PARTITION BY top_tissue ORDER BY max_z DESC
       ) AS rn
       FROM filtered
     )
-    SELECT ${selectCols}
+    SELECT
+      r.gene_id, COALESCE(n."Gene name", r.gene_id) AS symbol,
+      ${TC.map((t) => `r."${t}"`).join(", ")},
+      ${TC.map((t) => `r.z_${t}`).join(", ")},
+      r.max_z, r.top_tissue
     FROM ranked r
     LEFT JOIN names n ON r.gene_id = n.GeneID
     WHERE rn <= ${genesPerTissue}
     ORDER BY r.top_tissue, r.max_z DESC`;
-  }
-
-  return `${baseCTEs}
-    SELECT ${selectCols}
-    FROM filtered r
-    LEFT JOIN names n ON r.gene_id = n.GeneID
-    ORDER BY r.z_${sortTissue} DESC
-    LIMIT ${genesPerTissue * COLS}`;
 }
 
 // ── Canvas renderer (cells only — no text, no legend) ──
@@ -183,19 +169,13 @@ function ExpressionHeatmap() {
       activeRowsRef.current = genes.length;
       if (!animatorRef.current) return;
 
-      let maxLog = 0;
-      for (const gene of genes) {
-        for (const tc of TC) {
-          const v = Math.log2((Number(gene[tc]) || 0) + 1);
-          if (v > maxLog) maxLog = v;
-        }
-      }
-      if (maxLog === 0) maxLog = 1;
-
+      // Row-normalized z-scores → 0..1 for color mapping (matches Son et al. Fig 2D)
+      // z typically ranges -3..+3; clamp and map to 0..1
       const normalized: number[] = [];
       for (const gene of genes) {
         for (const tc of TC) {
-          normalized.push(Math.log2((Number(gene[tc]) || 0) + 1) / maxLog);
+          const z = Number(gene[`z_${tc}`]) || 0;
+          normalized.push(Math.max(0, Math.min(1, (z + 3) / 6)));
         }
       }
       lastNormalizedRef.current = normalized.slice();
@@ -297,7 +277,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   const heatmap = ExpressionHeatmap();
 
-  const sql = buildSQL(sortTissue, exprFloor, percentileMin, genesPerTissue);
+  const sql = buildSQL(exprFloor, percentileMin, genesPerTissue);
 
   // Debounce SQL so dragging sliders doesn't fire a query every tick
   const [debouncedSql, setDebouncedSql] = useState(sql);
@@ -698,7 +678,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
                 color: "var(--color-text-muted)",
               }}
             >
-              Absolute Expression (log&#x2082; FPKM)
+              Z-Score (tissue specificity)
             </span>
           </div>
         </div>
@@ -706,13 +686,17 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         {/* Sticky canopy (controls) */}
       <div className="canopy" ref={canopyRef}>
         <div className="canopy__section">
-          <div className="canopy__label">Target Tissue</div>
+          <div className="canopy__label">Focus Tissue</div>
           <select
             className="canopy__select"
             value={sortTissue ?? ""}
-            onChange={(e) => setSortTissue(e.target.value ? e.target.value as TissueCode : null)}
+            onChange={(e) => {
+              const tc = e.target.value ? e.target.value as TissueCode : null;
+              setSortTissue(tc);
+              if (tc) onAdvisorMessage(`User selected ${TISSUE_NAMES[tc]} (${tc}). What makes this tissue's regulatory landscape distinctive? Compare its super-enhancers, chromatin states, and methylation patterns to other tissues.`);
+            }}
           >
-            <option value="">All Tissues (Balanced)</option>
+            <option value="">All Tissues</option>
             {TC.map((tc) => (
               <option key={tc} value={tc}>{TISSUE_NAMES[tc]}</option>
             ))}
