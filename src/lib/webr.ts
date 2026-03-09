@@ -65,7 +65,8 @@ export async function renderGgplot(
     `;
 
     const capture = await shelter.captureR(wrappedCode, {
-      env: { df },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      env: { df } as any,
       captureGraphics: {
         width: 600,
         height: 450,
@@ -75,7 +76,7 @@ export async function renderGgplot(
 
     if (capture.images.length === 0) {
       // Check if there were R errors in output
-      const output = capture.output.map((o: { text?: string }) => o.text).join("\n");
+      const output = capture.output.map((o: { type: string; data: unknown }) => String(o.data ?? "")).join("\n");
       throw new Error(output || "No plot produced");
     }
 

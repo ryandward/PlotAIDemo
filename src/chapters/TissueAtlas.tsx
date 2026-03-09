@@ -270,8 +270,8 @@ function corMask(r: number, c: number): boolean {
   return c + r > COLS - 1;
 }
 
-function useCorrelationData(genes: GeneRow[] | null) {
-  return useMemo(() => {
+function useCorrelationData(genes: GeneRow[] | null): CorrelationData {
+  return useMemo<CorrelationData>(() => {
     const n = COLS;
     const defaultOrder = TC.map((_, i) => i);
     if (!genes || genes.length < 3) return { colOrder: defaultOrder, rowOrder: [...defaultOrder].reverse(), normalized: [] as number[], topPairs: [], bottomPairs: [] };
