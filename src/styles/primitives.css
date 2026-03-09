@@ -198,6 +198,9 @@
   --space-section: var(--space-12);
   --space-element: var(--space-2);
 
+  /* ── Layout: derived sizes ── */
+  --nav-height: calc(1lh + 2 * var(--space-inline) + 1px);
+
   /* ── Typography ── */
   --font-body: var(--font-sans);
   --font-code: var(--font-mono);
@@ -225,6 +228,7 @@
 
   /* ── Z-layers ── */
   --z-nav:     var(--z-sticky);
+  --z-nav-bar: var(--z-overlay);
   --z-dialog:  var(--z-modal);
   --z-popover: var(--z-dropdown);
 }

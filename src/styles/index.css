@@ -11,6 +11,7 @@
 
 @import "./reset.css" layer(primitives);
 @import "./primitives.css" layer(primitives);
+@import "./palettes.css" layer(primitives);
 @import "./composition.css" layer(composition);
 @import "./semantics.css" layer(semantics);
 @import "./exceptions.css" layer(exceptions);

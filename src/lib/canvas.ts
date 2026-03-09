@@ -52,36 +52,68 @@ export function viridisTextColor(t: number): string {
   return t < 0.55 ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.7)";
 }
 
-/* ── Diverging scale (blue → white → red) ── */
+/* ── Palette reader — parse CSS custom properties once ── */
 
-export function divergingColor(r: number): string {
-  const t = Math.max(-1, Math.min(1, r));
-  if (t >= 0) {
-    const s = t;
-    return `rgb(255, ${Math.round(255 * (1 - s))}, ${Math.round(255 * (1 - s))})`;
-  } else {
-    const s = -t;
-    return `rgb(${Math.round(255 * (1 - s))}, ${Math.round(255 * (1 - s))}, 255)`;
-  }
+function parseRGB(raw: string): [number, number, number] {
+  const el = document.createElement("div");
+  el.style.color = raw.trim();
+  document.body.appendChild(el);
+  const computed = getComputedStyle(el).color;
+  document.body.removeChild(el);
+  const m = computed.match(/(\d+)/g);
+  return m ? [+m[0], +m[1], +m[2]] : [0, 0, 0];
 }
 
-export function divergingTextColor(r: number): string {
-  return Math.abs(r) > 0.5 ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.7)";
+function lerpRGB(a: [number, number, number], b: [number, number, number], t: number): string {
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)}, ${Math.round(a[1] + (b[1] - a[1]) * t)}, ${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+}
+
+let seqLow: [number, number, number] | null = null;
+let seqMid: [number, number, number] | null = null;
+let seqHigh: [number, number, number] | null = null;
+let divNeg: [number, number, number] | null = null;
+let divZero: [number, number, number] | null = null;
+let divPos: [number, number, number] | null = null;
+
+function ensurePalettes() {
+  if (seqLow) return;
+  const s = getComputedStyle(document.documentElement);
+  seqLow = parseRGB(s.getPropertyValue("--palette-seq-low"));
+  seqMid = parseRGB(s.getPropertyValue("--palette-seq-mid"));
+  seqHigh = parseRGB(s.getPropertyValue("--palette-seq-high"));
+  divNeg = parseRGB(s.getPropertyValue("--palette-div-neg"));
+  divZero = parseRGB(s.getPropertyValue("--palette-div-zero"));
+  divPos = parseRGB(s.getPropertyValue("--palette-div-pos"));
 }
 
 /* ── Sequential heatmap scale ── */
 
 export function heatmapColor(t: number): string {
+  ensurePalettes();
   const c = Math.max(0, Math.min(1, t));
-  // Data-driven blue: pale steel → saturated blue → deep navy
-  const h = 220 + c * 15;
-  const s = 20 + c * 55;
-  const l = 95 - c * 65;
-  return `hsl(${h}, ${s}%, ${l}%)`;
+  if (c <= 0.5) {
+    return lerpRGB(seqLow!, seqMid!, c * 2);
+  }
+  return lerpRGB(seqMid!, seqHigh!, (c - 0.5) * 2);
 }
 
 export function heatmapTextColor(t: number): string {
-  return t > 0.45 ? "hsl(220, 20%, 95%)" : "hsl(235, 30%, 25%)";
+  return t > 0.45 ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.7)";
+}
+
+/* ── Diverging scale ── */
+
+export function divergingColor(r: number): string {
+  ensurePalettes();
+  const t = Math.max(-1, Math.min(1, r));
+  if (t >= 0) {
+    return lerpRGB(divZero!, divPos!, t);
+  }
+  return lerpRGB(divZero!, divNeg!, -t);
+}
+
+export function divergingTextColor(r: number): string {
+  return Math.abs(r) > 0.5 ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.7)";
 }
 
 /* ── Seeded PRNG (Mulberry32) ── */
@@ -131,30 +163,6 @@ export function generateSignal(
   return signal;
 }
 
-/* ── Hash-based color (FNV-1a + Murmur3 finalizer) ── */
-
-export function hashHue(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  h ^= h >>> 16;
-  h = Math.imul(h, 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
-  h ^= h >>> 16;
-  return ((h >>> 0) / 0xffffffff) * 360;
-}
-
-export function tissueColor(label: string) {
-  const hue = hashHue(label);
-  return {
-    bg: `hsl(${hue}, 25%, 92%)`,
-    text: `hsl(${hue}, 40%, 30%)`,
-    accent: `hsl(${hue}, 50%, 55%)`,
-  };
-}
 
 /* ── Retina-safe canvas setup ── */
 
@@ -173,22 +181,23 @@ export function setupCanvas(
   return ctx;
 }
 
-/* ── Chromatin state colors (ChromHMM convention, HSL) ── */
+/* ── Chromatin state colors (ChromHMM convention) ── */
 
-export const STATE_COLORS: Record<number, string> = {
-  1: "hsl(0, 80%, 50%)",      // Active TSS — red
-  2: "hsl(15, 75%, 55%)",     // Flanking TSS — orange-red
-  3: "hsl(45, 85%, 50%)",     // Strong Enhancer — gold
-  4: "hsl(50, 60%, 65%)",     // Weak Enhancer — pale gold
-  5: "hsl(80, 55%, 50%)",     // Enhancer/Gene — yellow-green
-  6: "hsl(140, 65%, 40%)",    // Txn Elongation — green
-  7: "hsl(140, 35%, 60%)",    // Weak Txn — pale green
-  8: "hsl(195, 70%, 50%)",    // Insulator — cyan
-  9: "hsl(270, 35%, 45%)",    // Heterochromatin — muted purple
-  10: "hsl(330, 55%, 55%)",   // Bivalent TSS — magenta
-  11: "hsl(340, 40%, 65%)",   // Bivalent Enhancer — pale magenta
-  12: "hsl(260, 50%, 40%)",   // Polycomb Repressed — deep purple
-  13: "hsl(40, 8%, 88%)",     // Quiescent — warm grey
-  14: "hsl(200, 25%, 50%)",   // ZNF/Repeats — slate
-  15: "hsl(40, 10%, 82%)",    // Low Signal — light grey
-};
+let _stateColors: Record<number, string> | null = null;
+
+export function getStateColors(): Record<number, string> {
+  if (_stateColors) return _stateColors;
+  const s = getComputedStyle(document.documentElement);
+  _stateColors = {};
+  for (let i = 1; i <= 15; i++) {
+    _stateColors[i] = s.getPropertyValue(`--state-${i}`).trim() || "hsl(0, 0%, 50%)";
+  }
+  return _stateColors;
+}
+
+/** @deprecated Use getStateColors() — this alias exists for migration. */
+export const STATE_COLORS = new Proxy({} as Record<number, string>, {
+  get(_, key) {
+    return getStateColors()[Number(key)];
+  },
+});

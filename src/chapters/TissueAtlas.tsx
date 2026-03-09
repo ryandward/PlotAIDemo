@@ -1,19 +1,15 @@
-import { useRef, useEffect, useCallback, useState, useMemo } from "react";
-import { SizeRatchet, StableCounter } from "stablekit.ts";
+import { useRef, useEffect, useState, useMemo } from "react";
+import { StableCounter, TextSkeleton } from "stablekit.ts";
+import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
 import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS } from "../data/study";
 import { longestValue } from "../data/profile";
 import type { TissueCode } from "../data/study";
-import { heatmapColor, divergingColor, divergingTextColor, setupCanvas, tissueColor } from "../lib/canvas";
+import { heatmapColor, divergingColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
-import { SpringAnimator } from "../lib/SpringAnimator";
-import { ticker } from "../lib/AnimationTicker";
 
 // ── Geometry ──
 
 const COLS = TISSUE_CODES.length;
-const CELL = 32;
-const GAP = 2;
-const CELL_STEP = CELL + GAP;
 const CELLS_W = COLS * CELL_STEP;
 const TISSUE_LABEL_H = 80;
 const MAX_GENES = 200;
@@ -32,17 +28,6 @@ interface GeneRow {
   top_tissue: string;
   max_z: number;
   [key: string]: string | number;
-}
-
-interface TooltipData {
-  x: number;
-  y: number;
-  symbol: string;
-  tissue: string;
-  fpkm: number;
-  zscore: number;
-  topTissue: string;
-  maxZ: number;
 }
 
 // ── SQL builder ──
@@ -112,122 +97,6 @@ function buildSQL(
     LIMIT ${totalGenes}`;
 }
 
-// ── Animated grid factory (shared by heatmap + correlation matrix) ──
-
-interface GridConfig {
-  maxSlots: number;
-  cols: number;
-  widthPx: number;
-  colorFn: (t: number) => string;
-  /** Optional per-cell visibility mask (for triangular grids). null = all visible. */
-  mask?: (row: number, col: number) => boolean;
-}
-
-function AnimatedGrid(config: GridConfig) {
-  const { maxSlots, cols, widthPx, colorFn, mask } = config;
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const animatorRef = useRef<SpringAnimator | null>(null);
-  const activeRowsRef = useRef(0);
-  const lastNormalizedRef = useRef<number[]>([]);
-  const pulseTickRef = useRef<((now: number) => boolean) | null>(null);
-  const highlightColRef = useRef(-1);
-
-  const paint = useCallback((positions: Float64Array) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rows = activeRowsRef.current;
-    if (rows === 0) return;
-    const h = rows * CELL_STEP;
-    const ctx = setupCanvas(canvas, widthPx, h);
-    ctx.clearRect(0, 0, widthPx, h);
-
-    const hl = highlightColRef.current;
-    for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < cols; j++) {
-        if (mask && !mask(i, j)) continue;
-        ctx.globalAlpha = hl >= 0 && j !== hl ? 0.3 : 1.0;
-        const t = positions[i * cols + j];
-        ctx.fillStyle = colorFn(t);
-        ctx.beginPath();
-        ctx.roundRect(j * CELL_STEP, i * CELL_STEP, CELL, CELL, 3);
-        ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1.0;
-  }, []);
-
-  useEffect(() => {
-    animatorRef.current = new SpringAnimator(maxSlots, paint);
-    return () => {
-      animatorRef.current?.dispose();
-      if (pulseTickRef.current) ticker.unsubscribe(pulseTickRef.current);
-    };
-  }, [paint]);
-
-  return {
-    canvasRef,
-    setNormalized(values: number[], rowCount: number) {
-      if (pulseTickRef.current) {
-        ticker.unsubscribe(pulseTickRef.current);
-        pulseTickRef.current = null;
-      }
-      activeRowsRef.current = rowCount;
-      if (!animatorRef.current) return;
-      lastNormalizedRef.current = values.slice();
-      const padded = values.slice();
-      while (padded.length < maxSlots) padded.push(0);
-      animatorRef.current.setNormalized(padded);
-    },
-    startPulse(rows: number) {
-      if (pulseTickRef.current) {
-        ticker.unsubscribe(pulseTickRef.current);
-      }
-      activeRowsRef.current = rows;
-
-      const base = lastNormalizedRef.current;
-      const hasBase = base.length > 0;
-      const startTime = performance.now();
-      const targets: number[] = new Array(maxSlots).fill(0);
-
-      const tick = (now: number): boolean => {
-        if (!animatorRef.current) return false;
-        const elapsed = (now - startTime) / 1000;
-        for (let i = 0; i < rows; i++) {
-          for (let j = 0; j < cols; j++) {
-            const idx = i * cols + j;
-            const phase = i * 0.3 + j * 0.5 + elapsed * 3.0;
-            const wave = Math.sin(phase) * 0.5 + 0.5;
-            if (hasBase && idx < base.length) {
-              targets[idx] = base[idx] * (0.6 + 0.4 * wave);
-            } else {
-              targets[idx] = 0.05 + 0.10 * wave;
-            }
-          }
-        }
-        animatorRef.current.setNormalized(targets);
-        return true;
-      };
-
-      pulseTickRef.current = tick;
-      ticker.subscribe(tick);
-    },
-    stopPulse() {
-      if (pulseTickRef.current) {
-        ticker.unsubscribe(pulseTickRef.current);
-        pulseTickRef.current = null;
-      }
-    },
-    setHighlightCol(col: number) {
-      highlightColRef.current = col;
-      if (!pulseTickRef.current && animatorRef.current && lastNormalizedRef.current.length > 0) {
-        const cached = lastNormalizedRef.current.slice();
-        while (cached.length < maxSlots) cached.push(0);
-        animatorRef.current.setNormalized(cached);
-      }
-    },
-  };
-}
-
 // ── Heatmap grid (delegates to AnimatedGrid) ──
 
 function ExpressionHeatmap() {
@@ -253,7 +122,6 @@ function ExpressionHeatmap() {
     },
     startPulse: grid.startPulse,
     stopPulse: grid.stopPulse,
-    setHighlightCol: grid.setHighlightCol,
   };
 }
 
@@ -397,38 +265,10 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const [totalGenes, setTotalGenes] = useState(80);
   const [exprFloorLog, setExprFloorLog] = useState(2.0); // log10 → 100 FPKM
   const [percentileMin, setPercentileMin] = useState(90);
-  const [tooltip, setTooltip] = useState<TooltipData | null>(null);
-  const [heatmapTab, setHeatmapTab] = useState<"raw" | "correlation">("raw");
-  const lastCellRef = useRef<{ row: number; col: number } | null>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  const canopyRef = useRef<HTMLDivElement>(null);
-
   // Clustered column order (debounced for smooth transitions)
   const defaultColOrder = TC.map((_, i) => i);
   const [colOrder, setColOrder] = useState(defaultColOrder);
   const colOrderRef = useRef(defaultColOrder);
-
-  // Nav ejection — push navbar off-screen when canopy sticks
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    const nav = document.querySelector(".nav-header") as HTMLElement | null;
-    if (!sentinel || !nav) return;
-
-    const navH = nav.getBoundingClientRect().height;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) {
-          nav.dataset.state = "ejected";
-        } else {
-          delete nav.dataset.state;
-        }
-      },
-      { rootMargin: `-${navH}px 0px 0px 0px` },
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, []);
 
   const exprFloor = Math.round(Math.pow(10, exprFloorLog));
 
@@ -604,58 +444,145 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     return () => { heatmap.stopPulse(); };
   }, [loading, expectedRows]);
 
-  // Highlight active tissue column
-  useEffect(() => {
-    heatmap.setHighlightCol(sortTissue ? colOrder.indexOf(TC.indexOf(sortTissue)) : -1);
-  }, [sortTissue, colOrder]);
 
   const displayRows = genes?.length ?? (loading ? expectedRows : 0);
   const cellsH = displayRows * CELL_STEP;
 
-  // Hit-testing — canvas coordinates start at (0,0), no label offsets
-  function handleMouseMove(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (!genes || genes.length === 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+  // ── Build panel specs ──
 
-    const col = Math.floor(x / CELL_STEP);
-    const row = Math.floor(y / CELL_STEP);
+  const correlationPanel: HeatmapPanel = {
+    tab: "correlation",
+    canvasRef: corGrid.canvasRef,
+    canvasWidth: CELLS_W,
+    canvasHeight: CELLS_W,
+    rowLabels: corData.rowOrder.map((ci) => ({
+      key: TC[ci],
+      label: TISSUE_NAMES[TC[ci]],
+    })),
+    mask: corMask,
+    onCellHover: (row, col) => {
+      if (corData.normalized.length === 0) return null;
+      const corr = corData.normalized[row * COLS + col] * 2 - 1;
+      const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
+      const tCol = TISSUE_NAMES[TC[colOrder[col]]];
+      return {
+        title: `${tRow} × ${tCol}`,
+        rows: [{ label: "Pearson r", value: formatSigned(corr) }],
+      };
+    },
+    onCellClick: (row, col) => {
+      if (corData.normalized.length === 0) return;
+      const corr = corData.normalized[row * COLS + col] * 2 - 1;
+      const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
+      const tCol = TISSUE_NAMES[TC[colOrder[col]]];
+      onAdvisorMessage(
+        `USER CLICKED correlation cell: ${tRow} × ${tCol} (r=${corr.toFixed(2)}).\n` +
+        `Current filters: ${genes?.length ?? "?"} genes, expression floor ${exprFloor.toLocaleString()} FPKM, tissue percentile ≥p${percentileMin}${sortTissue ? `, focus tissue: ${TISSUE_NAMES[sortTissue]}` : ""}.\n` +
+        `Why are these tissues ${corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated"} in their gene expression? ` +
+        `What shared or divergent biology (chromatin states, super-enhancers, methylation) explains this?`
+      );
+    },
+    legend: { low: "-1", high: "+1", caption: "Pearson correlation", gradientClass: "heatmap-legend__gradient--div" },
+    caption: (
+      <p className="text-caption color-muted" style={{ paddingTop: "var(--space-3)" }}>
+        Pearson correlation between tissues across <StableCounter value={genes?.length ?? "..."} reserve={MAX_GENES} /> filtered genes.
+        Click a cell to ask the advisor. Adjust sliders to see how correlations shift.
+      </p>
+    ),
+  };
 
-    if (col < 0 || col >= COLS || row < 0 || row >= genes.length) {
-      if (lastCellRef.current !== null) {
-        lastCellRef.current = null;
-        setTooltip(null);
-      }
-      return;
-    }
+  const rawPanel: HeatmapPanel = {
+    tab: "raw",
+    legend: { low: "0", high: "6", caption: "Z-Score (tissue specificity)" },
+    canvasRef: heatmap.canvasRef,
+    canvasWidth: CELLS_W,
+    canvasHeight: cellsH,
+    rowLabels: Array.from({ length: displayRows }, (_, i) => ({
+      key: genes?.[i]?.gene_id ?? String(i),
+      label: <TextSkeleton loading={!genes}>{genes?.[i]?.symbol}</TextSkeleton>,
+    })),
+    onCellHover: (row, col) => {
+      if (!genes || row >= genes.length) return null;
+      const gene = genes[row];
+      const tissue = TC[colOrderRef.current[col]];
+      const tissueName = TISSUE_NAMES[tissue];
+      const fpkm = Number(gene[tissue]) || 0;
+      const zscore = Number(gene[`z_${tissue}`]) || 0;
+      const topTissue = TISSUE_NAMES[gene.top_tissue as TissueCode] || String(gene.top_tissue);
+      const maxZ = Number(gene.max_z) || 0;
+      return {
+        title: `${gene.symbol} — ${tissueName}`,
+        rows: [
+          { label: "Absolute Expression", value: `${fpkm.toLocaleString()} FPKM` },
+          { label: "Specificity Z-Score", value: formatSigned(zscore) },
+        ],
+        secondary: `Top: ${topTissue} (z=${formatSigned(maxZ)})`,
+      };
+    },
+    onCellClick: (row, col) => {
+      if (!genes || row >= genes.length) return;
+      const gene = genes[row];
+      const tissue = TC[colOrderRef.current[col]];
+      const tissueName = TISSUE_NAMES[tissue];
+      const fpkm = Number(gene[tissue]) || 0;
+      const zscore = Number(gene[`z_${tissue}`]) || 0;
+      const topTissue = TISSUE_NAMES[gene.top_tissue as TissueCode] || String(gene.top_tissue);
+      const maxZ = Number(gene.max_z) || 0;
+      const profile = TC.map((tc) => {
+        const f = Number(gene[tc]) || 0;
+        return `${TISSUE_NAMES[tc]}: ${f.toLocaleString()} FPKM`;
+      }).join(", ");
+      const isUncharacterized = String(gene.symbol).startsWith("ENSCAFG");
+      onAdvisorMessage(
+        `USER CLICKED: ${gene.symbol}${isUncharacterized ? " (no known gene name — uncharacterized in dogs)" : ""}.\n` +
+        `Expression across all tissues: ${profile}.\n` +
+        `Top tissue: ${topTissue} (z=${maxZ.toFixed(1)}). ` +
+        `Clicked tissue: ${tissueName} (${fpkm.toLocaleString()} FPKM, z=${zscore.toFixed(1)}).\n` +
+        `Explain what this pattern means biologically. Compare to previous clicks if any.`
+      );
+    },
+  };
 
-    const cellX = x - col * CELL_STEP;
-    const cellY = y - row * CELL_STEP;
-    if (cellX > CELL || cellY > CELL) {
-      if (lastCellRef.current !== null) {
-        lastCellRef.current = null;
-        setTooltip(null);
-      }
-      return;
-    }
+  // ── Build control specs ──
 
-    if (lastCellRef.current?.row === row && lastCellRef.current?.col === col) return;
-    lastCellRef.current = { row, col };
-
-    const gene = genes[row];
-    const tissue = TC[colOrderRef.current[col]];
-    setTooltip({
-      x: (col + 1) * CELL_STEP + 4,
-      y: row * CELL_STEP,
-      symbol: String(gene.symbol),
-      tissue: TISSUE_NAMES[tissue],
-      fpkm: Number(gene[tissue]) || 0,
-      zscore: Number(gene[`z_${tissue}`]) || 0,
-      topTissue: TISSUE_NAMES[gene.top_tissue as TissueCode] || String(gene.top_tissue),
-      maxZ: Number(gene.max_z) || 0,
-    });
-  }
+  const controls: HeatmapControl[] = [
+    {
+      type: "select",
+      label: "Focus Tissue",
+      value: sortTissue ?? "",
+      options: [
+        { value: "", label: "All Tissues" },
+        ...TC.map((tc) => ({ value: tc, label: TISSUE_NAMES[tc] })),
+      ],
+      onChange: (val) => {
+        const tc = val ? val as TissueCode : null;
+        setSortTissue(tc);
+        if (tc) onAdvisorMessage(`User selected ${TISSUE_NAMES[tc]} (${tc}). What makes this tissue's regulatory landscape distinctive? Compare its super-enhancers, chromatin states, and methylation patterns to other tissues.`);
+      },
+    },
+    {
+      type: "range", label: "Gene Count",
+      min: 20, max: MAX_GENES, step: 10,
+      value: totalGenes, display: String(totalGenes), reserve: String(MAX_GENES),
+      onChange: setTotalGenes,
+    },
+    {
+      type: "range", label: "Base Expression",
+      min: 1, max: 4, step: 0.1,
+      value: exprFloorLog, display: `${exprFloor.toLocaleString()} FPKM`, reserve: "10,000 FPKM",
+      onChange: setExprFloorLog,
+    },
+    {
+      type: "range", label: "Tissue Percentile",
+      min: 50, max: 99, step: 1,
+      value: percentileMin, display: `p${percentileMin}`, reserve: "p99",
+      onChange: setPercentileMin,
+    },
+    {
+      type: "metric", label: "Live Results",
+      value: `${genes?.length ?? "..."} genes`, reserve: `${MAX_ROWS} genes`,
+    },
+  ];
 
   return (
     <div className="stack" style={{ "--stack-gap": "1.5rem" } as React.CSSProperties}>
@@ -677,379 +604,20 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
           <div className="stat-label">Tissues Profiled</div>
         </div>
         <div>
-          <div className="stat-value">{genes?.length ?? "..."}</div>
+          <StableCounter className="stat-value" value={genes?.length ?? "..."} reserve={MAX_GENES} />
           <div className="stat-label">Genes Shown</div>
         </div>
       </div>
 
-      {/* Sentinel: triggers nav ejection when it scrolls past the navbar */}
-      <div ref={sentinelRef} />
-
-      {/* Tab group + canopy sidebar layout */}
-      <div
-        className="canvas-frame sidebar"
-        style={{ gridTemplateColumns: "auto min-content", overflow: "visible", paddingLeft: 0 } as React.CSSProperties}
-      >
-
-      {/* ── Left column: tab-group as a single CSS grid ── */}
-      <div
-        className="tab-group"
-        style={{
-          display: "grid",
-          gridTemplateColumns: `auto ${CELLS_W}px`,
-          width: "max-content",
-          margin: "0 auto",
-        }}
-      >
-        {/* ── Sticky header: tab bar + shared column labels ── */}
-        <div
-          style={{
-            gridColumn: "1 / -1",
-            display: "grid",
-            gridTemplateColumns: "subgrid",
-            position: "sticky",
-            top: 0,
-            zIndex: "var(--z-nav)",
-            backgroundColor: "var(--color-surface-raised)",
-          }}
-        >
-          {/* Tab bar spans both columns */}
-          <div className="tab-group__bar" role="tablist" style={{ gridColumn: "1 / -1" }}>
-            <button
-              className="tab-group__tab"
-              role="tab"
-              aria-selected={heatmapTab === "raw"}
-              onClick={() => setHeatmapTab("raw")}
-            >
-              Raw Values
-            </button>
-            <button
-              className="tab-group__tab"
-              role="tab"
-              aria-selected={heatmapTab === "correlation"}
-              onClick={() => setHeatmapTab("correlation")}
-            >
-              Correlation
-            </button>
-          </div>
-          {/* Reserve: sizes the auto column for the longest label across all tabs */}
-          <StableCounter
-            value=""
-            reserve={LONGEST_ROW_LABEL}
-            style={{
-              height: 0,
-              overflow: "hidden",
-              paddingRight: "var(--space-element)",
-              fontSize: "var(--text-label)",
-              fontFamily: "var(--font-code)",
-              fontWeight: "var(--weight-semibold)",
-            }}
-          />
-          {/* Shared column labels (col 2) */}
-          <div
-            style={{
-              display: "flex",
-              height: TISSUE_LABEL_H,
-              alignItems: "flex-end",
-              overflow: "visible",
-            }}
-          >
-            {colOrder.map((ci) => {
-              const tc = TC[ci];
-              const colors = tissueColor(TISSUE_NAMES[tc]);
-              return (
-                <div
-                  key={tc}
-                  style={{
-                    width: CELL_STEP,
-                    position: "relative",
-                    height: "100%",
-                  }}
-                >
-                  <span
-                    style={{
-                      position: "absolute",
-                      bottom: 4,
-                      left: CELL_STEP / 2,
-                      transformOrigin: "0% 100%",
-                      transform: "rotate(-60deg)",
-                      whiteSpace: "nowrap",
-                      fontSize: "var(--text-label)",
-                      fontFamily: "var(--font-code)",
-                      fontWeight: "var(--weight-medium)",
-                      color: colors.text,
-                      opacity: sortTissue && sortTissue !== tc ? 0.3 : 1,
-                    }}
-                  >
-                    {TISSUE_NAMES[tc]}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ── Correlation panel ── */}
-        {/* Row labels (col 1) */}
-        <div
-          style={{
-            display: heatmapTab === "correlation" ? "flex" : "none",
-            flexDirection: "column",
-            alignItems: "flex-end",
-            paddingRight: "var(--space-element)",
-          }}
-        >
-          {corData.rowOrder.map((ci) => (
-            <span
-              key={TC[ci]}
-              style={{
-                fontSize: "var(--text-label)",
-                fontFamily: "var(--font-code)",
-                color: tissueColor(TISSUE_NAMES[TC[ci]]).text,
-                height: CELL_STEP,
-                lineHeight: `${CELL_STEP}px`,
-                textAlign: "right",
-              }}
-            >
-              {TISSUE_NAMES[TC[ci]]}
-            </span>
-          ))}
-        </div>
-        {/* Canvas + caption (col 2) */}
-        <div style={{ display: heatmapTab === "correlation" ? undefined : "none" }}>
-          <canvas
-            ref={corGrid.canvasRef}
-            style={{ width: CELLS_W, height: CELLS_W, cursor: "crosshair" }}
-            onClick={(e) => {
-              if (corData.normalized.length === 0) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const x = e.clientX - rect.left;
-              const y = e.clientY - rect.top;
-              const col = Math.floor(x / CELL_STEP);
-              const row = Math.floor(y / CELL_STEP);
-              if (col < 0 || col >= COLS || row < 0 || row >= COLS) return;
-              if (!corMask(row, col)) return; // outside the triangle
-              const corr = corData.normalized[row * COLS + col] * 2 - 1;
-              const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
-              const tCol = TISSUE_NAMES[TC[colOrder[col]]];
-              onAdvisorMessage(
-                `USER CLICKED correlation cell: ${tRow} × ${tCol} (r=${corr.toFixed(2)}).\n` +
-                `Current filters: ${genes?.length ?? "?"} genes, expression floor ${exprFloor.toLocaleString()} FPKM, tissue percentile ≥p${percentileMin}${sortTissue ? `, focus tissue: ${TISSUE_NAMES[sortTissue]}` : ""}.\n` +
-                `Why are these tissues ${corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated"} in their gene expression? ` +
-                `What shared or divergent biology (chromatin states, super-enhancers, methylation) explains this?`
-              );
-            }}
-          />
-          <p className="text-caption color-muted" style={{ paddingTop: "var(--space-3)" }}>
-            Pearson correlation between tissues across {genes?.length ?? "..."} filtered genes.
-            Click a cell to ask the advisor. Adjust sliders to see how correlations shift.
-          </p>
-        </div>
-
-        {/* ── Raw values panel ── */}
-        {/* Gene labels (col 1) */}
-        <div
-          style={{
-            display: heatmapTab === "raw" ? "flex" : "none",
-            flexDirection: "column",
-          }}
-        >
-          {genes ? genes.map((g) => (
-            <div
-              key={g.gene_id}
-              style={{
-                height: CELL_STEP,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "flex-end",
-                paddingRight: "var(--space-element)",
-                fontSize: "var(--text-label)",
-                fontFamily: "var(--font-code)",
-                fontWeight: "var(--weight-semibold)",
-                color: "var(--color-text)",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {g.symbol}
-            </div>
-          )) : (
-            <div style={{ height: cellsH }} />
-          )}
-        </div>
-        {/* Canvas + tooltip + legend (col 2) */}
-        <div style={{ display: heatmapTab === "raw" ? undefined : "none" }}>
-          <div style={{ position: "relative" }}>
-            <canvas
-              ref={heatmap.canvasRef}
-              onMouseMove={handleMouseMove}
-              onClick={() => {
-                if (!tooltip || !genes) return;
-                const row = genes.find((g) => g.symbol === tooltip.symbol);
-                if (!row) return;
-
-                // Build full expression profile across all tissues
-                const profile = TC.map((tc) => {
-                  const fpkm = Number(row[tc]) || 0;
-                  return `${TISSUE_NAMES[tc]}: ${fpkm.toLocaleString()} FPKM`;
-                }).join(", ");
-
-                const isUncharacterized = tooltip.symbol.startsWith("ENSCAFG");
-                onAdvisorMessage(
-                  `USER CLICKED: ${tooltip.symbol}${isUncharacterized ? " (no known gene name — uncharacterized in dogs)" : ""}.\n` +
-                  `Expression across all tissues: ${profile}.\n` +
-                  `Top tissue: ${tooltip.topTissue} (z=${tooltip.maxZ.toFixed(1)}). ` +
-                  `Clicked tissue: ${tooltip.tissue} (${tooltip.fpkm.toLocaleString()} FPKM, z=${tooltip.zscore.toFixed(1)}).\n` +
-                  `Explain what this pattern means biologically. Compare to previous clicks if any.`
-                );
-              }}
-              onMouseLeave={() => {
-                lastCellRef.current = null;
-                setTooltip(null);
-              }}
-              style={{
-                display: "block",
-                width: CELLS_W,
-                height: cellsH,
-                cursor: genes ? "crosshair" : "default",
-              }}
-            />
-            {tooltip && (
-              <div
-                style={{
-                  position: "absolute",
-                  left: Math.min(tooltip.x, CELLS_W - 180),
-                  top: Math.max(tooltip.y - 8, 0),
-                  pointerEvents: "none",
-                  background: "var(--color-surface-raised)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "var(--radius-sm)",
-                  padding: "var(--space-element) var(--space-inline)",
-                  fontSize: "var(--text-label)",
-                  fontFamily: "var(--font-code)",
-                  lineHeight: "var(--leading-relaxed)",
-                  boxShadow: "var(--shadow-raised)",
-                  zIndex: "var(--z-dropdown)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                <div style={{ fontWeight: "var(--weight-semibold)", color: "var(--color-text)" }}>
-                  {tooltip.symbol} — {tooltip.tissue}
-                </div>
-                <div>
-                  Absolute Expression:{" "}
-                  <strong>{tooltip.fpkm.toLocaleString()}</strong> FPKM
-                </div>
-                <div>
-                  Specificity Z-Score:{" "}
-                  <strong>{tooltip.zscore >= 0 ? "+" : ""}{tooltip.zscore.toFixed(2)}</strong>
-                </div>
-                <div style={{ color: "var(--color-text-muted)" }}>
-                  Top: {tooltip.topTissue} (z={tooltip.maxZ >= 0 ? "+" : ""}{tooltip.maxZ.toFixed(2)})
-                </div>
-              </div>
-            )}
-          </div>
-          {/* Legend */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "var(--space-element)",
-              paddingTop: "var(--space-3)",
-            }}
-          >
-            <span
-              style={{
-                fontSize: "var(--text-label)",
-                fontFamily: "var(--font-code)",
-                color: "var(--color-text-muted)",
-              }}
-            >
-              0
-            </span>
-            <div
-              style={{
-                width: 200,
-                height: 10,
-                background:
-                  "linear-gradient(to right, hsl(220, 20%, 95%), hsl(228, 47%, 55%), hsl(235, 75%, 30%))",
-                borderRadius: "var(--radius-sm)",
-              }}
-            />
-            <span
-              style={{
-                fontSize: "var(--text-label)",
-                fontFamily: "var(--font-code)",
-                color: "var(--color-text-muted)",
-              }}
-            >
-              Z-Score (tissue specificity)
-            </span>
-          </div>
-        </div>
-
-      </div>{/* end tab-group grid */}
-
-      {/* Sticky canopy (controls) — right sidebar */}
-      <div className="canopy" ref={canopyRef}>
-        <div className="canopy__section">
-          <div className="canopy__label">Focus Tissue</div>
-          <select
-            className="canopy__select"
-            value={sortTissue ?? ""}
-            onChange={(e) => {
-              const tc = e.target.value ? e.target.value as TissueCode : null;
-              setSortTissue(tc);
-              if (tc) onAdvisorMessage(`User selected ${TISSUE_NAMES[tc]} (${tc}). What makes this tissue's regulatory landscape distinctive? Compare its super-enhancers, chromatin states, and methylation patterns to other tissues.`);
-            }}
-          >
-            <option value="">All Tissues</option>
-            {TC.map((tc) => (
-              <option key={tc} value={tc}>{TISSUE_NAMES[tc]}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="canopy__section">
-          <div className="canopy__label">Parameters</div>
-          <div className="canopy__params">
-            <span className="canopy__param-label">Gene Count</span>
-            <input
-              type="range" min={20} max={MAX_GENES} step={10}
-              value={totalGenes}
-              onChange={(e) => setTotalGenes(Number(e.target.value))}
-            />
-            <StableCounter className="canopy__param-value" value={totalGenes} reserve={MAX_GENES} />
-
-            <span className="canopy__param-label">Base Expression</span>
-            <input
-              type="range" min={1} max={4} step={0.1}
-              value={exprFloorLog}
-              onChange={(e) => setExprFloorLog(Number(e.target.value))}
-            />
-            <StableCounter className="canopy__param-value" value={`${exprFloor.toLocaleString()} FPKM`} reserve="10,000 FPKM" />
-
-            <span className="canopy__param-label">Tissue Percentile</span>
-            <input
-              type="range" min={50} max={99} step={1}
-              value={percentileMin}
-              onChange={(e) => setPercentileMin(Number(e.target.value))}
-            />
-            <StableCounter className="canopy__param-value" value={`p${percentileMin}`} reserve="p99" />
-          </div>
-        </div>
-
-        <div className="canopy__section">
-          <div className="canopy__label">Live Results</div>
-          <StableCounter className="canopy__metric" value={`${genes?.length ?? "..."} genes`} reserve={`${MAX_ROWS} genes`} />
-        </div>
-
-        <p className="text-caption color-muted">
-          Hover any cell for expression details. Click a cell to ask the advisor about it.
-        </p>
-      </div>
-
-      </div>{/* end canvas-frame sidebar */}
+      <Heatmap
+        columns={colOrder.map((ci) => ({ key: TC[ci], label: TISSUE_NAMES[TC[ci]] }))}
+        columnLabelHeight={TISSUE_LABEL_H}
+        longestRowLabel={LONGEST_ROW_LABEL}
+        loading={loading}
+        panels={[correlationPanel, rawPanel]}
+        controls={controls}
+        hint="Hover any cell for expression details. Click a cell to ask the advisor about it."
+      />
     </div>
   );
 }

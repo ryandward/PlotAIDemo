@@ -80,13 +80,10 @@
 .nav-header {
   position: sticky;
   top: 0;
-  z-index: var(--z-nav);
-  background-color: var(--color-surface-frosted);
-  backdrop-filter: var(--backdrop-frosted);
-  -webkit-backdrop-filter: var(--backdrop-frosted);
+  z-index: var(--z-nav-bar);
+  background-color: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
   padding: var(--space-inline);
-  transition: transform var(--transition-state);
 }
 
 
@@ -255,7 +252,8 @@
   border: 1px solid var(--color-border);
   background-color: var(--color-surface-raised);
   padding: var(--space-block);
-  overflow-x: auto;
+  width: fit-content;
+  margin-inline: auto;
 }
 
 
@@ -310,13 +308,19 @@
 
 .canopy {
   position: sticky;
-  top: 0;
+  top: var(--nav-height);
   z-index: var(--z-nav);
   border-left: 1px solid var(--color-border);
   padding: var(--space-inline);
   display: flex;
   flex-direction: column;
   gap: var(--space-inline);
+}
+
+.canopy__section {
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
 }
 
 .canopy__section + .canopy__section {
@@ -338,13 +342,10 @@
   grid-template-columns: 1fr auto;
   gap: var(--space-element);
   align-items: center;
-  font-family: var(--font-code);
-  font-size: var(--text-caption);
 }
 
 .canopy__param-label {
   grid-column: 1 / -1;
-  font-size: var(--text-label);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
   color: var(--color-text-muted);
@@ -357,9 +358,6 @@
 }
 
 .canopy__metric {
-  font-family: var(--font-code);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -370,8 +368,7 @@
   border-radius: var(--radius-control);
   padding: var(--space-element) var(--space-inline);
   padding-inline-end: calc(var(--space-inline) * 2);
-  font-family: var(--font-body);
-  font-size: var(--text-caption);
+  font: inherit;
   color: var(--color-text);
   cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 5l3 3 3-3' stroke='%23666' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -423,9 +420,92 @@
   cursor: pointer;
 }
 
+/* ── Grid Axis Label (row and column labels for heatmap/correlation grids) ── */
+
+.axis-label {
+  font-size: var(--text-label);
+  font-family: var(--font-code);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.axis-label--row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.axis-label--col {
+  --col-angle: 60deg;
+  position: absolute;
+  bottom: 4px;
+  left: calc(var(--col-center) + (1lh / 2) * sin(var(--col-angle)));
+  line-height: 1;
+  transform-origin: 0% 100%;
+  transform: rotate(calc(-1 * var(--col-angle)));
+  will-change: transform;
+}
+
+
+/* ── Heatmap Tooltip ── */
+
+.heatmap-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-element) var(--space-inline);
+  font-size: var(--text-label);
+  font-family: var(--font-code);
+  line-height: var(--leading-relaxed);
+  box-shadow: var(--shadow-raised);
+  z-index: var(--z-toast);
+  white-space: nowrap;
+}
+
+.heatmap-tooltip__title {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.heatmap-tooltip__secondary {
+  color: var(--color-text-muted);
+}
+
+
+/* ── Heatmap Legend ── */
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-element);
+}
+
+.heatmap-legend__label {
+  color: var(--color-text-muted);
+}
+
+.heatmap-legend__gradient {
+  flex: 1;
+  height: 10px;
+  border-radius: var(--radius-sm);
+}
+
+.heatmap-legend__caption {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
+}
+
+
 /* ── Tab Group (tabbed visualization container) ── */
 
 .tab-group {
+  display: grid;
+  grid-template-columns: auto calc(var(--cells-w) + var(--space-element) * 2);
+  width: max-content;
+  margin-inline: auto;
   overflow: visible;
 }
 
@@ -434,6 +514,16 @@
   gap: 0;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-surface);
+}
+
+.tab-group__sticky-header {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  position: sticky;
+  top: var(--nav-height);
+  z-index: var(--z-nav);
+  background-color: var(--color-surface-raised);
 }
 
 .tab-group__tab {
@@ -475,6 +565,18 @@
   padding: var(--space-3);
 }
 
+.tab-group__panel-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding-right: var(--space-element);
+}
+
+.tab-group > :nth-child(even),
+.tab-group__sticky-header > :nth-child(even) {
+  padding-inline: var(--space-element);
+}
+
 
 /* ── Walkthrough layout (main + sticky advisor sidebar) ── */
 
@@ -491,9 +593,9 @@
 
 .advisor {
   position: sticky;
-  top: 0;
+  top: var(--nav-height);
   width: 50%;
-  height: 100vh;
+  height: calc(100vh - var(--nav-height));
   overflow-y: auto;
   flex-shrink: 0;
   border-left: 1px solid var(--color-border);
@@ -648,16 +750,17 @@
 
 .advisor__run-btn {
   appearance: none;
-  width: 100%;
   border: none;
   background: var(--color-interactive);
   color: var(--color-text-inverse);
   font-family: var(--font-code);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wider);
-  padding: var(--space-inline);
+  padding: var(--space-element) var(--space-inline);
+  border-radius: var(--radius-control);
+  margin: var(--space-element) auto;
   cursor: pointer;
   transition: background-color var(--transition-interact);
 }

@@ -165,12 +165,50 @@
 }
 
 
+
 /* ═══════════════════════════════════════════
- * Nav ejection — canopy pushes nav off-screen
+ * Heatmap z-score gradient
+ *
+ * Data-driven color ramp matching the heatmapColor()
+ * canvas function: pale steel → saturated blue → deep navy.
  * ═══════════════════════════════════════════ */
 
-.nav-header[data-state="ejected"] {
-  transform: translateY(-100%);
+/* ═══════════════════════════════════════════
+ * Tab-group panel visibility
+ *
+ * CSS owns which tab panel is visible.
+ * React sets data-active-tab on the container.
+ * ═══════════════════════════════════════════ */
+
+.tab-group[data-active-tab="raw"] [data-tab="correlation"] { display: none; }
+.tab-group[data-active-tab="correlation"] [data-tab="raw"] { display: none; }
+
+
+/* ═══════════════════════════════════════════
+ * Canvas interactivity cursor
+ * ═══════════════════════════════════════════ */
+
+canvas[data-interactive] {
+  cursor: crosshair;
+}
+
+
+.heatmap-legend__gradient {
+  background: linear-gradient(
+    to right,
+    var(--palette-seq-low),
+    var(--palette-seq-mid),
+    var(--palette-seq-high)
+  );
+}
+
+.heatmap-legend__gradient--div {
+  background: linear-gradient(
+    to right,
+    var(--palette-div-neg),
+    var(--palette-div-zero),
+    var(--palette-div-pos)
+  );
 }
 
 
