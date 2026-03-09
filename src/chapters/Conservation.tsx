@@ -221,10 +221,13 @@ export function Conservation() {
   );
 
   const { data: dmrData } = useQuery<TsDMR[]>(
-    `SELECT tissue_code, tissue, hyper_100bp, hypo_100bp
+    `SELECT tissue_code, tissue,
+            TRY_CAST(hyper_100bp AS DOUBLE) AS hyper_100bp,
+            TRY_CAST(hypo_100bp AS DOUBLE) AS hypo_100bp
      FROM tsdmr_stats
      WHERE tissue_code NOT IN ('CRCL')
-     ORDER BY (hyper_100bp + hypo_100bp) DESC`,
+       AND TRY_CAST(hyper_100bp AS DOUBLE) IS NOT NULL
+     ORDER BY (TRY_CAST(hyper_100bp AS DOUBLE) + TRY_CAST(hypo_100bp AS DOUBLE)) DESC`,
     (rows) => rows as unknown as TsDMR[],
   );
 

@@ -7,6 +7,217 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// ── DuckDB singleton (lifted from GenomeHub) ──────────────────────
+
+let _initPromise = null;
+
+const PARQUET_DIR = join(__dirname, "public", "data");
+
+const TABLES = [
+  "expression_wide", "expression_long", "tissues",
+  "tissue_specific_genes", "species_specific_genes",
+  "chip_seq_qc", "rna_seq_qc", "mbd_seq_qc",
+  "human_gwas", "dog_gwas", "tsdmr_stats", "barkbase",
+  "gene_categories", "chromatin_states", "chromatin_bed",
+  "super_enhancers", "methylome",
+];
+
+async function getDuckDB() {
+  if (_initPromise) return _initPromise;
+
+  _initPromise = (async () => {
+    const { DuckDBInstance } = await import("@duckdb/node-api");
+    const db = await DuckDBInstance.create(":memory:");
+
+    const conn = await db.connect();
+    try {
+      for (const table of TABLES) {
+        const path = join(PARQUET_DIR, `${table}.parquet`).replace(/'/g, "''");
+        // Filter bad rows from super_enhancers (has "Domain" as tissue_code — header leak)
+        if (table === "super_enhancers") {
+          await conn.run(
+            `CREATE VIEW ${table} AS SELECT tissue_code, chrom, "start" AS start_bp, "end" AS end_bp FROM read_parquet('${path}') WHERE tissue_code != 'Domain'`,
+          );
+        } else if (table === "chromatin_bed") {
+          await conn.run(
+            `CREATE VIEW ${table} AS SELECT *, "start" AS start_bp, "end" AS end_bp FROM read_parquet('${path}')`,
+          );
+        } else if (table === "methylome") {
+          await conn.run(
+            `CREATE VIEW ${table} AS SELECT *, "start" AS start_bp, "end" AS end_bp FROM read_parquet('${path}')`,
+          );
+        } else {
+          await conn.run(
+            `CREATE VIEW ${table} AS SELECT * FROM read_parquet('${path}')`,
+          );
+        }
+      }
+      // Unified gene annotation view — combines tissue- and species-specific
+      await conn.run(`CREATE VIEW gene_annotations AS
+        SELECT *, 'tissue' AS source FROM tissue_specific_genes
+        UNION ALL
+        SELECT *, 'species' AS source FROM species_specific_genes`);
+
+      // Pre-computed tissue specificity — filters out noise (max_fpkm < 1 = not real expression)
+      await conn.run(`CREATE VIEW gene_specificity AS
+        WITH unpivoted AS (
+          SELECT gene_id,
+            UNNEST(['CL','CR','CO','KI','LI','LU','MG','OV','PA','SP','ST']) AS tissue_code,
+            UNNEST([CL, CR, CO, KI, LI, LU, MG, OV, PA, SP, ST]) AS fpkm
+          FROM expression_wide
+        ),
+        ranked AS (
+          SELECT *,
+            RANK() OVER (PARTITION BY gene_id ORDER BY fpkm DESC) AS tissue_rank,
+            MAX(fpkm) OVER (PARTITION BY gene_id) AS max_fpkm,
+            AVG(fpkm) OVER (PARTITION BY gene_id) AS mean_fpkm,
+            STDDEV(fpkm) OVER (PARTITION BY gene_id) AS std_fpkm
+          FROM unpivoted
+          WHERE gene_id IN (SELECT gene_id FROM expression_wide WHERE GREATEST(CL,CR,CO,KI,LI,LU,MG,OV,PA,SP,ST) >= 1)
+        )
+        SELECT
+          gene_id,
+          tissue_code,
+          fpkm,
+          tissue_rank,
+          max_fpkm,
+          mean_fpkm,
+          CASE WHEN std_fpkm > 0 THEN (fpkm - mean_fpkm) / std_fpkm ELSE 0 END AS z_score,
+          CASE WHEN max_fpkm > 0 THEN fpkm / max_fpkm ELSE 0 END AS fraction_of_max
+        FROM ranked`);
+
+      // Per-tissue distribution stats — know the landscape before interpreting any point
+      await conn.run(`CREATE VIEW tissue_distributions AS
+        WITH unpivoted AS (
+          SELECT gene_id,
+            UNNEST(['CL','CR','CO','KI','LI','LU','MG','OV','PA','SP','ST']) AS tissue_code,
+            UNNEST([CL, CR, CO, KI, LI, LU, MG, OV, PA, SP, ST]) AS fpkm
+          FROM expression_wide
+        )
+        SELECT
+          tissue_code,
+          COUNT(*) AS n_genes,
+          MEDIAN(fpkm) AS median_fpkm,
+          QUANTILE_CONT(fpkm, 0.25) AS q25,
+          QUANTILE_CONT(fpkm, 0.75) AS q75,
+          QUANTILE_CONT(fpkm, 0.90) AS p90,
+          QUANTILE_CONT(fpkm, 0.95) AS p95,
+          QUANTILE_CONT(fpkm, 0.99) AS p99,
+          AVG(fpkm) AS mean_fpkm,
+          MAX(fpkm) AS max_fpkm
+        FROM unpivoted
+        GROUP BY tissue_code`);
+
+      // Per-gene-per-tissue: where does this gene sit in that tissue's distribution?
+      await conn.run(`CREATE VIEW gene_percentiles AS
+        WITH unpivoted AS (
+          SELECT gene_id,
+            UNNEST(['CL','CR','CO','KI','LI','LU','MG','OV','PA','SP','ST']) AS tissue_code,
+            UNNEST([CL, CR, CO, KI, LI, LU, MG, OV, PA, SP, ST]) AS fpkm
+          FROM expression_wide
+        )
+        SELECT
+          gene_id,
+          tissue_code,
+          fpkm,
+          PERCENT_RANK() OVER (PARTITION BY tissue_code ORDER BY fpkm) AS percentile
+        FROM unpivoted`);
+
+      // One row per tissue — regulatory landscape at a glance
+      await conn.run(`CREATE VIEW tissue_regulatory_landscape AS
+        WITH se AS (
+          SELECT tissue_code, COUNT(*) AS se_count,
+            AVG(end_bp - start_bp)::DOUBLE AS avg_se_bp,
+            SUM(end_bp - start_bp)::DOUBLE AS total_se_bp
+          FROM super_enhancers GROUP BY tissue_code
+        ),
+        dmr AS (
+          SELECT tissue_code,
+            TRY_CAST(hyper_100bp AS DOUBLE) AS hyper_dmrs,
+            TRY_CAST(hypo_100bp AS DOUBLE) AS hypo_dmrs
+          FROM tsdmr_stats
+          WHERE TRY_CAST(hyper_100bp AS DOUBLE) IS NOT NULL
+            AND tissue_code NOT IN ('CRCL', 'Total count')
+        ),
+        cs AS (
+          SELECT tissue_code, COUNT(DISTINCT state_name) AS n_states,
+            SUM(total_bp)::DOUBLE AS total_chromatin_bp
+          FROM chromatin_states GROUP BY tissue_code
+        )
+        SELECT
+          t.tissue_code,
+          td.median_fpkm, td.q25, td.q75, td.p99,
+          se.se_count, se.avg_se_bp, se.total_se_bp,
+          dmr.hyper_dmrs, dmr.hypo_dmrs,
+          cs.n_states, cs.total_chromatin_bp
+        FROM (SELECT UNNEST(['CL','CR','CO','KI','LI','LU','MG','OV','PA','SP','ST']) AS tissue_code) t
+        LEFT JOIN tissue_distributions td ON t.tissue_code = td.tissue_code
+        LEFT JOIN se ON t.tissue_code = se.tissue_code
+        LEFT JOIN dmr ON t.tissue_code = dmr.tissue_code
+        LEFT JOIN cs ON t.tissue_code = cs.tissue_code`);
+
+      console.log(`DuckDB: registered ${TABLES.length + 5} views`);
+    } finally {
+      conn.closeSync();
+    }
+
+    return db;
+  })();
+
+  return _initPromise;
+}
+
+// ── Query endpoint ────────────────────────────────────────────────
+
+app.use(express.json());
+
+app.post("/api/query", async (req, res) => {
+  const { sql } = req.body ?? {};
+  if (!sql || typeof sql !== "string") {
+    return res.status(400).json({ error: "Missing sql" });
+  }
+
+  try {
+    const db = await getDuckDB();
+    const conn = await db.connect();
+    try {
+      const result = await conn.runAndReadAll(sql);
+      const columns = result.columnNames();
+      const rows = [];
+      const chunks = result.getColumns();
+
+      const numRows = chunks[0]?.length ?? 0;
+      for (let r = 0; r < numRows; r++) {
+        const row = {};
+        for (let c = 0; c < columns.length; c++) {
+          let val = chunks[c][r];
+          if (typeof val === "bigint") val = Number(val);
+          else if (val instanceof Date) val = val.toISOString();
+          else if (ArrayBuffer.isView(val)) val = Array.from(val);
+          else if (val !== null && typeof val === "object" && typeof val.toString === "function" && val.constructor?.name !== "Object" && !Array.isArray(val)) {
+            // DuckDB special types (DuckDBDecimalValue, etc.) — coerce to number or string
+            const n = Number(val.toString());
+            val = Number.isNaN(n) ? val.toString() : n;
+          }
+          // Round floats to 2 decimal places to save tokens
+          if (typeof val === "number" && !Number.isInteger(val)) {
+            val = Math.round(val * 100) / 100;
+          }
+          row[columns[c]] = val;
+        }
+        rows.push(row);
+      }
+
+      res.json(rows);
+    } finally {
+      conn.closeSync();
+    }
+  } catch (err) {
+    console.error("Query error:", err.message);
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Proxy /api/claude → api.anthropic.com (API key stays server-side)
 app.use(
   "/api/claude",

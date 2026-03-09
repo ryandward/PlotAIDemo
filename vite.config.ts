@@ -20,6 +20,10 @@ export default defineConfig(({ mode }) => {
             });
           },
         },
+        "/api/query": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
       },
     },
   };

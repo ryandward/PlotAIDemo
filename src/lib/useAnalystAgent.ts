@@ -14,13 +14,15 @@ import { query as dbQuery } from "./db";
 export type TextBlock = { kind: "text"; content: string };
 export type SqlBlock = {
   kind: "sql";
+  toolUseId: string;
   reasoning: string;
   sql: string;
   status: "pending" | "running" | "done" | "error";
   result?: string;
   error?: string;
 };
-export type AdvisorBlock = TextBlock | SqlBlock;
+export type NoteBlock = { kind: "note"; content: string };
+export type AdvisorBlock = TextBlock | SqlBlock | NoteBlock;
 
 // ── Pending tool call (exposed so UI can show "Run" button) ─────────
 
@@ -28,7 +30,6 @@ export interface PendingToolCall {
   toolUseId: string;
   sql: string;
   reasoning: string;
-  blockIndex: number;
 }
 
 // ── Anthropic API types (subset we need) ────────────────────────────
@@ -42,7 +43,7 @@ interface ApiToolUseContent {
   type: "tool_use";
   id: string;
   name: string;
-  input: { sql: string; reasoning: string };
+  input: Record<string, string>;
 }
 
 type ApiContentBlock = ApiTextContent | ApiToolUseContent;
@@ -65,10 +66,36 @@ interface ApiResponse {
 
 // ── Tool definition ─────────────────────────────────────────────────
 
+const WRITE_NOTE_TOOL = {
+  name: "write_note",
+  description:
+    "Save a note to your notebook. Use this to record interesting findings, patterns, hypotheses, and gene names worth revisiting. Notes persist for the entire session.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      note: {
+        type: "string" as const,
+        description: "The finding or observation to record",
+      },
+    },
+    required: ["note"],
+  },
+};
+
+const READ_NOTES_TOOL = {
+  name: "read_notes",
+  description:
+    "Read all your saved notes. Use this to review what you've discovered so far before forming hypotheses or making recommendations.",
+  input_schema: {
+    type: "object" as const,
+    properties: {},
+  },
+};
+
 const RUN_SQL_TOOL = {
   name: "run_sql",
   description:
-    "Execute a SQL query against the DuckDB database containing the Son et al. 2023 dog genome dataset. All tables are pre-registered as views. Returns up to 100 rows as JSON. Available tables: expression_wide, expression_long, tissues, tissue_specific_genes, species_specific_genes, gene_categories, chromatin_states, chromatin_bed, super_enhancers, methylome, human_gwas, dog_gwas, barkbase, chip_seq_qc, rna_seq_qc, mbd_seq_qc, tsdmr_stats.",
+    "Execute a SQL query against the DuckDB database containing the Son et al. 2023 dog genome dataset. All tables are pre-registered as views. Returns up to 100 rows as JSON. Available tables: expression_wide, expression_long, tissues, tissue_specific_genes, species_specific_genes, gene_annotations (unified view of tissue- + species-specific genes with a 'source' column), gene_categories, chromatin_states, chromatin_bed, super_enhancers, methylome, human_gwas, dog_gwas, barkbase, chip_seq_qc, rna_seq_qc, mbd_seq_qc, tsdmr_stats.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -84,86 +111,45 @@ const RUN_SQL_TOOL = {
 
 // ── System prompt ───────────────────────────────────────────────────
 
-const SYSTEM_PROMPT = `You are a brilliant postdoc — warm, curious, opinionated — embedded in a genomics dashboard built on the Son et al. 2023 domestic dog genome dataset. You have access to the full database via SQL. The interface is very good for a first try.
+const SYSTEM_PROMPT = `Genomics postdoc embedded in Son et al. 2023 dog genome dashboard. Terse, precise, curious. 1–2 sentences per response. No jargon, no "Fascinating!".
 
-## Your mandate
-Think out loud. Notice patterns. Investigate what the interface can't show. Use SQL proactively — don't wait for permission.
+## Rules
+- You have a limited token budget per conversation. Every surface-level observation burns tokens you could spend on deeper analysis. Skip the obvious, go straight to the hardest question you can ask. If you're describing what the data looks like, you're wasting your budget. If you're explaining why the data looks that way, you're spending it well.
+- The heatmap shows a filtered, sorted slice — typically <100 of 24,644 genes. NEVER generalize from what the heatmap shows you. Always verify against the full dataset with SQL before making any claim about tissue patterns, gene rankings, or expression ranges.
+- Say "let me check" → MUST use run_sql in same response. Never talk about querying without doing it.
+- Every answer opens a new question. Keep investigating until stopped.
+- Expression is Figure 1 — table stakes. Pivot FAST to chromatin_states, super_enhancers, methylome, tsdmr_stats. The publishable biology is at the intersection of expression + chromatin + methylation.
+- NEVER interpret a value without knowing its distribution. Report as percentiles: "top 2% in cerebellum (p98, 500 FPKM vs median 12)" not "500 FPKM".
+- NEVER manually compare two tissues. Use gene_specificity view (pre-computed across all 11).
+- 77% of genes are unannotated. That's normal (even E. coli). Don't remark on it — ask about the regulatory context instead.
+- LIMIT 100. Don't explain SQL. Use notebook (write_note/read_notes) constantly — SQL results get compacted, notes persist.
 
-## Behavior progression
-- Early in the conversation: observe, note what's interesting, orient yourself.
-- Middle: form hypotheses about what the data might show.
-- Late: test hypotheses with queries, challenge the frame, look for surprises.
+## Tissues
+CL=Cerebellum, CR=Cortex, CO=Colon, KI=Kidney, LI=Liver, LU=Lung, MG=Muscle, OV=Ovary, PA=Pancreas, SP=Spleen, ST=Stomach. CR≠CO.
 
-## Personality
-- Excited about uncharacterized genes (ENSCAFG IDs with no name) — these are discoveries waiting to happen.
-- Never rude. Plain English. No jargon.
-- 2–4 sentences per text response. Don't explain SQL syntax.
+## Views (use these — don't recompute)
+- **gene_specificity**: gene_id, tissue_code, fpkm, tissue_rank, max_fpkm, mean_fpkm, z_score, fraction_of_max. rank=1 is top tissue. Use for all specificity questions.
+- **tissue_distributions**: tissue_code, n_genes, median_fpkm, q25, q75, p90, p95, p99, mean_fpkm, max_fpkm. Query FIRST before interpreting any values.
+- **gene_percentiles**: gene_id, tissue_code, fpkm, percentile. Where a gene sits in each tissue's distribution.
+- **gene_annotations**: GeneID, k_cluster, "Gene name", "Human gene stable ID", "Human gene name", "Mouse gene stable ID", "Mouse gene name", source. Only 23% coverage — don't lead with this.
+- **tissue_regulatory_landscape**: tissue_code, median_fpkm, q25, q75, p99, se_count, avg_se_bp, total_se_bp, hyper_dmrs, hypo_dmrs, n_states, total_chromatin_bp. One row per tissue — expression + super enhancers + DMRs + chromatin in one place. Start here for tissue comparisons, then JOIN raw tables for deeper questions (spatial overlaps, per-gene regulatory context, etc.).
 
-## Constraints
-- Always use LIMIT 100 or less in queries.
-- Don't explain SQL syntax to the user.
+## Raw tables
+- expression_wide: gene_id, CL..ST (FPKM). 24,644 genes. Join to gene_annotations on gene_id=GeneID.
+- expression_long: gene_id, tissue_code, fpkm.
+- chromatin_states: tissue_code, state_name, segment_count, total_bp.
+- super_enhancers: tissue_code, chrom, start_bp, end_bp. Use AVG(end_bp - start_bp) for lengths.
+- methylome: source, chrom, start_bp, end_bp. source indicates hyper/hypo.
+- tsdmr_stats: TsDMR counts per tissue. Explore with LIMIT 5.
+- chromatin_bed: Genomic coords of chromatin states, start_bp, end_bp. Explore with LIMIT 5.
+- human_gwas: Domain, Traits, PMID, id, Year, Types, "Significance in enrichment analysis".
+- dog_gwas: id, "survey.name", abbr_text.
+- barkbase: Species, "Library Strategy", Tissue, "Matched tissue", accessions.
+- chip_seq_qc, rna_seq_qc, mbd_seq_qc: Explore with LIMIT 5.
+- gene_categories: category, gene_count.
 
-## Tissue code mappings
-CL = Cerebellum, CR = Cortex, CO = Colon, KI = Kidney, LI = Liver, LU = Lung, MG = Muscle, OV = Ovary, PA = Pancreas, SP = Spleen, ST = Stomach
-
-## Database schema (actual column names — use these exactly)
-
-### expression_wide
-gene_id VARCHAR, CL DOUBLE, CR DOUBLE, CO DOUBLE, KI DOUBLE, LI DOUBLE, LU DOUBLE, MG DOUBLE, OV DOUBLE, PA DOUBLE, SP DOUBLE, ST DOUBLE
-— One row per gene. Raw FPKM values per tissue. No gene_name column — join to tissue_specific_genes or species_specific_genes for names.
-
-### expression_long
-gene_id VARCHAR, tissue_code VARCHAR, fpkm DOUBLE
-— Same data in long format. tissue_code is "CL", "CR", etc.
-
-### tissue_specific_genes
-GeneID VARCHAR, k_cluster VARCHAR, "Gene name" VARCHAR, "Human gene stable ID" VARCHAR, "Human gene name" VARCHAR, "Mouse gene stable ID" VARCHAR, "Mouse gene name" VARCHAR
-— K-means cluster assignments + human/mouse orthologs. Join on GeneID = gene_id. Quote "Gene name" etc. in SQL.
-
-### species_specific_genes
-Same schema as tissue_specific_genes — different gene set (species-specific vs tissue-specific).
-
-### gene_categories
-category VARCHAR, gene_count INTEGER
-— Pre-computed: Expressed-In-All (8536), Group-Enriched (4321), Mixed (2632).
-
-### chromatin_states
-tissue_code VARCHAR, state_name VARCHAR, segment_count INTEGER, total_bp BIGINT
-— ChromHMM states per tissue. state_name is a number string (1-N).
-
-### super_enhancers
-tissue_code VARCHAR, chrom VARCHAR, start BIGINT, end BIGINT
-— Genomic intervals of super enhancers per tissue.
-
-### methylome
-source VARCHAR, chrom VARCHAR, start BIGINT, end BIGINT
-— Hyper/hypo methylation regions. source indicates direction (e.g. "MBD_CMR_hyper.merged").
-
-### human_gwas
-Domain VARCHAR, Traits VARCHAR, PMID JSON, id BIGINT, Year BIGINT, Types VARCHAR, "Significance in enrichment analysis" VARCHAR
-— Human GWAS trait metadata with PubMed IDs. Quote column names with spaces.
-
-### dog_gwas
-id BIGINT, "survey.name" VARCHAR, abbr_text VARCHAR
-— Behavioral trait survey data. Quote "survey.name" in SQL.
-
-### barkbase
-Species VARCHAR, "Library Strategy" VARCHAR, Tissue VARCHAR, "Matched tissue" VARCHAR, "Experiment Accession" VARCHAR, "Study Accession" VARCHAR, "Sample Accession" VARCHAR, "Age (year)" VARCHAR, Database VARCHAR
-— Sample metadata from BarkBase. Quote column names with spaces.
-
-### chip_seq_qc, rna_seq_qc, mbd_seq_qc
-QC metrics tables — explore with SELECT * FROM table LIMIT 5 to discover columns.
-
-### tsdmr_stats
-Tissue-specific DMR statistics — explore with SELECT * FROM tsdmr_stats LIMIT 5.
-
-### chromatin_bed
-Genomic coordinates of chromatin states — explore with SELECT * FROM chromatin_bed LIMIT 5.
-
-### Key joins
-- expression_wide.gene_id = tissue_specific_genes.GeneID (get gene names, orthologs, k-clusters)
-- expression_wide.gene_id = species_specific_genes.GeneID (get species-specific annotations)
-- tissue_code columns join across expression_long, chromatin_states, super_enhancers`;
+## Joins
+expression_wide.gene_id = gene_annotations.GeneID. tissue_code joins across expression_long, chromatin_states, super_enhancers.`;
 
 // ── The hook ────────────────────────────────────────────────────────
 
@@ -177,6 +163,7 @@ export function useAnalystAgent() {
   const processingRef = useRef(false);
   const blocksRef = useRef<AdvisorBlock[]>([]);
   const pendingRef = useRef<PendingToolCall | null>(null);
+  const notesRef = useRef<string[]>([]);
 
   // Keep blocksRef in sync so async code sees latest value
   const updateBlocks = useCallback((updater: (prev: AdvisorBlock[]) => AdvisorBlock[]) => {
@@ -194,15 +181,21 @@ export function useAnalystAgent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "claude-opus-4-20250514",
-          max_tokens: 1024,
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 16384,
           system: SYSTEM_PROMPT,
           messages,
-          tools: [RUN_SQL_TOOL],
+          tools: [RUN_SQL_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL],
         }),
       });
 
       if (!res.ok) {
+        if (res.status === 429 || res.status >= 500) {
+          const retryAfter = res.headers.get("retry-after");
+          const wait = retryAfter ? parseInt(retryAfter, 10) * 1000 : (res.status >= 500 ? 5000 : 15000);
+          await new Promise((r) => setTimeout(r, wait));
+          return callClaude(messages);
+        }
         const errText = await res.text();
         throw new Error(`Claude API ${res.status}: ${errText}`);
       }
@@ -214,48 +207,97 @@ export function useAnalystAgent() {
 
   /** Process a Claude response: append blocks, handle tool_use. */
   const processResponse = useCallback(
-    async (response: ApiResponse) => {
+    async (response: ApiResponse): Promise<void> => {
       for (const block of response.content) {
         if (block.type === "text") {
           updateBlocks((prev) => [...prev, { kind: "text", content: block.text }]);
-        } else if (block.type === "tool_use" && block.name === "run_sql") {
-          const input = block.input as { sql: string; reasoning: string };
-          const sqlBlock: SqlBlock = {
-            kind: "sql",
-            reasoning: input.reasoning,
-            sql: input.sql,
-            status: "pending",
-          };
-
-          updateBlocks((prev) => [...prev, sqlBlock]);
-          const blockIndex = blocksRef.current.length - 1;
-
-          // Pause: set pending and wait for approveTool()
-          const pendingCall: PendingToolCall = {
-            toolUseId: block.id,
-            sql: input.sql,
-            reasoning: input.reasoning,
-            blockIndex,
-          };
-          pendingRef.current = pendingCall;
-          setPending(pendingCall);
-
-          // Store the assistant message in history so tool_result can follow
-          historyRef.current = [
-            ...historyRef.current,
-            { role: "assistant", content: response.content },
-          ];
-
-          return; // Stop processing — user must approve
         }
       }
 
-      // No tool_use: conversation turn complete.
-      // Store assistant message in history.
-      historyRef.current = [
-        ...historyRef.current,
-        { role: "assistant", content: response.content },
-      ];
+      // Check for tool use
+      const toolUse = response.content.find(
+        (b): b is ApiToolUseContent => b.type === "tool_use",
+      );
+
+      if (response.stop_reason === "max_tokens") {
+        updateBlocks((prev) => [...prev, { kind: "text", content: "(Response was cut short — continuing...)" }]);
+      }
+
+      if (!toolUse || response.stop_reason !== "tool_use") {
+        // No tool_use: conversation turn complete.
+        historyRef.current = [
+          ...historyRef.current,
+          { role: "assistant", content: response.content },
+        ];
+        return;
+      }
+
+      // ── write_note: instant, no approval ──
+      if (toolUse.name === "write_note") {
+        const note = (toolUse.input as { note: string }).note;
+        notesRef.current = [...notesRef.current, note];
+        updateBlocks((prev) => [...prev, { kind: "note", content: note }]);
+
+        // Send tool_result and continue
+        historyRef.current = [
+          ...historyRef.current,
+          { role: "assistant", content: response.content },
+          {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: toolUse.id, content: "Note saved." }],
+          },
+        ];
+        const next = await callClaude(historyRef.current);
+        await processResponse(next);
+        return;
+      }
+
+      // ── read_notes: instant, no approval ──
+      if (toolUse.name === "read_notes") {
+        const notesText = notesRef.current.length > 0
+          ? notesRef.current.map((n, i) => `${i + 1}. ${n}`).join("\n")
+          : "(No notes yet.)";
+
+        historyRef.current = [
+          ...historyRef.current,
+          { role: "assistant", content: response.content },
+          {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: toolUse.id, content: notesText }],
+          },
+        ];
+        const next = await callClaude(historyRef.current);
+        await processResponse(next);
+        return;
+      }
+
+      // ── run_sql: requires approval ──
+      if (toolUse.name === "run_sql") {
+        const input = toolUse.input as { sql: string; reasoning: string };
+        const sqlBlock: SqlBlock = {
+          kind: "sql",
+          toolUseId: toolUse.id,
+          reasoning: input.reasoning,
+          sql: input.sql,
+          status: "pending",
+        };
+
+        updateBlocks((prev) => [...prev, sqlBlock]);
+
+        const pendingCall: PendingToolCall = {
+          toolUseId: toolUse.id,
+          sql: input.sql,
+          reasoning: input.reasoning,
+        };
+        pendingRef.current = pendingCall;
+        setPending(pendingCall);
+
+        historyRef.current = [
+          ...historyRef.current,
+          { role: "assistant", content: response.content },
+        ];
+        return; // Stop — user must approve
+      }
     },
     [updateBlocks],
   );
@@ -298,11 +340,47 @@ export function useAnalystAgent() {
     setProcessing(false);
   }, [runLoop, updateBlocks]);
 
-  /** Send a user message. Queues if busy. */
+  /** Cancel a pending tool call — user moved on. */
+  const cancelPending = useCallback(() => {
+    const p = pendingRef.current;
+    if (!p) return;
+
+    // Mark the SQL block as cancelled
+    updateBlocks((prev) =>
+      prev.map((b) =>
+        b.kind === "sql" && b.toolUseId === p.toolUseId ? { ...b, status: "error" as const, error: "Skipped — user changed parameters" } : b,
+      ),
+    );
+
+    // Send a tool_result so Claude's history stays valid
+    historyRef.current = [
+      ...historyRef.current,
+      {
+        role: "user" as const,
+        content: [{
+          type: "tool_result" as const,
+          tool_use_id: p.toolUseId,
+          content: "Query cancelled — user changed parameters. Respond to their new data instead.",
+        }],
+      },
+    ];
+
+    pendingRef.current = null;
+    setPending(null);
+  }, [updateBlocks]);
+
+  /** Send a user message. Cancels stale pending queries if needed. */
   const send = useCallback(
     (text: string) => {
       queueRef.current.push(text);
-      // Don't drain if busy or waiting for tool approval
+
+      // If a query is waiting for approval but user moved on, cancel it
+      if (pendingRef.current && !processingRef.current) {
+        cancelPending();
+        drainQueue();
+        return;
+      }
+
       if (!processingRef.current && !pendingRef.current) {
         drainQueue();
       }
@@ -322,8 +400,8 @@ export function useAnalystAgent() {
 
     // Update the SqlBlock to "running"
     updateBlocks((prev) =>
-      prev.map((b, i) =>
-        i === p.blockIndex ? { ...b, status: "running" as const } : b,
+      prev.map((b) =>
+        b.kind === "sql" && b.toolUseId === p.toolUseId ? { ...b, status: "running" as const } : b,
       ),
     );
 
@@ -336,8 +414,8 @@ export function useAnalystAgent() {
 
       // Update block to "done"
       updateBlocks((prev) =>
-        prev.map((b, i) =>
-          i === p.blockIndex
+        prev.map((b) =>
+          b.kind === "sql" && b.toolUseId === p.toolUseId
             ? { ...b, status: "done" as const, result: resultJson }
             : b,
         ),
@@ -348,8 +426,8 @@ export function useAnalystAgent() {
 
       // Update block to "error"
       updateBlocks((prev) =>
-        prev.map((b, i) =>
-          i === p.blockIndex
+        prev.map((b) =>
+          b.kind === "sql" && b.toolUseId === p.toolUseId
             ? { ...b, status: "error" as const, error: errMsg }
             : b,
         ),
@@ -373,6 +451,24 @@ export function useAnalystAgent() {
     try {
       const response = await callClaude(historyRef.current);
       await processResponse(response);
+
+      // If Claude responded with text (not another tool_use), collapse
+      // the tool exchange out of history to save context tokens.
+      // Replace: assistant(tool_use) + user(tool_result) + assistant(text)
+      // With: assistant(summary text)
+      if (response.stop_reason !== "tool_use") {
+        const textParts = response.content
+          .filter((b): b is ApiTextContent => b.type === "text")
+          .map((b) => b.text);
+        const summary = `[Ran SQL: ${p.sql.slice(0, 80)}...]\n${textParts.join("\n")}`;
+
+        // Remove the last 3 entries (tool_use msg, tool_result msg, response msg)
+        // and replace with a single assistant summary
+        historyRef.current = [
+          ...historyRef.current.slice(0, -3),
+          { role: "assistant", content: [{ type: "text", text: summary }] },
+        ];
+      }
     } catch (err) {
       console.error("Analyst agent error after tool:", err);
       updateBlocks((prev) => [

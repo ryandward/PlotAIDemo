@@ -304,7 +304,14 @@ export function TissueAtlas() {
 
   const sql = buildSQL(sortTissue, exprFloor, specificityMin, genesPerTissue);
 
-  const { data: genes, loading: genesLoading } = useQuery<GeneRow[]>(sql, transformGenes);
+  // Debounce SQL so dragging sliders doesn't fire a query every tick
+  const [debouncedSql, setDebouncedSql] = useState(sql);
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSql(sql), 100);
+    return () => clearTimeout(id);
+  }, [sql]);
+
+  const { data: genes, loading: genesLoading } = useQuery<GeneRow[]>(debouncedSql, transformGenes);
 
   // ── Parameter diff tracking (for Claude narration) ──
 
@@ -362,11 +369,16 @@ export function TissueAtlas() {
   const lastNarratedGenesRef = useRef<string>("");
   const hasInteractedRef = useRef(false);
 
-  // Keep advisor chat scrolled to bottom
+  // Keep advisor chat scrolled to bottom — MutationObserver catches every DOM change
   useEffect(() => {
-    const el = advisorScrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [agent.blocks]);
+    const el = advisorRef.current;
+    if (!el) return;
+    const observer = new MutationObserver(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, []);
 
   // Track deltas silently (no API call), fire to Claude only when results settle
   const pendingDiffRef = useRef<string>("");
@@ -771,34 +783,44 @@ export function TissueAtlas() {
           {agent.blocks.map((block, i) =>
             block.kind === "text" ? (
               <div key={i} className="advisor__message">{block.content}</div>
+            ) : block.kind === "note" ? (
+              <div key={i} className="advisor__note">{block.content}</div>
             ) : (
-              <div key={i} className="advisor__sql-block">
+              <div key={i} className="advisor__sql-block" data-status={block.status}>
                 <div className="advisor__sql-reasoning">{block.reasoning}</div>
-                <div className="advisor__sql-code">{block.sql}</div>
-                <div className="advisor__sql-footer">
-                  {block.status === "pending" && (
+                <details className="advisor__sql-details">
+                  <summary className="advisor__sql-summary">SQL</summary>
+                  <div className="advisor__sql-code">{block.sql}</div>
+                </details>
+                {block.kind === "sql" && agent.pending?.toolUseId === block.toolUseId && (
+                  <div className="advisor__sql-footer">
                     <button
                       className="advisor__run-btn"
+                      disabled={agent.processing}
                       onClick={() => agent.approveTool()}
                     >
-                      Run
+                      Approve Query
                     </button>
-                  )}
-                  {block.status === "running" && (
-                    <span className="advisor__sql-status">executing...</span>
-                  )}
-                  {block.status === "done" && (
-                    <span className="advisor__sql-status">done</span>
-                  )}
-                  {block.status === "error" && (
-                    <span className="advisor__sql-status">error</span>
-                  )}
-                </div>
+                  </div>
+                )}
+                {block.status === "running" && (
+                  <div className="advisor__sql-footer">
+                    <span className="advisor__sql-badge" data-state="running">Running...</span>
+                  </div>
+                )}
+                {block.status === "done" && (
+                  <div className="advisor__sql-footer">
+                    <span className="advisor__sql-badge" data-state="done">Complete</span>
+                  </div>
+                )}
+                {block.status === "error" && (
+                  <div className="advisor__sql-footer">
+                    <span className="advisor__sql-badge" data-state="error">Error</span>
+                  </div>
+                )}
                 {block.status === "done" && block.result && (
-                  <details>
-                    <summary className="advisor__sql-status" style={{ padding: "var(--space-element) var(--space-inline)", cursor: "pointer" }}>
-                      results
-                    </summary>
+                  <details className="advisor__sql-details">
+                    <summary className="advisor__sql-summary">View Results</summary>
                     <div className="advisor__sql-result">{block.result}</div>
                   </details>
                 )}
@@ -809,7 +831,12 @@ export function TissueAtlas() {
             ),
           )}
           {agent.processing && !agent.pending && (
-            <span className="advisor__streaming">thinking...</span>
+            <div className="advisor__thinking">
+              <span className="advisor__thinking-dot" />
+              <span className="advisor__thinking-dot" />
+              <span className="advisor__thinking-dot" />
+              <span className="advisor__thinking-label">Analyzing</span>
+            </div>
           )}
           {agent.blocks.length === 0 && !agent.processing && (
             <p className="advisor__placeholder">
@@ -817,6 +844,26 @@ export function TissueAtlas() {
             </p>
           )}
         </div>
+        {agent.blocks.length > 0 && (
+          <button
+            className="advisor__export-btn"
+            onClick={() => {
+              const lines = agent.blocks.map((b) => {
+                if (b.kind === "text") return b.content;
+                if (b.kind === "note") return `[NOTE] ${b.content}`;
+                return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
+              });
+              const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+            }}
+          >
+            Export Transcript
+          </button>
+        )}
       </div>
       </div>
       </SizeRatchet>

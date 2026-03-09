@@ -1,5 +1,5 @@
 /**
- * React hook for DuckDB WASM queries.
+ * React hook for server-side DuckDB queries.
  *
  * Returns { data, loading, error } with automatic re-query on SQL change.
  */
@@ -22,6 +22,8 @@ export function useQuery<T = QueryResult>(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const versionRef = useRef(0);
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
 
   useEffect(() => {
     if (!sql) {
@@ -36,8 +38,9 @@ export function useQuery<T = QueryResult>(
 
     dbQuery(sql)
       .then((rows) => {
-        if (version !== versionRef.current) return; // stale
-        const result = transform ? transform(rows) : (rows as unknown as T);
+        if (version !== versionRef.current) return;
+        const fn = transformRef.current;
+        const result = fn ? fn(rows) : (rows as unknown as T);
         setData(result);
         setLoading(false);
       })
@@ -46,7 +49,7 @@ export function useQuery<T = QueryResult>(
         setError(err);
         setLoading(false);
       });
-  }, [sql, transform]);
+  }, [sql]);
 
   return { data, loading, error };
 }

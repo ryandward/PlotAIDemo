@@ -5,14 +5,14 @@ import { ChromatinStates } from "./chapters/ChromatinStates";
 import { VariantTracing } from "./chapters/VariantTracing";
 import { Conservation } from "./chapters/Conservation";
 import { RawData } from "./chapters/RawData";
-import { getDB } from "./lib/db";
+import { query } from "./lib/db";
 
 function DBStatus() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    getDB()
+    query("SELECT 1 AS ok")
       .then(() => setStatus("ready"))
       .catch((e) => {
         setStatus("error");
@@ -20,8 +20,8 @@ function DBStatus() {
       });
   }, []);
 
-  if (status === "loading") return <div className="text-caption color-muted">Initializing DuckDB WASM...</div>;
-  if (status === "error") return <div className="error-text">DuckDB init failed: {errorMsg}</div>;
+  if (status === "loading") return <div className="text-caption color-muted">Connecting to database...</div>;
+  if (status === "error") return <div className="error-text">Database connection failed: {errorMsg}</div>;
   return null;
 }
 
