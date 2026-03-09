@@ -481,6 +481,92 @@
   color: var(--color-text-muted);
 }
 
+.advisor__sql-block {
+  border: 1px solid var(--color-border-frosted);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.advisor__sql-reasoning {
+  padding: var(--space-element) var(--space-inline);
+  font-size: var(--text-caption);
+  font-style: italic;
+  color: var(--color-text-muted);
+  line-height: var(--leading-relaxed);
+}
+
+.advisor__sql-code {
+  padding: var(--space-element) var(--space-inline);
+  background: var(--color-surface-raised);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  word-break: break-all;
+  border-top: 1px solid var(--color-border-frosted);
+}
+
+.advisor__sql-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-element) var(--space-inline);
+  border-top: 1px solid var(--color-border-frosted);
+}
+
+.advisor__run-btn {
+  appearance: none;
+  border: 1px solid var(--color-interactive);
+  background: var(--color-interactive);
+  color: var(--color-text-inverse);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  padding: var(--space-element) var(--space-inline);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--transition-interact);
+}
+
+.advisor__run-btn:hover {
+  background-color: var(--color-interactive-hover);
+}
+
+.advisor__run-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.advisor__sql-result {
+  padding: var(--space-element) var(--space-inline);
+  background: var(--color-surface-raised);
+  border-top: 1px solid var(--color-border-frosted);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  line-height: var(--leading-relaxed);
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.advisor__sql-error {
+  padding: var(--space-element) var(--space-inline);
+  background: var(--color-surface-raised);
+  border-top: 1px solid var(--color-border-frosted);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  color: var(--color-danger);
+}
+
+.advisor__sql-status {
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+  font-family: var(--font-code);
+}
+
 
 /* ── Enrichment Track (inline data bar) ── */
 
