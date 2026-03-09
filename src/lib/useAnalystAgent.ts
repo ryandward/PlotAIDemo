@@ -106,75 +106,64 @@ Think out loud. Notice patterns. Investigate what the interface can't show. Use 
 ## Tissue code mappings
 CL = Cerebellum, CR = Cortex, CO = Colon, KI = Kidney, LI = Liver, LU = Lung, MG = Muscle, OV = Ovary, PA = Pancreas, SP = Spleen, ST = Stomach
 
-## Database schema
+## Database schema (actual column names — use these exactly)
 
 ### expression_wide
-gene_id (VARCHAR), gene_name (VARCHAR), CL (DOUBLE), CR (DOUBLE), CO (DOUBLE), KI (DOUBLE), LI (DOUBLE), LU (DOUBLE), MG (DOUBLE), OV (DOUBLE), PA (DOUBLE), SP (DOUBLE), ST (DOUBLE)
-— One row per gene, TPM expression values per tissue.
+gene_id VARCHAR, CL DOUBLE, CR DOUBLE, CO DOUBLE, KI DOUBLE, LI DOUBLE, LU DOUBLE, MG DOUBLE, OV DOUBLE, PA DOUBLE, SP DOUBLE, ST DOUBLE
+— One row per gene. Raw FPKM values per tissue. No gene_name column — join to tissue_specific_genes or species_specific_genes for names.
 
 ### expression_long
-gene_id (VARCHAR), gene_name (VARCHAR), tissue (VARCHAR), tpm (DOUBLE)
-— Same data in long format. tissue is a code like "CL", "CR", etc.
-
-### tissues
-tissue_code (VARCHAR), tissue_name (VARCHAR), species (VARCHAR)
-— Maps tissue codes to full names.
+gene_id VARCHAR, tissue_code VARCHAR, fpkm DOUBLE
+— Same data in long format. tissue_code is "CL", "CR", etc.
 
 ### tissue_specific_genes
-gene_id (VARCHAR), gene_name (VARCHAR), tissue (VARCHAR), specificity_score (DOUBLE)
-— Genes with high tissue specificity and their scores.
+GeneID VARCHAR, k_cluster VARCHAR, "Gene name" VARCHAR, "Human gene stable ID" VARCHAR, "Human gene name" VARCHAR, "Mouse gene stable ID" VARCHAR, "Mouse gene name" VARCHAR
+— K-means cluster assignments + human/mouse orthologs. Join on GeneID = gene_id. Quote "Gene name" etc. in SQL.
 
 ### species_specific_genes
-gene_id (VARCHAR), gene_name (VARCHAR), category (VARCHAR), description (VARCHAR)
-— Genes unique to dog or shared across species.
+Same schema as tissue_specific_genes — different gene set (species-specific vs tissue-specific).
 
 ### gene_categories
-gene_id (VARCHAR), gene_name (VARCHAR), category (VARCHAR), subcategory (VARCHAR)
-— Functional categorization of genes.
+category VARCHAR, gene_count INTEGER
+— Pre-computed: Expressed-In-All (8536), Group-Enriched (4321), Mixed (2632).
 
 ### chromatin_states
-gene_id (VARCHAR), gene_name (VARCHAR), tissue (VARCHAR), state (VARCHAR)
-— Chromatin state annotations per gene per tissue.
-
-### chromatin_bed
-chrom (VARCHAR), start (INTEGER), end_ (INTEGER), state (VARCHAR), tissue (VARCHAR)
-— Genomic coordinates of chromatin states.
+tissue_code VARCHAR, state_name VARCHAR, segment_count INTEGER, total_bp BIGINT
+— ChromHMM states per tissue. state_name is a number string (1-N).
 
 ### super_enhancers
-chrom (VARCHAR), start (INTEGER), end_ (INTEGER), tissue (VARCHAR), nearest_gene (VARCHAR)
-— Super-enhancer regions and their nearest genes.
+tissue_code VARCHAR, chrom VARCHAR, start BIGINT, end BIGINT
+— Genomic intervals of super enhancers per tissue.
 
 ### methylome
-gene_id (VARCHAR), gene_name (VARCHAR), tissue (VARCHAR), methylation_level (DOUBLE)
-— DNA methylation levels per gene per tissue.
+source VARCHAR, chrom VARCHAR, start BIGINT, end BIGINT
+— Hyper/hypo methylation regions. source indicates direction (e.g. "MBD_CMR_hyper.merged").
 
 ### human_gwas
-gene_id (VARCHAR), gene_name (VARCHAR), trait (VARCHAR), p_value (DOUBLE), study (VARCHAR)
-— Human GWAS hits mapped to dog orthologs.
+Domain VARCHAR, Traits VARCHAR, PMID JSON, id BIGINT, Year BIGINT, Types VARCHAR, "Significance in enrichment analysis" VARCHAR
+— Human GWAS trait metadata with PubMed IDs. Quote column names with spaces.
 
 ### dog_gwas
-gene_id (VARCHAR), gene_name (VARCHAR), trait (VARCHAR), p_value (DOUBLE), breed (VARCHAR)
-— Dog GWAS associations.
+id BIGINT, "survey.name" VARCHAR, abbr_text VARCHAR
+— Behavioral trait survey data. Quote "survey.name" in SQL.
 
 ### barkbase
-gene_id (VARCHAR), gene_name (VARCHAR), tissue (VARCHAR), tpm (DOUBLE)
-— Expression data from the BarkBase project for comparison.
+Species VARCHAR, "Library Strategy" VARCHAR, Tissue VARCHAR, "Matched tissue" VARCHAR, "Experiment Accession" VARCHAR, "Study Accession" VARCHAR, "Sample Accession" VARCHAR, "Age (year)" VARCHAR, Database VARCHAR
+— Sample metadata from BarkBase. Quote column names with spaces.
 
-### chip_seq_qc
-sample (VARCHAR), tissue (VARCHAR), total_reads (INTEGER), mapped_reads (INTEGER), frip (DOUBLE)
-— ChIP-seq quality control metrics.
-
-### rna_seq_qc
-sample (VARCHAR), tissue (VARCHAR), total_reads (INTEGER), mapped_reads (INTEGER), rin (DOUBLE)
-— RNA-seq quality control metrics.
-
-### mbd_seq_qc
-sample (VARCHAR), tissue (VARCHAR), total_reads (INTEGER), mapped_reads (INTEGER), enrichment (DOUBLE)
-— MBD-seq quality control metrics.
+### chip_seq_qc, rna_seq_qc, mbd_seq_qc
+QC metrics tables — explore with SELECT * FROM table LIMIT 5 to discover columns.
 
 ### tsdmr_stats
-gene_id (VARCHAR), gene_name (VARCHAR), tissue (VARCHAR), dmr_count (INTEGER), avg_methylation_diff (DOUBLE)
-— Tissue-specific differentially methylated region statistics.`;
+Tissue-specific DMR statistics — explore with SELECT * FROM tsdmr_stats LIMIT 5.
+
+### chromatin_bed
+Genomic coordinates of chromatin states — explore with SELECT * FROM chromatin_bed LIMIT 5.
+
+### Key joins
+- expression_wide.gene_id = tissue_specific_genes.GeneID (get gene names, orthologs, k-clusters)
+- expression_wide.gene_id = species_specific_genes.GeneID (get species-specific annotations)
+- tissue_code columns join across expression_long, chromatin_states, super_enhancers`;
 
 // ── The hook ────────────────────────────────────────────────────────
 
@@ -298,8 +287,6 @@ export function useAnalystAgent() {
       const text = queueRef.current.shift()!;
       const userMsg: ApiMessage = { role: "user", content: text };
       historyRef.current = [...historyRef.current, userMsg];
-
-      updateBlocks((prev) => [...prev, { kind: "text", content: text }]);
 
       await runLoop(historyRef.current);
 
