@@ -817,10 +817,32 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         </div>
         {/* Canvas + caption (col 2) */}
         <div style={{ display: heatmapTab === "correlation" ? undefined : "none" }}>
-          <canvas ref={corGrid.canvasRef} style={{ width: CELLS_W, height: CELLS_W }} />
+          <canvas
+            ref={corGrid.canvasRef}
+            style={{ width: CELLS_W, height: CELLS_W, cursor: "crosshair" }}
+            onClick={(e) => {
+              if (corData.normalized.length === 0) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - rect.left;
+              const y = e.clientY - rect.top;
+              const col = Math.floor(x / CELL_STEP);
+              const row = Math.floor(y / CELL_STEP);
+              if (col < 0 || col >= COLS || row < 0 || row >= COLS) return;
+              if (!corMask(row, col)) return; // outside the triangle
+              const corr = corData.normalized[row * COLS + col] * 2 - 1;
+              const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
+              const tCol = TISSUE_NAMES[TC[colOrder[col]]];
+              onAdvisorMessage(
+                `USER CLICKED correlation cell: ${tRow} × ${tCol} (r=${corr.toFixed(2)}).\n` +
+                `Current filters: ${genes?.length ?? "?"} genes, expression floor ${exprFloor.toLocaleString()} FPKM, tissue percentile ≥p${percentileMin}${sortTissue ? `, focus tissue: ${TISSUE_NAMES[sortTissue]}` : ""}.\n` +
+                `Why are these tissues ${corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated"} in their gene expression? ` +
+                `What shared or divergent biology (chromatin states, super-enhancers, methylation) explains this?`
+              );
+            }}
+          />
           <p className="text-caption color-muted" style={{ paddingTop: "var(--space-3)" }}>
             Pearson correlation between tissues across {genes?.length ?? "..."} filtered genes.
-            Adjust sliders to see how correlations shift.
+            Click a cell to ask the advisor. Adjust sliders to see how correlations shift.
           </p>
         </div>
 
