@@ -423,6 +423,17 @@
   cursor: pointer;
 }
 
+/* ── Walkthrough layout (main + sticky advisor sidebar) ── */
+
+.walkthrough-layout {
+  display: flex;
+}
+
+.walkthrough-layout > .center {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ── Advisor Panel (chat narration) ── */
 
 .advisor {
@@ -431,6 +442,7 @@
   width: 360px;
   height: 100vh;
   overflow-y: auto;
+  flex-shrink: 0;
   border-left: 1px solid var(--color-border);
 }
 

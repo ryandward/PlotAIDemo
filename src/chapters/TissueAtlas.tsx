@@ -7,7 +7,6 @@ import { heatmapColor, setupCanvas, tissueColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
 import { SpringAnimator } from "../lib/SpringAnimator";
 import { ticker } from "../lib/AnimationTicker";
-import { useAnalystAgent } from "../lib/useAnalystAgent";
 
 // ── Geometry ──
 
@@ -251,7 +250,11 @@ function ExpressionHeatmap() {
 
 const transformGenes = (rows: Record<string, unknown>[]) => rows as unknown as GeneRow[];
 
-export function TissueAtlas() {
+interface TissueAtlasProps {
+  onAdvisorMessage: (text: string) => void;
+}
+
+export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const [sortTissue, setSortTissue] = useState<TissueCode | null>(null);
   const [genesPerTissue, setGenesPerTissue] = useState(3);
   const [exprFloorLog, setExprFloorLog] = useState(2.0); // log10 → 100 FPKM
@@ -259,22 +262,7 @@ export function TissueAtlas() {
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const lastCellRef = useRef<{ row: number; col: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const advisorScrollRef = useRef<HTMLDivElement>(null);
   const canopyRef = useRef<HTMLDivElement>(null);
-  const advisorRef = useRef<HTMLDivElement>(null);
-
-  // Sync advisor height to canopy
-  useEffect(() => {
-    const canopy = canopyRef.current;
-    const advisor = advisorRef.current;
-    if (!canopy || !advisor) return;
-
-    const ro = new ResizeObserver(([entry]) => {
-      advisor.style.setProperty("--advisor-h", `${entry.contentRect.height}px`);
-    });
-    ro.observe(canopy);
-    return () => ro.disconnect();
-  }, []);
 
   // Nav ejection — push navbar off-screen when canopy sticks
   useEffect(() => {
@@ -365,22 +353,10 @@ export function TissueAtlas() {
 
   // ── Claude narrator ──
 
-  const agent = useAnalystAgent();
   const lastNarratedGenesRef = useRef<string>("");
   const hasInteractedRef = useRef(false);
 
-  // Keep advisor chat scrolled to bottom — MutationObserver catches every DOM change
-  useEffect(() => {
-    const el = advisorRef.current;
-    if (!el) return;
-    const observer = new MutationObserver(() => {
-      el.scrollTop = el.scrollHeight;
-    });
-    observer.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
-  }, []);
-
-  // Track deltas silently (no API call), fire to Claude only when results settle
+  // Track deltas silently, fire to advisor only when results settle
   const pendingDiffRef = useRef<string>("");
 
   useEffect(() => {
@@ -389,7 +365,6 @@ export function TissueAtlas() {
     pendingDiffRef.current = queryDiff;
   }, [queryDiff]);
 
-  // Fire combined delta + results to Claude when DB settles
   useEffect(() => {
     if (!hasInteractedRef.current) return;
     if (!genes || genes.length === 0 || genesLoading) return;
@@ -406,7 +381,7 @@ export function TissueAtlas() {
 
     const diff = pendingDiffRef.current;
     pendingDiffRef.current = "";
-    agent.send(diff ? `${diff}\n\n${results}` : results);
+    onAdvisorMessage(diff ? `${diff}\n\n${results}` : results);
   }, [genes, genesLoading]);
 
   const expectedRows = genesPerTissue * COLS;
@@ -509,7 +484,7 @@ export function TissueAtlas() {
       <SizeRatchet axis="width" resetKey={sortTissue} style={{ width: "max-content" }}>
       <div
         className="canvas-frame sidebar"
-        style={{ gridTemplateColumns: "auto min-content min-content", overflow: "visible" } as React.CSSProperties}
+        style={{ gridTemplateColumns: "auto min-content", overflow: "visible" } as React.CSSProperties}
       >
         <div
           style={{
@@ -625,7 +600,7 @@ export function TissueAtlas() {
                 }).join(", ");
 
                 const isUncharacterized = tooltip.symbol.startsWith("ENSCAFG");
-                agent.send(
+                onAdvisorMessage(
                   `USER CLICKED: ${tooltip.symbol}${isUncharacterized ? " (no known gene name — uncharacterized in dogs)" : ""}.\n` +
                   `Expression across all tissues: ${profile}.\n` +
                   `Top tissue: ${tooltip.topTissue} (z=${tooltip.maxZ.toFixed(1)}). ` +
@@ -776,95 +751,6 @@ export function TissueAtlas() {
         </p>
       </div>
 
-      {/* Sticky advisor chat */}
-      <div className="advisor" ref={advisorRef}>
-        <div className="advisor__header">Advisor</div>
-        <div className="advisor__log" ref={advisorScrollRef}>
-          {agent.blocks.map((block, i) =>
-            block.kind === "text" ? (
-              <div key={i} className="advisor__message">{block.content}</div>
-            ) : block.kind === "note" ? (
-              <div key={i} className="advisor__note">{block.content}</div>
-            ) : (
-              <div key={i} className="advisor__sql-block" data-status={block.status}>
-                <div className="advisor__sql-reasoning">{block.reasoning}</div>
-                <details className="advisor__sql-details">
-                  <summary className="advisor__sql-summary">SQL</summary>
-                  <div className="advisor__sql-code">{block.sql}</div>
-                </details>
-                {block.kind === "sql" && agent.pending?.toolUseId === block.toolUseId && (
-                  <div className="advisor__sql-footer">
-                    <button
-                      className="advisor__run-btn"
-                      disabled={agent.processing}
-                      onClick={() => agent.approveTool()}
-                    >
-                      Approve Query
-                    </button>
-                  </div>
-                )}
-                {block.status === "running" && (
-                  <div className="advisor__sql-footer">
-                    <span className="advisor__sql-badge" data-state="running">Running...</span>
-                  </div>
-                )}
-                {block.status === "done" && (
-                  <div className="advisor__sql-footer">
-                    <span className="advisor__sql-badge" data-state="done">Complete</span>
-                  </div>
-                )}
-                {block.status === "error" && (
-                  <div className="advisor__sql-footer">
-                    <span className="advisor__sql-badge" data-state="error">Error</span>
-                  </div>
-                )}
-                {block.status === "done" && block.result && (
-                  <details className="advisor__sql-details">
-                    <summary className="advisor__sql-summary">View Results</summary>
-                    <div className="advisor__sql-result">{block.result}</div>
-                  </details>
-                )}
-                {block.status === "error" && block.error && (
-                  <div className="advisor__sql-error">{block.error}</div>
-                )}
-              </div>
-            ),
-          )}
-          {agent.processing && !agent.pending && (
-            <div className="advisor__thinking">
-              <span className="advisor__thinking-dot" />
-              <span className="advisor__thinking-dot" />
-              <span className="advisor__thinking-dot" />
-              <span className="advisor__thinking-label">Analyzing</span>
-            </div>
-          )}
-          {agent.blocks.length === 0 && !agent.processing && (
-            <p className="advisor__placeholder">
-              Adjust the parameters to begin exploration.
-            </p>
-          )}
-        </div>
-        {agent.blocks.length > 0 && (
-          <button
-            className="advisor__export-btn"
-            onClick={() => {
-              const lines = agent.blocks.map((b) => {
-                if (b.kind === "text") return b.content;
-                if (b.kind === "note") return `[NOTE] ${b.content}`;
-                return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
-              });
-              const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
-              const a = document.createElement("a");
-              a.href = URL.createObjectURL(blob);
-              a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
-              a.click();
-              URL.revokeObjectURL(a.href);
-            }}
-          >
-            Export Transcript
-          </button>
-        )}
-      </div>
       </div>
       </SizeRatchet>
     </div>

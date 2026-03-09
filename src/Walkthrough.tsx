@@ -5,6 +5,8 @@ import { ChromatinStates } from "./chapters/ChromatinStates";
 import { VariantTracing } from "./chapters/VariantTracing";
 import { Conservation } from "./chapters/Conservation";
 import { RawData } from "./chapters/RawData";
+import { AdvisorPanel } from "./components/AdvisorPanel";
+import { useAnalystAgent } from "./lib/useAnalystAgent";
 import { query } from "./lib/db";
 
 function DBStatus() {
@@ -26,6 +28,8 @@ function DBStatus() {
 }
 
 export function Walkthrough() {
+  const agent = useAnalystAgent();
+
   return (
     <>
       <nav className="nav-header">
@@ -40,33 +44,42 @@ export function Walkthrough() {
         </div>
       </nav>
 
-      <main className="center">
-        <DBStatus />
+      <div className="walkthrough-layout">
+        <main className="center">
+          <DBStatus />
 
-        <section id="atlas" className="region">
-          <TissueAtlas />
-        </section>
+          <section id="atlas" className="region">
+            <TissueAtlas onAdvisorMessage={agent.send} />
+          </section>
 
-        <section id="histones" className="region">
-          <HistoneMarks />
-        </section>
+          <section id="histones" className="region">
+            <HistoneMarks />
+          </section>
 
-        <section id="chromatin" className="region">
-          <ChromatinStates />
-        </section>
+          <section id="chromatin" className="region">
+            <ChromatinStates />
+          </section>
 
-        <section id="variants" className="region">
-          <VariantTracing />
-        </section>
+          <section id="variants" className="region">
+            <VariantTracing />
+          </section>
 
-        <section id="conservation" className="region">
-          <Conservation />
-        </section>
+          <section id="conservation" className="region">
+            <Conservation />
+          </section>
 
-        <section id="data" className="region">
-          <RawData />
-        </section>
-      </main>
+          <section id="data" className="region">
+            <RawData />
+          </section>
+        </main>
+
+        <AdvisorPanel
+          blocks={agent.blocks}
+          pending={agent.pending}
+          processing={agent.processing}
+          approveTool={agent.approveTool}
+        />
+      </div>
     </>
   );
 }
