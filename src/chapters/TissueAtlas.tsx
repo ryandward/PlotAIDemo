@@ -111,8 +111,7 @@ function buildSQL(
       r.max_z, r.top_tissue
     FROM ranked r
     LEFT JOIN names n ON r.gene_id = n.GeneID
-    WHERE rn <= ${genesPerTissue}
-    ORDER BY r.top_tissue, r.max_z DESC`;
+    WHERE rn <= ${genesPerTissue}`;
 }
 
 // ── Canvas renderer (cells only — no text, no legend) ──
@@ -159,7 +158,7 @@ function ExpressionHeatmap() {
 
   return {
     canvasRef,
-    setData(genes: GeneRow[]) {
+    setData(genes: GeneRow[], co: number[] = TC.map((_, i) => i)) {
       if (pulseTickRef.current) {
         ticker.unsubscribe(pulseTickRef.current);
         pulseTickRef.current = null;
@@ -169,11 +168,11 @@ function ExpressionHeatmap() {
       activeRowsRef.current = genes.length;
       if (!animatorRef.current) return;
 
-      // Row-normalized z-scores → 0..1 for color mapping (matches Son et al. Fig 2D)
-      // z typically ranges -3..+3; clamp and map to 0..1
+      // Row-normalized z-scores → 0..1, columns in clustered order
       const normalized: number[] = [];
       for (const gene of genes) {
-        for (const tc of TC) {
+        for (const ci of co) {
+          const tc = TC[ci];
           const z = Number(gene[`z_${tc}`]) || 0;
           normalized.push(Math.max(0, Math.min(1, (z + 3) / 6)));
         }
@@ -233,6 +232,55 @@ function ExpressionHeatmap() {
 }
 
 
+// ── Greedy nearest-neighbor ordering (works for both axes) ──
+
+function nnOrder(vecs: number[][]): number[] {
+  if (vecs.length <= 1) return vecs.map((_, i) => i);
+
+  const dist = (a: number[], b: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2;
+    return sum;
+  };
+
+  const used = new Set<number>();
+  const order: number[] = [];
+
+  // Start with element 0
+  let curr = 0;
+  order.push(curr);
+  used.add(curr);
+
+  while (order.length < vecs.length) {
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < vecs.length; i++) {
+      if (used.has(i)) continue;
+      const d = dist(vecs[curr], vecs[i]);
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+    order.push(best);
+    used.add(best);
+    curr = best;
+  }
+
+  return order;
+}
+
+function clusterBothAxes(genes: GeneRow[]): { rows: GeneRow[]; colOrder: number[] } {
+  if (genes.length <= 2) return { rows: genes, colOrder: TC.map((_, i) => i) };
+
+  // Row vectors: each gene is a vector of z-scores across tissues
+  const rowVecs = genes.map((g) => TC.map((t) => Number(g[`z_${t}`]) || 0));
+  const rowOrder = nnOrder(rowVecs);
+
+  // Column vectors: each tissue is a vector of z-scores across genes
+  const colVecs = TC.map((t) => genes.map((g) => Number(g[`z_${t}`]) || 0));
+  const colOrder = nnOrder(colVecs);
+
+  return { rows: rowOrder.map((i) => genes[i]), colOrder };
+}
+
 // ── Component ──
 
 const transformGenes = (rows: Record<string, unknown>[]) => rows as unknown as GeneRow[];
@@ -250,6 +298,11 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const lastCellRef = useRef<{ row: number; col: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const canopyRef = useRef<HTMLDivElement>(null);
+
+  // Clustered column order (debounced for smooth transitions)
+  const defaultColOrder = TC.map((_, i) => i);
+  const [colOrder, setColOrder] = useState(defaultColOrder);
+  const colOrderRef = useRef(defaultColOrder);
 
   // Nav ejection — push navbar off-screen when canopy sticks
   useEffect(() => {
@@ -361,7 +414,8 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       const name = g.symbol.startsWith("ENSCAFG") ? `${g.symbol} (uncharacterized)` : g.symbol;
       return `${name} (${tissue}, z=${Number(g.max_z).toFixed(1)})`;
     });
-    const results = `${genes.length} genes returned. Top: ${top.join(", ")}`;
+    const tissueOrder = colOrderRef.current.map((ci) => TC[ci]).join(", ");
+    const results = `${genes.length} genes returned (clustered by expression similarity). Tissue column order: [${tissueOrder}]. Top: ${top.join(", ")}`;
 
     if (results === lastNarratedGenesRef.current) return;
     lastNarratedGenesRef.current = results;
@@ -374,7 +428,17 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const expectedRows = genesPerTissue * COLS;
   const loading = genesLoading || !genes;
 
-  useEffect(() => { if (genes) heatmap.setData(genes); }, [genes]);
+  // Cluster both axes when data arrives; debounce visual update
+  useEffect(() => {
+    if (!genes || genes.length === 0) return;
+    const id = setTimeout(() => {
+      const { rows, colOrder: co } = clusterBothAxes(genes);
+      colOrderRef.current = co;
+      setColOrder(co);
+      heatmap.setData(rows, co);
+    }, 150);
+    return () => clearTimeout(id);
+  }, [genes]);
 
   // Physics-driven loading pulse
   useEffect(() => {
@@ -388,8 +452,8 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   // Highlight active tissue column
   useEffect(() => {
-    heatmap.setHighlightCol(sortTissue ? TC.indexOf(sortTissue) : -1);
-  }, [sortTissue]);
+    heatmap.setHighlightCol(sortTissue ? colOrder.indexOf(TC.indexOf(sortTissue)) : -1);
+  }, [sortTissue, colOrder]);
 
   const displayRows = genes?.length ?? (loading ? expectedRows : 0);
   const cellsH = displayRows * CELL_STEP;
@@ -426,7 +490,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     lastCellRef.current = { row, col };
 
     const gene = genes[row];
-    const tissue = TC[col];
+    const tissue = TC[colOrderRef.current[col]];
     setTooltip({
       x: (col + 1) * CELL_STEP + 4,
       y: row * CELL_STEP,
@@ -500,7 +564,8 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
               backgroundColor: "var(--color-surface-raised)",
             }}
           >
-            {TC.map((tc) => {
+            {colOrder.map((ci) => {
+              const tc = TC[ci];
               const colors = tissueColor(TISSUE_NAMES[tc]);
               return (
                 <div
