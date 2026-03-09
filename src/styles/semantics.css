@@ -430,7 +430,7 @@
 }
 
 .walkthrough-layout > .center {
-  flex: 1;
+  flex: 1 1 50%;
   min-width: 0;
 }
 
@@ -439,7 +439,7 @@
 .advisor {
   position: sticky;
   top: 0;
-  width: 360px;
+  width: 50%;
   height: 100vh;
   overflow-y: auto;
   flex-shrink: 0;
@@ -674,6 +674,107 @@
 
 .advisor__export-btn:hover {
   background-color: var(--color-surface-sunken);
+}
+
+/* Inline heatmap from Claude's show_heatmap tool */
+.advisor__heatmap {
+  padding: var(--space-element) 0;
+  background: transparent;
+}
+
+.advisor__heatmap-title {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  padding: 0 var(--space-inline) var(--space-element);
+  text-align: center;
+}
+
+.advisor__heatmap canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  background: transparent;
+}
+
+/* Inline ggplot figure draft */
+.advisor__plot-block {
+  border: 2px solid var(--color-border-frosted);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.advisor__plot-title {
+  padding: var(--space-element) var(--space-inline);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.advisor__plot-code {
+  margin: 0;
+  padding: var(--space-element) var(--space-inline);
+  background: var(--color-surface-raised);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.advisor__plot-feedback {
+  display: flex;
+  border-top: 1px solid var(--color-border-frosted);
+}
+
+.advisor__feedback-btn {
+  appearance: none;
+  flex: 1;
+  border: none;
+  background: var(--color-surface-raised);
+  font-size: var(--text-body);
+  padding: var(--space-inline);
+  cursor: pointer;
+  transition: background-color var(--transition-interact);
+}
+
+.advisor__feedback-btn:hover {
+  background-color: var(--color-surface-sunken);
+}
+
+.advisor__feedback-btn + .advisor__feedback-btn {
+  border-left: 1px solid var(--color-border-frosted);
+}
+
+.advisor__plot-image {
+  padding: var(--space-element);
+  background: white;
+}
+
+.advisor__plot-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+.advisor__plot-verdict {
+  padding: var(--space-element) var(--space-inline);
+  font-size: var(--text-label);
+  font-weight: var(--weight-bold);
+  text-align: center;
+  border-top: 1px solid var(--color-border-frosted);
+}
+
+.advisor__plot-verdict[data-vote="up"] {
+  color: var(--color-accent);
+}
+
+.advisor__plot-verdict[data-vote="down"] {
+  color: var(--color-text-muted);
 }
 
 

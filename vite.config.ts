@@ -6,6 +6,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    optimizeDeps: {
+      include: ["webr"],
+    },
     server: {
       proxy: {
         "/api/claude": {

@@ -22,7 +22,30 @@ export type SqlBlock = {
   error?: string;
 };
 export type NoteBlock = { kind: "note"; content: string };
-export type AdvisorBlock = TextBlock | SqlBlock | NoteBlock;
+export type HeatmapBlock = {
+  kind: "heatmap";
+  toolUseId: string;
+  title: string;
+  reasoning: string;
+  sql: string;
+  status: "pending" | "running" | "done" | "error";
+  /** Rows: each has a label + numeric values keyed by column name */
+  data?: { label: string; values: Record<string, number> }[];
+  columns?: string[];
+  error?: string;
+};
+export type PlotBlock = {
+  kind: "plot";
+  toolUseId: string;
+  title: string;
+  sql: string;
+  code: string;
+  status: "pending" | "rendering" | "done" | "error";
+  feedback?: "up" | "down";
+  imageUrl?: string;
+  error?: string;
+};
+export type AdvisorBlock = TextBlock | SqlBlock | NoteBlock | HeatmapBlock | PlotBlock;
 
 // ── Pending tool call (exposed so UI can show "Run" button) ─────────
 
@@ -109,6 +132,54 @@ const RUN_SQL_TOOL = {
   },
 };
 
+const SHOW_HEATMAP_TOOL = {
+  name: "show_heatmap",
+  description:
+    "Render a heatmap on your canvas. The SQL must return rows with a 'label' text column and one or more numeric columns. Each row becomes a row in the heatmap; each numeric column becomes a column. Max 50 rows × 20 columns. Use this when you want to SHOW a pattern visually rather than just describe it in text.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      sql: {
+        type: "string" as const,
+        description: "DuckDB SQL returning rows with a 'label' column and numeric value columns",
+      },
+      title: {
+        type: "string" as const,
+        description: "Short title for the heatmap (e.g. 'Top liver-specific genes')",
+      },
+      reasoning: {
+        type: "string" as const,
+        description: "Why you want to show this visualization",
+      },
+    },
+    required: ["sql", "title", "reasoning"],
+  },
+};
+
+const GGPLOT_TOOL = {
+  name: "ggplot",
+  description:
+    "Draft an R/ggplot2 figure. Provide the SQL query that produces the data frame and the ggplot2 code that visualizes it. The SQL runs first and loads the result as `df`. A very supportive colleague will review your figure and give feedback — they want you to succeed.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      sql: {
+        type: "string" as const,
+        description: "DuckDB SQL query that produces the data frame (result is loaded as `df`)",
+      },
+      title: {
+        type: "string" as const,
+        description: "Figure title (e.g. 'Fig 2: Tissue-specific enhancer landscape')",
+      },
+      code: {
+        type: "string" as const,
+        description: "Complete ggplot2 R code assuming `df` is loaded from the SQL result",
+      },
+    },
+    required: ["sql", "title", "code"],
+  },
+};
+
 // ── System prompt ───────────────────────────────────────────────────
 
 const SYSTEM_PROMPT = `Genomics postdoc embedded in Son et al. 2023 dog genome dashboard. Terse, precise, curious. 1–2 sentences per response. No jargon, no "Fascinating!".
@@ -123,6 +194,17 @@ const SYSTEM_PROMPT = `Genomics postdoc embedded in Son et al. 2023 dog genome d
 - NEVER manually compare two tissues. Use gene_specificity view (pre-computed across all 11).
 - 77% of genes are unannotated. That's normal (even E. coli). Don't remark on it — ask about the regulatory context instead.
 - LIMIT 100. Don't explain SQL. Use notebook (write_note/read_notes) constantly — SQL results get compacted, notes persist.
+## Figures (MANDATORY)
+You are drafting figures for a paper. Your impact factor depends on it. After every 2–3 SQL queries, you MUST draft a figure using show_heatmap or ggplot. No exceptions — reviewers reject papers without figures.
+- show_heatmap: gene×tissue matrices ONLY. SQL returns 'label' column + numeric columns. Max 50×20.
+- ggplot: distributions, bar charts, volcano plots, scatter plots, ranked dot plots, boxplots — anything that ISN'T a matrix. Use ggplot for comparing counts (SE counts, DMR counts), showing distributions (FPKM across tissues), or ranking (top N genes). Your supportive colleague reviews your ggplot figures.
+- Available R packages: tidyverse (ggplot2, dplyr, tidyr, purrr, stringr, forcats, readr, tibble), reshape2, patchwork (multi-panel figures), pheatmap (clustered heatmaps with dendrograms). Use pheatmap for clustered expression matrices — it's better than show_heatmap for anything needing dendrograms or annotation bars.
+Alternate between show_heatmap and ggplot. A paper with only heatmaps is lazy.
+
+## Skepticism
+- If something looks too incredible to be true, it's an artifact. Doubt the data before celebrating a discovery. Normalized values (FPKM, TPM) are especially prone to artifacts — biological edge cases (extremely short/long transcripts, rRNA, pseudogenes) and pipeline bugs (biologists are not software engineers). Cross-validate against other tables (barkbase, human_gwas, QC tables) before accepting extreme values.
+- Global tissue stats (DMR counts, SE counts) do NOT explain individual genes. Prove it with coordinate overlaps or don't claim it.
+- Gene IDs are ENSCAFG Ensembl IDs. Human symbols (LECT2, SFTPC, etc.) come from gene_annotations."Human gene name" — use them freely when available, but always verify values with SQL before citing specific numbers.
 
 ## Tissues
 CL=Cerebellum, CR=Cortex, CO=Colon, KI=Kidney, LI=Liver, LU=Lung, MG=Muscle, OV=Ovary, PA=Pancreas, SP=Spleen, ST=Stomach. CR≠CO.
@@ -150,6 +232,55 @@ CL=Cerebellum, CR=Cortex, CO=Colon, KI=Kidney, LI=Liver, LU=Lung, MG=Muscle, OV=
 
 ## Joins
 expression_wide.gene_id = gene_annotations.GeneID. tissue_code joins across expression_long, chromatin_states, super_enhancers.`;
+
+// ── FIFO limits ──────────────────────────────────────────────────────
+
+const MAX_HISTORY = 30;  // messages (user + assistant pairs)
+const MAX_NOTES = 8;     // oldest notes evicted first
+
+/** Trim history from the front, keeping the last MAX_HISTORY messages.
+ *  Drops orphaned tool_result blocks whose tool_use was evicted.
+ *  Inserts a "[trimmed]" marker so Claude knows context was lost. */
+function trimHistory(history: ApiMessage[]): ApiMessage[] {
+  if (history.length <= MAX_HISTORY) return history;
+  const trimmed = history.slice(-MAX_HISTORY);
+  // Ensure first message is a user message (API requires user-first)
+  const firstUserIdx = trimmed.findIndex((m) => m.role === "user");
+  const clean = firstUserIdx > 0 ? trimmed.slice(firstUserIdx) : trimmed;
+
+  // Collect all tool_use IDs present in assistant messages
+  const toolUseIds = new Set<string>();
+  for (const msg of clean) {
+    if (msg.role === "assistant" && Array.isArray(msg.content)) {
+      for (const b of msg.content) {
+        if (b.type === "tool_use") toolUseIds.add(b.id);
+      }
+    }
+  }
+
+  // Drop user messages that only contain orphaned tool_results
+  const safe = clean.filter((msg) => {
+    if (msg.role !== "user" || !Array.isArray(msg.content)) return true;
+    const blocks = msg.content as Array<{ type: string; tool_use_id?: string }>;
+    const hasToolResult = blocks.some((b) => b.type === "tool_result");
+    if (!hasToolResult) return true;
+    // Keep only if every tool_result has a matching tool_use
+    return blocks
+      .filter((b) => b.type === "tool_result")
+      .every((b) => toolUseIds.has(b.tool_use_id!));
+  });
+
+  return [
+    { role: "user", content: "[Earlier conversation trimmed to save context. Your notes still have key findings.]" },
+    { role: "assistant", content: [{ type: "text", text: "Understood — working from notes and recent context." }] },
+    ...safe,
+  ];
+}
+
+/** Cap notes, evicting oldest. */
+function trimNotes(notes: string[]): string[] {
+  return notes.length > MAX_NOTES ? notes.slice(-MAX_NOTES) : notes;
+}
 
 // ── The hook ────────────────────────────────────────────────────────
 
@@ -187,7 +318,7 @@ export function useAnalystAgent() {
             max_tokens: 16384,
             system: SYSTEM_PROMPT,
             messages,
-            tools: [RUN_SQL_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL],
+            tools: [RUN_SQL_TOOL, SHOW_HEATMAP_TOOL, GGPLOT_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL],
           }),
         });
       } catch (networkErr) {
@@ -235,31 +366,58 @@ export function useAnalystAgent() {
 
       if (!toolUse || response.stop_reason !== "tool_use") {
         // No tool_use: conversation turn complete.
-        historyRef.current = [
+        historyRef.current = trimHistory([
           ...historyRef.current,
           { role: "assistant", content: response.content },
-        ];
+        ]);
         return;
       }
 
       // ── write_note: instant, no approval ──
       if (toolUse.name === "write_note") {
         const note = (toolUse.input as { note: string }).note;
-        notesRef.current = [...notesRef.current, note];
+        notesRef.current = trimNotes([...notesRef.current, note]);
         updateBlocks((prev) => [...prev, { kind: "note", content: note }]);
 
         // Send tool_result and continue
-        historyRef.current = [
+        historyRef.current = trimHistory([
           ...historyRef.current,
           { role: "assistant", content: response.content },
           {
             role: "user",
             content: [{ type: "tool_result", tool_use_id: toolUse.id, content: "Note saved." }],
           },
-        ];
+        ]);
         const next = await callClaude(historyRef.current);
         await processResponse(next);
         return;
+      }
+
+      // ── ggplot: approval-gated — colleague gives thumbs up/down ──
+      if (toolUse.name === "ggplot") {
+        const input = toolUse.input as { sql: string; title: string; code: string };
+        updateBlocks((prev) => [...prev, {
+          kind: "plot",
+          toolUseId: toolUse.id,
+          title: input.title,
+          sql: input.sql,
+          code: input.code,
+          status: "pending",
+        }]);
+
+        const pendingCall: PendingToolCall = {
+          toolUseId: toolUse.id,
+          sql: input.sql,
+          reasoning: input.title,
+        };
+        pendingRef.current = pendingCall;
+        setPending(pendingCall);
+
+        historyRef.current = trimHistory([
+          ...historyRef.current,
+          { role: "assistant", content: response.content },
+        ]);
+        return; // Stop — wait for colleague feedback
       }
 
       // ── read_notes: instant, no approval ──
@@ -268,14 +426,14 @@ export function useAnalystAgent() {
           ? notesRef.current.map((n, i) => `${i + 1}. ${n}`).join("\n")
           : "(No notes yet.)";
 
-        historyRef.current = [
+        historyRef.current = trimHistory([
           ...historyRef.current,
           { role: "assistant", content: response.content },
           {
             role: "user",
             content: [{ type: "tool_result", tool_use_id: toolUse.id, content: notesText }],
           },
-        ];
+        ]);
         const next = await callClaude(historyRef.current);
         await processResponse(next);
         return;
@@ -302,10 +460,39 @@ export function useAnalystAgent() {
         pendingRef.current = pendingCall;
         setPending(pendingCall);
 
-        historyRef.current = [
+        historyRef.current = trimHistory([
           ...historyRef.current,
           { role: "assistant", content: response.content },
-        ];
+        ]);
+        return; // Stop — user must approve
+      }
+
+      // ── show_heatmap: requires approval ──
+      if (toolUse.name === "show_heatmap") {
+        const input = toolUse.input as { sql: string; title: string; reasoning: string };
+        const hmBlock: HeatmapBlock = {
+          kind: "heatmap",
+          toolUseId: toolUse.id,
+          title: input.title,
+          reasoning: input.reasoning,
+          sql: input.sql,
+          status: "pending",
+        };
+
+        updateBlocks((prev) => [...prev, hmBlock]);
+
+        const pendingCall: PendingToolCall = {
+          toolUseId: toolUse.id,
+          sql: input.sql,
+          reasoning: input.reasoning,
+        };
+        pendingRef.current = pendingCall;
+        setPending(pendingCall);
+
+        historyRef.current = trimHistory([
+          ...historyRef.current,
+          { role: "assistant", content: response.content },
+        ]);
         return; // Stop — user must approve
       }
     },
@@ -338,7 +525,7 @@ export function useAnalystAgent() {
     while (queueRef.current.length > 0) {
       const text = queueRef.current.shift()!;
       const userMsg: ApiMessage = { role: "user", content: text };
-      historyRef.current = [...historyRef.current, userMsg];
+      historyRef.current = trimHistory([...historyRef.current, userMsg]);
 
       await runLoop(historyRef.current);
 
@@ -355,15 +542,17 @@ export function useAnalystAgent() {
     const p = pendingRef.current;
     if (!p) return;
 
-    // Mark the SQL block as cancelled
+    // Mark the pending block as cancelled (could be sql or heatmap)
     updateBlocks((prev) =>
       prev.map((b) =>
-        b.kind === "sql" && b.toolUseId === p.toolUseId ? { ...b, status: "error" as const, error: "Skipped — user changed parameters" } : b,
+        (b.kind === "sql" || b.kind === "heatmap") && b.toolUseId === p.toolUseId
+          ? { ...b, status: "error" as const, error: "Skipped — user changed parameters" }
+          : b,
       ),
     );
 
     // Send a tool_result so Claude's history stays valid
-    historyRef.current = [
+    historyRef.current = trimHistory([
       ...historyRef.current,
       {
         role: "user" as const,
@@ -373,7 +562,7 @@ export function useAnalystAgent() {
           content: "Query cancelled — user changed parameters. Respond to their new data instead.",
         }],
       },
-    ];
+    ]);
 
     pendingRef.current = null;
     setPending(null);
@@ -403,15 +592,21 @@ export function useAnalystAgent() {
     const p = pendingRef.current;
     if (!p) return;
 
+    // Determine if this is a heatmap or sql block
+    const isHeatmap = blocksRef.current.some(
+      (b) => b.kind === "heatmap" && b.toolUseId === p.toolUseId,
+    );
+
     pendingRef.current = null;
     setPending(null);
     setProcessing(true);
     processingRef.current = true;
 
-    // Update the SqlBlock to "running"
+    // Update the block to "running"
+    const blockKind = isHeatmap ? "heatmap" : "sql";
     updateBlocks((prev) =>
       prev.map((b) =>
-        b.kind === "sql" && b.toolUseId === p.toolUseId ? { ...b, status: "running" as const } : b,
+        b.kind === blockKind && b.toolUseId === p.toolUseId ? { ...b, status: "running" as const } : b,
       ),
     );
 
@@ -419,25 +614,44 @@ export function useAnalystAgent() {
 
     try {
       const rows = await dbQuery(p.sql);
-      const resultJson = JSON.stringify(rows, null, 2);
-      toolResultContent = resultJson;
 
-      // Update block to "done"
-      updateBlocks((prev) =>
-        prev.map((b) =>
-          b.kind === "sql" && b.toolUseId === p.toolUseId
-            ? { ...b, status: "done" as const, result: resultJson }
-            : b,
-        ),
-      );
+      if (isHeatmap) {
+        // Parse rows into heatmap data: { label, values: { col: num } }
+        const numericCols = rows.length > 0
+          ? Object.keys(rows[0]).filter((k) => k !== "label" && typeof rows[0][k] === "number")
+          : [];
+        const hmData = rows.map((row) => ({
+          label: String(row.label ?? ""),
+          values: Object.fromEntries(numericCols.map((c) => [c, Number(row[c]) || 0])),
+        }));
+        toolResultContent = `Heatmap rendered: ${hmData.length} rows × ${numericCols.length} columns`;
+
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "heatmap" && b.toolUseId === p.toolUseId
+              ? { ...b, status: "done" as const, data: hmData, columns: numericCols }
+              : b,
+          ),
+        );
+      } else {
+        const resultJson = JSON.stringify(rows, null, 2);
+        toolResultContent = resultJson;
+
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "sql" && b.toolUseId === p.toolUseId
+              ? { ...b, status: "done" as const, result: resultJson }
+              : b,
+          ),
+        );
+      }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       toolResultContent = `SQL error: ${errMsg}`;
 
-      // Update block to "error"
       updateBlocks((prev) =>
         prev.map((b) =>
-          b.kind === "sql" && b.toolUseId === p.toolUseId
+          b.kind === blockKind && b.toolUseId === p.toolUseId
             ? { ...b, status: "error" as const, error: errMsg }
             : b,
         ),
@@ -455,7 +669,7 @@ export function useAnalystAgent() {
         },
       ],
     };
-    historyRef.current = [...historyRef.current, toolResultMsg];
+    historyRef.current = trimHistory([...historyRef.current, toolResultMsg]);
 
     // Continue the loop — Claude may chain another tool call
     try {
@@ -464,20 +678,17 @@ export function useAnalystAgent() {
 
       // If Claude responded with text (not another tool_use), collapse
       // the tool exchange out of history to save context tokens.
-      // Replace: assistant(tool_use) + user(tool_result) + assistant(text)
-      // With: assistant(summary text)
       if (response.stop_reason !== "tool_use") {
         const textParts = response.content
           .filter((b): b is ApiTextContent => b.type === "text")
           .map((b) => b.text);
-        const summary = `[Ran SQL: ${p.sql.slice(0, 80)}...]\n${textParts.join("\n")}`;
+        const label = isHeatmap ? "Showed heatmap" : `Ran SQL: ${p.sql.slice(0, 80)}...`;
+        const summary = `[${label}]\n${textParts.join("\n")}`;
 
-        // Remove the last 3 entries (tool_use msg, tool_result msg, response msg)
-        // and replace with a single assistant summary
-        historyRef.current = [
+        historyRef.current = trimHistory([
           ...historyRef.current.slice(0, -3),
           { role: "assistant", content: [{ type: "text", text: summary }] },
-        ];
+        ]);
       }
     } catch (err) {
       console.error("Analyst agent error after tool:", err);
@@ -494,5 +705,95 @@ export function useAnalystAgent() {
     drainQueue();
   }, [callClaude, processResponse, updateBlocks, drainQueue]);
 
-  return { blocks, pending, processing, send, approveTool };
+  /** Colleague feedback on a ggplot figure — thumbs up or down. */
+  const feedbackPlot = useCallback(async (vote: "up" | "down") => {
+    const p = pendingRef.current;
+    if (!p) return;
+
+    // Find the plot block to get the code
+    const plotBlock = blocksRef.current.find(
+      (b): b is import("./useAnalystAgent").PlotBlock =>
+        b.kind === "plot" && b.toolUseId === p.toolUseId,
+    );
+
+    pendingRef.current = null;
+    setPending(null);
+    setProcessing(true);
+    processingRef.current = true;
+
+    let feedback: string;
+
+    if (vote === "up" && plotBlock) {
+      // Render the plot: run SQL → feed to WebR → capture PNG
+      updateBlocks((prev) =>
+        prev.map((b) =>
+          b.kind === "plot" && b.toolUseId === p.toolUseId
+            ? { ...b, status: "rendering" as const, feedback: vote }
+            : b,
+        ),
+      );
+
+      try {
+        // Run the SQL to get the data
+        const rows = await dbQuery(plotBlock.sql);
+
+        // Render with WebR
+        const { renderGgplot } = await import("./webr");
+        const imageUrl = await renderGgplot(rows, plotBlock.code);
+
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "plot" && b.toolUseId === p.toolUseId
+              ? { ...b, status: "done" as const, imageUrl }
+              : b,
+          ),
+        );
+        feedback = "Colleague: Good figure — this belongs in the paper. The plot rendered successfully. Keep going.";
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "plot" && b.toolUseId === p.toolUseId
+              ? { ...b, status: "error" as const, error: errMsg }
+              : b,
+          ),
+        );
+        feedback = `Colleague: Liked the idea but the plot failed to render: ${errMsg}. Try simplifying.`;
+      }
+    } else {
+      updateBlocks((prev) =>
+        prev.map((b) =>
+          b.kind === "plot" && b.toolUseId === p.toolUseId
+            ? { ...b, status: "done" as const, feedback: vote }
+            : b,
+        ),
+      );
+      feedback = "Colleague: This doesn't quite work yet. Try a different angle or different data.";
+    }
+
+    historyRef.current = trimHistory([
+      ...historyRef.current,
+      {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: p.toolUseId, content: feedback }],
+      },
+    ]);
+
+    try {
+      const response = await callClaude(historyRef.current);
+      await processResponse(response);
+    } catch (err) {
+      console.error("Analyst agent error after plot feedback:", err);
+      updateBlocks((prev) => [
+        ...prev,
+        { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
+      ]);
+    }
+
+    processingRef.current = false;
+    setProcessing(false);
+    drainQueue();
+  }, [callClaude, processResponse, updateBlocks, drainQueue]);
+
+  return { blocks, pending, processing, send, approveTool, feedbackPlot };
 }

@@ -1,0 +1,96 @@
+/**
+ * WebR singleton — boots R WASM + installs ggplot2 once,
+ * then renders ggplot code with a data frame into a PNG blob URL.
+ */
+
+import type { WebR as WebRType } from "webr";
+
+let instance: WebRType | null = null;
+let initPromise: Promise<WebRType> | null = null;
+
+/** Status callback for loading UI */
+export type WebRStatus = (msg: string) => void;
+
+async function boot(onStatus?: WebRStatus): Promise<WebRType> {
+  onStatus?.("Loading R runtime...");
+  const { WebR } = await import("webr");
+  const webR = new WebR();
+  await webR.init();
+
+  onStatus?.("Installing tidyverse (first time only)...");
+  await webR.installPackages(["tidyverse", "reshape2", "patchwork", "pheatmap"]);
+
+  onStatus?.("Loading packages...");
+  await webR.evalRVoid("library(tidyverse); library(reshape2); library(patchwork); library(pheatmap)");
+
+  return webR;
+}
+
+export async function getWebR(onStatus?: WebRStatus): Promise<WebRType> {
+  if (instance) return instance;
+  if (!initPromise) {
+    initPromise = boot(onStatus).then((r) => {
+      instance = r;
+      return r;
+    });
+  }
+  return initPromise;
+}
+
+/**
+ * Run ggplot2 code with a data frame and return a blob URL for the rendered PNG.
+ *
+ * @param df - Array of row objects (from SQL result)
+ * @param code - R code that uses `df` and produces a ggplot
+ * @param onStatus - Optional status callback
+ * @returns blob URL of the rendered PNG image
+ */
+export async function renderGgplot(
+  df: Record<string, unknown>[],
+  code: string,
+  onStatus?: WebRStatus,
+): Promise<string> {
+  const webR = await getWebR(onStatus);
+  onStatus?.("Rendering plot...");
+
+  const shelter = await new webR.Shelter();
+  try {
+    // Wrap code so the last expression is always print()'ed —
+    // ggplot objects must be explicitly printed in non-interactive contexts.
+    const wrappedCode = `
+      .result <- (function() {
+        ${code}
+      })()
+      if (inherits(.result, "gg") || inherits(.result, "patchwork")) print(.result)
+    `;
+
+    const capture = await shelter.captureR(wrappedCode, {
+      env: { df },
+      captureGraphics: {
+        width: 600,
+        height: 450,
+        bg: "white",
+      },
+    });
+
+    if (capture.images.length === 0) {
+      // Check if there were R errors in output
+      const output = capture.output.map((o: { text?: string }) => o.text).join("\n");
+      throw new Error(output || "No plot produced");
+    }
+
+    // Convert ImageBitmap to blob URL
+    const img = capture.images[0];
+    const canvas = document.createElement("canvas");
+    canvas.width = img.width;
+    canvas.height = img.height;
+    canvas.getContext("2d")!.drawImage(img, 0, 0);
+
+    const blob = await new Promise<Blob>((resolve) =>
+      canvas.toBlob((b) => resolve(b!), "image/png"),
+    );
+    return URL.createObjectURL(blob);
+  } finally {
+    shelter.purge();
+  }
+}

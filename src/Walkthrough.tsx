@@ -78,6 +78,7 @@ export function Walkthrough() {
           pending={agent.pending}
           processing={agent.processing}
           approveTool={agent.approveTool}
+          feedbackPlot={agent.feedbackPlot}
         />
       </div>
     </>
