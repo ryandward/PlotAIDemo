@@ -312,8 +312,8 @@ export function RawData() {
       <div>
         <h2>Data Profiler</h2>
         <p>
-          All data from Son et al. 2023 stored as Parquet, queried in-browser
-          via DuckDB WASM. Profile columns, inspect values, or write custom SQL.
+          All data from Son et al. 2023 stored as Parquet, queried server-side
+          via DuckDB. Profile columns, inspect values, or write custom SQL.
         </p>
       </div>
 
@@ -373,8 +373,8 @@ export function RawData() {
       </div>
 
       <p className="text-caption color-muted">
-        Parquet files are loaded via HTTP range requests — no server required.
-        DuckDB WASM executes full SQL including JOINs, aggregations, and window functions.
+        Parquet files are queried server-side via DuckDB.
+        Full SQL including JOINs, aggregations, and window functions.
       </p>
     </div>
   );

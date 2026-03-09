@@ -1,7 +1,7 @@
 /**
  * Static constants and type definitions for the Son et al. 2023 walkthrough.
  *
- * Heavy data lives in Parquet files queried via DuckDB WASM.
+ * Heavy data lives in Parquet files queried server-side via DuckDB.
  * This file holds only shape constants, tissue metadata, and
  * chromatin state definitions that components need at import time.
  */
