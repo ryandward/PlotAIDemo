@@ -57,7 +57,7 @@ const TOP_CASE = TC.map((t) => `WHEN z_${t} = max_z THEN '${t}'`).join(" ");
 function buildSQL(
   sortTissue: TissueCode | null,
   exprFloor: number,
-  specificityMin: number,
+  percentileMin: number,
   genesPerTissue: number,
 ): string {
   const baseCTEs = `
@@ -90,7 +90,14 @@ function buildSQL(
     with_top AS (
       SELECT *, CASE ${TOP_CASE} END AS top_tissue
       FROM with_max
-      WHERE max_z >= ${specificityMin}
+      WHERE max_z >= 1.0
+    ),
+    filtered AS (
+      SELECT wt.*
+      FROM with_top wt
+      JOIN gene_percentiles gp
+        ON wt.gene_id = gp.gene_id AND wt.top_tissue = gp.tissue_code
+      WHERE gp.percentile >= ${percentileMin / 100}
     )`;
 
   const selectCols = `
@@ -105,7 +112,7 @@ function buildSQL(
       SELECT *, ROW_NUMBER() OVER (
         PARTITION BY top_tissue ORDER BY max_z DESC
       ) AS rn
-      FROM with_top
+      FROM filtered
     )
     SELECT ${selectCols}
     FROM ranked r
@@ -116,7 +123,7 @@ function buildSQL(
 
   return `${baseCTEs}
     SELECT ${selectCols}
-    FROM with_top r
+    FROM filtered r
     LEFT JOIN names n ON r.gene_id = n.GeneID
     ORDER BY r.z_${sortTissue} DESC
     LIMIT ${genesPerTissue * COLS}`;
@@ -258,7 +265,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const [sortTissue, setSortTissue] = useState<TissueCode | null>(null);
   const [genesPerTissue, setGenesPerTissue] = useState(3);
   const [exprFloorLog, setExprFloorLog] = useState(2.0); // log10 → 100 FPKM
-  const [specificityMin, setSpecificityMin] = useState(1.5);
+  const [percentileMin, setPercentileMin] = useState(90);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
   const lastCellRef = useRef<{ row: number; col: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -290,7 +297,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   const heatmap = ExpressionHeatmap();
 
-  const sql = buildSQL(sortTissue, exprFloor, specificityMin, genesPerTissue);
+  const sql = buildSQL(sortTissue, exprFloor, percentileMin, genesPerTissue);
 
   // Debounce SQL so dragging sliders doesn't fire a query every tick
   const [debouncedSql, setDebouncedSql] = useState(sql);
@@ -306,7 +313,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   interface ParamSnapshot {
     sortTissue: TissueCode | null;
     exprFloor: number;
-    specificityMin: number;
+    percentileMin: number;
     genesPerTissue: number;
     resultCount: number;
   }
@@ -318,7 +325,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   useEffect(() => {
     const prev = prevParamsRef.current;
-    const curr: ParamSnapshot = { sortTissue, exprFloor, specificityMin, genesPerTissue, resultCount };
+    const curr: ParamSnapshot = { sortTissue, exprFloor, percentileMin, genesPerTissue, resultCount };
     prevParamsRef.current = curr;
 
     if (!prev) return;
@@ -338,9 +345,9 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       const dir = curr.exprFloor > prev.exprFloor ? "raised" : "lowered";
       changes.push(`Expression floor: ${prev.exprFloor.toLocaleString()} → ${curr.exprFloor.toLocaleString()} FPKM (${dir})`);
     }
-    if (prev.specificityMin !== curr.specificityMin) {
-      const dir = curr.specificityMin > prev.specificityMin ? "tightened" : "relaxed";
-      changes.push(`Specificity threshold: ${prev.specificityMin.toFixed(1)} → ${curr.specificityMin.toFixed(1)} Z (${dir})`);
+    if (prev.percentileMin !== curr.percentileMin) {
+      const dir = curr.percentileMin > prev.percentileMin ? "tightened" : "relaxed";
+      changes.push(`Tissue percentile: p${prev.percentileMin} → p${curr.percentileMin} (${dir})`);
     }
     if (prev.resultCount !== curr.resultCount && prev.resultCount > 0) {
       const delta = curr.resultCount - prev.resultCount;
@@ -349,7 +356,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     }
 
     if (changes.length > 0) setQueryDiff(changes.join("\n"));
-  }, [sortTissue, exprFloor, specificityMin, genesPerTissue, resultCount]);
+  }, [sortTissue, exprFloor, percentileMin, genesPerTissue, resultCount]);
 
   // ── Claude narrator ──
 
@@ -458,7 +465,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         <h2>Tissue Transcriptome Atlas</h2>
         <p>
           RNA-seq expression across {STUDY_STATS.tissues} tissues from
-          the domestic dog. Genes ranked by log&#x2082; z-score tissue specificity.
+          the domestic dog. Genes filtered by within-tissue expression percentile.
         </p>
       </div>
 
@@ -731,13 +738,13 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
             />
             <StableCounter className="canopy__param-value" value={`${exprFloor.toLocaleString()} FPKM`} reserve="10,000 FPKM" />
 
-            <span className="canopy__param-label">Specificity Limit</span>
+            <span className="canopy__param-label">Tissue Percentile</span>
             <input
-              type="range" min={0.5} max={3.0} step={0.1}
-              value={specificityMin}
-              onChange={(e) => setSpecificityMin(Number(e.target.value))}
+              type="range" min={50} max={99} step={1}
+              value={percentileMin}
+              onChange={(e) => setPercentileMin(Number(e.target.value))}
             />
-            <StableCounter className="canopy__param-value" value={`${specificityMin.toFixed(1)} Z`} reserve="3.0 Z" />
+            <StableCounter className="canopy__param-value" value={`p${percentileMin}`} reserve="p99" />
           </div>
         </div>
 
