@@ -274,7 +274,7 @@ function useCorrelationData(genes: GeneRow[] | null) {
   return useMemo(() => {
     const n = COLS;
     const defaultOrder = TC.map((_, i) => i);
-    if (!genes || genes.length < 3) return { colOrder: defaultOrder, rowOrder: [...defaultOrder].reverse(), normalized: [] as number[] };
+    if (!genes || genes.length < 3) return { colOrder: defaultOrder, rowOrder: [...defaultOrder].reverse(), normalized: [] as number[], topPairs: [], bottomPairs: [] };
 
     const vecs = TC.map((t) => genes.map((g) => Number(g[`z_${t}`]) || 0));
     const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
