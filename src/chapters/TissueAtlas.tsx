@@ -19,6 +19,9 @@ const TISSUE_LABEL_H = 80;
 const MAX_GENES = 200;
 const MAX_ROWS = MAX_GENES;
 const LONGEST_GENE = longestValue("expression_wide", "gene_id");
+const LONGEST_TISSUE = Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b, "");
+// The grid's auto column must fit labels from ALL tab panels; pick the longest
+const LONGEST_ROW_LABEL = LONGEST_GENE.length >= LONGEST_TISSUE.length ? LONGEST_GENE : LONGEST_TISSUE;
 
 
 // ── Data types ──
@@ -258,23 +261,22 @@ function ExpressionHeatmap() {
 // ── Tissue correlation matrix ──
 
 const COR_GRID_W = COLS * CELL_STEP;
-const COR_LABEL_W = 90;
 
 // Diverging color mapped to 0..1 range for the animator (0.5 = zero correlation)
 function corColor(t: number): string {
   return divergingColor((t - 0.5) * 2); // 0..1 → -1..1
 }
 
-// Lower-right triangle mask: fill where c + r > n - 1
+// Upper-left triangle mask: fill where c + r < n - 1
 function corMask(r: number, c: number): boolean {
-  return c + r > COLS - 1;
+  return c + r < COLS - 1;
 }
 
 function useCorrelationData(genes: GeneRow[] | null): CorrelationData {
   return useMemo<CorrelationData>(() => {
     const n = COLS;
     const defaultOrder = TC.map((_, i) => i);
-    if (!genes || genes.length < 3) return { colOrder: defaultOrder, rowOrder: [...defaultOrder].reverse(), normalized: [] as number[], topPairs: [], bottomPairs: [] };
+    if (!genes || genes.length < 3) return { colOrder: [...defaultOrder].reverse(), rowOrder: [...defaultOrder], normalized: [] as number[], topPairs: [], bottomPairs: [] };
 
     const vecs = TC.map((t) => genes.map((g) => Number(g[`z_${t}`]) || 0));
     const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
@@ -298,8 +300,9 @@ function useCorrelationData(genes: GeneRow[] | null): CorrelationData {
       }
     }
 
-    const colOrder = nnOrder(corMatrix);
-    const rowOrder = [...colOrder].reverse();
+    const baseOrder = nnOrder(corMatrix);
+    const colOrder = [...baseOrder].reverse();
+    const rowOrder = [...baseOrder];
 
     // Flatten to n×n grid, mapping correlation -1..1 → 0..1 for the animator
     const normalized: number[] = [];
@@ -335,77 +338,6 @@ interface CorrelationData {
   bottomPairs: { a: string; b: string; r: number }[];
 }
 
-function TissueCorrelation({ corData, loading }: { corData: CorrelationData; loading: boolean }) {
-  const { colOrder, rowOrder, normalized } = corData;
-
-  const grid = AnimatedGrid({
-    maxSlots: COLS * COLS,
-    cols: COLS,
-    widthPx: COR_GRID_W,
-    colorFn: corColor,
-    mask: corMask,
-  });
-
-  // Push data or pulse
-  useEffect(() => {
-    if (loading || normalized.length === 0) {
-      grid.startPulse(COLS);
-    } else {
-      grid.setNormalized(normalized, COLS);
-    }
-    return () => { grid.stopPulse(); };
-  }, [normalized, loading]);
-
-  const gridPx = COLS * CELL_STEP;
-
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: `${gridPx}px ${COR_LABEL_W}px`, gap: "var(--space-element)", width: "max-content" }}>
-      <div>
-        <canvas ref={grid.canvasRef} style={{ width: gridPx, height: gridPx }} />
-        {/* Column labels (bottom): cluster order */}
-        <div style={{ display: "flex", height: TISSUE_LABEL_H, position: "relative" }}>
-          {colOrder.map((ci) => (
-            <div key={TC[ci]} style={{ width: CELL_STEP, position: "relative", height: "100%" }}>
-              <span
-                style={{
-                  position: "absolute",
-                  top: 4,
-                  left: CELL_STEP / 2,
-                  transformOrigin: "0% 0%",
-                  transform: "rotate(60deg)",
-                  whiteSpace: "nowrap",
-                  fontSize: "var(--text-label)",
-                  fontFamily: "var(--font-code)",
-                  color: tissueColor(TISSUE_NAMES[TC[ci]]).text,
-                }}
-              >
-                {TISSUE_NAMES[TC[ci]]}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-      {/* Row labels (right): reversed cluster order */}
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        {rowOrder.map((ci) => (
-          <span
-            key={TC[ci]}
-            style={{
-              fontSize: "var(--text-label)",
-              fontFamily: "var(--font-code)",
-              color: tissueColor(TISSUE_NAMES[TC[ci]]).text,
-              height: CELL_STEP,
-              lineHeight: `${CELL_STEP}px`,
-              textAlign: "left",
-            }}
-          >
-            {TISSUE_NAMES[TC[ci]]}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 // ── Greedy nearest-neighbor ordering (works for both axes) ──
 
@@ -442,18 +374,14 @@ function nnOrder(vecs: number[][]): number[] {
   return order;
 }
 
-function clusterBothAxes(genes: GeneRow[]): { rows: GeneRow[]; colOrder: number[] } {
-  if (genes.length <= 2) return { rows: genes, colOrder: TC.map((_, i) => i) };
+function clusterRows(genes: GeneRow[]): GeneRow[] {
+  if (genes.length <= 2) return genes;
 
   // Row vectors: each gene is a vector of z-scores across tissues
   const rowVecs = genes.map((g) => TC.map((t) => Number(g[`z_${t}`]) || 0));
   const rowOrder = nnOrder(rowVecs);
 
-  // Column vectors: each tissue is a vector of z-scores across genes
-  const colVecs = TC.map((t) => genes.map((g) => Number(g[`z_${t}`]) || 0));
-  const colOrder = nnOrder(colVecs);
-
-  return { rows: rowOrder.map((i) => genes[i]), colOrder };
+  return rowOrder.map((i) => genes[i]);
 }
 
 // ── Component ──
@@ -470,6 +398,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const [exprFloorLog, setExprFloorLog] = useState(2.0); // log10 → 100 FPKM
   const [percentileMin, setPercentileMin] = useState(90);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
+  const [heatmapTab, setHeatmapTab] = useState<"raw" | "correlation">("raw");
   const lastCellRef = useRef<{ row: number; col: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const canopyRef = useRef<HTMLDivElement>(null);
@@ -504,6 +433,13 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const exprFloor = Math.round(Math.pow(10, exprFloorLog));
 
   const heatmap = ExpressionHeatmap();
+  const corGrid = AnimatedGrid({
+    maxSlots: COLS * COLS,
+    cols: COLS,
+    widthPx: COR_GRID_W,
+    colorFn: corColor,
+    mask: corMask,
+  });
 
   const sql = buildSQL(exprFloor, percentileMin, totalGenes);
 
@@ -517,6 +453,16 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const { data: genes, loading: genesLoading } = useQuery<GeneRow[]>(debouncedSql, transformGenes);
 
   const corData = useCorrelationData(genes ?? null);
+
+  // Correlation grid data push
+  useEffect(() => {
+    if (genesLoading || !genes || corData.normalized.length === 0) {
+      corGrid.startPulse(COLS);
+    } else {
+      corGrid.setNormalized(corData.normalized, COLS);
+    }
+    return () => { corGrid.stopPulse(); };
+  }, [corData.normalized, genesLoading, genes]);
 
   // ── Parameter diff tracking (for Claude narration) ──
 
@@ -630,17 +576,23 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const expectedRows = totalGenes;
   const loading = genesLoading || !genes;
 
-  // Cluster both axes when data arrives; debounce visual update
+  // Column order: driven by correlation clustering
+  useEffect(() => {
+    if (corData.colOrder.length > 0) {
+      colOrderRef.current = corData.colOrder;
+      setColOrder(corData.colOrder);
+    }
+  }, [corData.colOrder]);
+
+  // Cluster rows when data arrives; debounce visual update
   useEffect(() => {
     if (!genes || genes.length === 0) return;
     const id = setTimeout(() => {
-      const { rows, colOrder: co } = clusterBothAxes(genes);
-      colOrderRef.current = co;
-      setColOrder(co);
-      heatmap.setData(rows, co);
+      const rows = clusterRows(genes);
+      heatmap.setData(rows, colOrderRef.current);
     }, 150);
     return () => clearTimeout(id);
-  }, [genes]);
+  }, [genes, corData.colOrder]);
 
   // Physics-driven loading pulse
   useEffect(() => {
@@ -730,50 +682,76 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         </div>
       </div>
 
-      {/* Tissue correlation matrix — driven by same gene filters */}
-      <div className="canvas-frame" style={{ padding: "var(--space-3)" }}>
-        <h3>Tissue Correlation</h3>
-        <p className="text-caption color-muted">
-          Pearson correlation between tissues across {genes?.length ?? "..."} filtered genes.
-          Adjust sliders to see how correlations shift.
-        </p>
-        <TissueCorrelation corData={corData} loading={genesLoading || !genes} />
-      </div>
-
       {/* Sentinel: triggers nav ejection when it scrolls past the navbar */}
       <div ref={sentinelRef} />
 
-      {/* Heatmap + sidebar canopy + advisor */}
-      <SizeRatchet axis="width" resetKey={sortTissue} style={{ width: "max-content" }}>
+      {/* Tab group + canopy sidebar layout */}
       <div
         className="canvas-frame sidebar"
-        style={{ gridTemplateColumns: "auto min-content", overflow: "visible" } as React.CSSProperties}
+        style={{ gridTemplateColumns: "auto min-content", overflow: "visible", paddingLeft: 0 } as React.CSSProperties}
       >
+
+      {/* ── Left column: tab-group as a single CSS grid ── */}
+      <div
+        className="tab-group"
+        style={{
+          display: "grid",
+          gridTemplateColumns: `auto ${CELLS_W}px`,
+          width: "max-content",
+          margin: "0 auto",
+        }}
+      >
+        {/* ── Sticky header: tab bar + shared column labels ── */}
         <div
           style={{
+            gridColumn: "1 / -1",
             display: "grid",
-            gridTemplateColumns: `auto ${CELLS_W}px`,
+            gridTemplateColumns: "subgrid",
+            position: "sticky",
+            top: 0,
+            zIndex: "var(--z-nav)",
+            backgroundColor: "var(--color-surface-raised)",
           }}
         >
-          {/* Row 1: empty corner + tissue column headers (sticky "7" top bar) */}
-          <div
+          {/* Tab bar spans both columns */}
+          <div className="tab-group__bar" role="tablist" style={{ gridColumn: "1 / -1" }}>
+            <button
+              className="tab-group__tab"
+              role="tab"
+              aria-selected={heatmapTab === "raw"}
+              onClick={() => setHeatmapTab("raw")}
+            >
+              Raw Values
+            </button>
+            <button
+              className="tab-group__tab"
+              role="tab"
+              aria-selected={heatmapTab === "correlation"}
+              onClick={() => setHeatmapTab("correlation")}
+            >
+              Correlation
+            </button>
+          </div>
+          {/* Reserve: sizes the auto column for the longest label across all tabs */}
+          <StableCounter
+            value=""
+            reserve={LONGEST_ROW_LABEL}
             style={{
-              position: "sticky",
-              top: 0,
-              zIndex: "var(--z-raised)",
-              backgroundColor: "var(--color-surface-raised)",
+              height: 0,
+              overflow: "hidden",
+              paddingRight: "var(--space-element)",
+              fontSize: "var(--text-label)",
+              fontFamily: "var(--font-code)",
+              fontWeight: "var(--weight-semibold)",
             }}
           />
+          {/* Shared column labels (col 2) */}
           <div
             style={{
               display: "flex",
               height: TISSUE_LABEL_H,
               alignItems: "flex-end",
               overflow: "visible",
-              position: "sticky",
-              top: 0,
-              zIndex: "var(--z-raised)",
-              backgroundColor: "var(--color-surface-raised)",
             }}
           >
             {colOrder.map((ci) => {
@@ -809,45 +787,75 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
               );
             })}
           </div>
+        </div>
 
-          {/* Row 2: gene labels + canvas (always mounted) */}
-          <SizeRatchet axis="width" resetKey={sortTissue} style={{ display: "flex", flexDirection: "column" }}>
-            {/* Reserve: pre-allocate width for longest expected gene name */}
-            <StableCounter
-              value=""
-              reserve={LONGEST_GENE}
+        {/* ── Correlation panel ── */}
+        {/* Row labels (col 1) */}
+        <div
+          style={{
+            display: heatmapTab === "correlation" ? "flex" : "none",
+            flexDirection: "column",
+            alignItems: "flex-end",
+            paddingRight: "var(--space-element)",
+          }}
+        >
+          {corData.rowOrder.map((ci) => (
+            <span
+              key={TC[ci]}
               style={{
-                height: 0,
-                overflow: "hidden",
+                fontSize: "var(--text-label)",
+                fontFamily: "var(--font-code)",
+                color: tissueColor(TISSUE_NAMES[TC[ci]]).text,
+                height: CELL_STEP,
+                lineHeight: `${CELL_STEP}px`,
+                textAlign: "right",
+              }}
+            >
+              {TISSUE_NAMES[TC[ci]]}
+            </span>
+          ))}
+        </div>
+        {/* Canvas + caption (col 2) */}
+        <div style={{ display: heatmapTab === "correlation" ? undefined : "none" }}>
+          <canvas ref={corGrid.canvasRef} style={{ width: CELLS_W, height: CELLS_W }} />
+          <p className="text-caption color-muted" style={{ paddingTop: "var(--space-3)" }}>
+            Pearson correlation between tissues across {genes?.length ?? "..."} filtered genes.
+            Adjust sliders to see how correlations shift.
+          </p>
+        </div>
+
+        {/* ── Raw values panel ── */}
+        {/* Gene labels (col 1) */}
+        <div
+          style={{
+            display: heatmapTab === "raw" ? "flex" : "none",
+            flexDirection: "column",
+          }}
+        >
+          {genes ? genes.map((g) => (
+            <div
+              key={g.gene_id}
+              style={{
+                height: CELL_STEP,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
                 paddingRight: "var(--space-element)",
                 fontSize: "var(--text-label)",
                 fontFamily: "var(--font-code)",
                 fontWeight: "var(--weight-semibold)",
+                color: "var(--color-text)",
+                whiteSpace: "nowrap",
               }}
-            />
-            {genes ? genes.map((g) => (
-              <div
-                key={g.gene_id}
-                style={{
-                  height: CELL_STEP,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "flex-end",
-                  paddingRight: "var(--space-element)",
-                  fontSize: "var(--text-label)",
-                  fontFamily: "var(--font-code)",
-                  fontWeight: "var(--weight-semibold)",
-                  color: "var(--color-text)",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {g.symbol}
-              </div>
-            )) : (
-              <div style={{ height: cellsH }} />
-            )}
-          </SizeRatchet>
-
+            >
+              {g.symbol}
+            </div>
+          )) : (
+            <div style={{ height: cellsH }} />
+          )}
+        </div>
+        {/* Canvas + tooltip + legend (col 2) */}
+        <div style={{ display: heatmapTab === "raw" ? undefined : "none" }}>
           <div style={{ position: "relative" }}>
             <canvas
               ref={heatmap.canvasRef}
@@ -919,9 +927,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
               </div>
             )}
           </div>
-
-          {/* Row 3: empty corner + legend (DOM gradient) */}
-          <div />
+          {/* Legend */}
           <div
             style={{
               display: "flex",
@@ -960,7 +966,9 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
           </div>
         </div>
 
-        {/* Sticky canopy (controls) */}
+      </div>{/* end tab-group grid */}
+
+      {/* Sticky canopy (controls) — right sidebar */}
       <div className="canopy" ref={canopyRef}>
         <div className="canopy__section">
           <div className="canopy__label">Focus Tissue</div>
@@ -1019,8 +1027,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         </p>
       </div>
 
-      </div>
-      </SizeRatchet>
+      </div>{/* end canvas-frame sidebar */}
     </div>
   );
 }

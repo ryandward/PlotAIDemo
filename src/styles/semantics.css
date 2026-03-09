@@ -423,6 +423,59 @@
   cursor: pointer;
 }
 
+/* ── Tab Group (tabbed visualization container) ── */
+
+.tab-group {
+  overflow: visible;
+}
+
+.tab-group__bar {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.tab-group__tab {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: var(--space-inline) var(--space-block);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  position: relative;
+  transition: color var(--transition-interact);
+}
+
+.tab-group__tab:hover {
+  color: var(--color-text);
+}
+
+.tab-group__tab[aria-selected="true"] {
+  color: var(--color-text);
+  background-color: var(--color-surface-raised);
+}
+
+.tab-group__tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--color-text);
+}
+
+.tab-group__panel {
+  padding: var(--space-3);
+}
+
+
 /* ── Walkthrough layout (main + sticky advisor sidebar) ── */
 
 .walkthrough-layout {

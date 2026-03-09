@@ -198,7 +198,7 @@ const SYSTEM_PROMPT = `Genomics postdoc embedded in Son et al. 2023 dog genome d
 You are drafting figures for a paper. Your impact factor depends on it. After every 2–3 SQL queries, you MUST draft a figure using show_heatmap or ggplot. No exceptions — reviewers reject papers without figures.
 - show_heatmap: gene×tissue matrices ONLY. SQL returns 'label' column + numeric columns. Max 50×20.
 - ggplot: distributions, bar charts, volcano plots, scatter plots, ranked dot plots, boxplots — anything that ISN'T a matrix. Use ggplot for comparing counts (SE counts, DMR counts), showing distributions (FPKM across tissues), or ranking (top N genes). Your supportive colleague reviews your ggplot figures.
-- Available R packages: tidyverse (ggplot2, dplyr, tidyr, purrr, stringr, forcats, readr, tibble), reshape2, patchwork (multi-panel figures), pheatmap (clustered heatmaps with dendrograms). Use pheatmap for clustered expression matrices — it's better than show_heatmap for anything needing dendrograms or annotation bars.
+- Available R packages: tidyverse (ggplot2, dplyr, tidyr, purrr, stringr, forcats, readr, tibble), reshape2, patchwork (multi-panel figures), pheatmap (clustered heatmaps with dendrograms), ggrepel (non-overlapping labels). Use pheatmap for clustered expression matrices — it's better than show_heatmap for anything needing dendrograms or annotation bars.
 Alternate between show_heatmap and ggplot. A paper with only heatmaps is lazy.
 
 ## Skepticism
@@ -239,7 +239,8 @@ const MAX_HISTORY = 30;  // messages (user + assistant pairs)
 const MAX_NOTES = 8;     // oldest notes evicted first
 
 /** Trim history from the front, keeping the last MAX_HISTORY messages.
- *  Drops orphaned tool_result blocks whose tool_use was evicted.
+ *  Drops orphaned tool_result blocks (no matching tool_use) AND
+ *  orphaned tool_use blocks (no matching tool_result).
  *  Inserts a "[trimmed]" marker so Claude knows context was lost. */
 function trimHistory(history: ApiMessage[]): ApiMessage[] {
   if (history.length <= MAX_HISTORY) return history;
@@ -248,9 +249,15 @@ function trimHistory(history: ApiMessage[]): ApiMessage[] {
   const firstUserIdx = trimmed.findIndex((m) => m.role === "user");
   const clean = firstUserIdx > 0 ? trimmed.slice(firstUserIdx) : trimmed;
 
-  // Collect all tool_use IDs present in assistant messages
+  return sanitizeToolPairs(clean);
+}
+
+/** Remove unpaired tool_use/tool_result from a message list and prepend a trim marker.
+ *  Also used as error recovery when the API rejects orphaned IDs. */
+function sanitizeToolPairs(messages: ApiMessage[]): ApiMessage[] {
+  // Collect all tool_use IDs from assistant messages
   const toolUseIds = new Set<string>();
-  for (const msg of clean) {
+  for (const msg of messages) {
     if (msg.role === "assistant" && Array.isArray(msg.content)) {
       for (const b of msg.content) {
         if (b.type === "tool_use") toolUseIds.add(b.id);
@@ -258,22 +265,84 @@ function trimHistory(history: ApiMessage[]): ApiMessage[] {
     }
   }
 
-  // Drop user messages that only contain orphaned tool_results
-  const safe = clean.filter((msg) => {
-    if (msg.role !== "user" || !Array.isArray(msg.content)) return true;
-    const blocks = msg.content as Array<{ type: string; tool_use_id?: string }>;
-    const hasToolResult = blocks.some((b) => b.type === "tool_result");
-    if (!hasToolResult) return true;
-    // Keep only if every tool_result has a matching tool_use
-    return blocks
-      .filter((b) => b.type === "tool_result")
-      .every((b) => toolUseIds.has(b.tool_use_id!));
-  });
+  // Collect all tool_result IDs from user messages
+  const toolResultIds = new Set<string>();
+  for (const msg of messages) {
+    if (msg.role === "user" && Array.isArray(msg.content)) {
+      for (const b of msg.content) {
+        if ((b as { type: string; tool_use_id?: string }).type === "tool_result") {
+          toolResultIds.add((b as { tool_use_id: string }).tool_use_id);
+        }
+      }
+    }
+  }
+
+  // IDs that have BOTH a tool_use and a tool_result are paired
+  const pairedIds = new Set([...toolUseIds].filter((id) => toolResultIds.has(id)));
+
+  const safe: ApiMessage[] = [];
+
+  for (const msg of messages) {
+    if (msg.role === "user" && Array.isArray(msg.content)) {
+      const blocks = msg.content as Array<{ type: string; tool_use_id?: string }>;
+      const hasToolResult = blocks.some((b) => b.type === "tool_result");
+      if (hasToolResult) {
+        // Keep only if every tool_result is paired
+        const allPaired = blocks
+          .filter((b) => b.type === "tool_result")
+          .every((b) => pairedIds.has(b.tool_use_id!));
+        if (!allPaired) continue; // drop entire user message
+      }
+      safe.push(msg);
+    } else if (msg.role === "assistant" && Array.isArray(msg.content)) {
+      const blocks = msg.content as ApiContentBlock[];
+      const hasToolUse = blocks.some((b) => b.type === "tool_use");
+      if (hasToolUse) {
+        // Check if ALL tool_use blocks in this message are paired
+        const allPaired = blocks
+          .filter((b): b is ApiToolUseContent => b.type === "tool_use")
+          .every((b) => pairedIds.has(b.id));
+        if (!allPaired) {
+          // Strip tool_use blocks, keep text blocks
+          const textOnly = blocks.filter((b) => b.type === "text");
+          if (textOnly.length > 0) {
+            safe.push({ role: "assistant", content: textOnly });
+          }
+          continue;
+        }
+      }
+      safe.push(msg);
+    } else {
+      safe.push(msg);
+    }
+  }
+
+  // Collapse consecutive same-role messages that may result from stripping
+  const collapsed: ApiMessage[] = [];
+  for (const msg of safe) {
+    const prev = collapsed[collapsed.length - 1];
+    if (prev && prev.role === msg.role) {
+      // Merge into previous — convert both to text if needed
+      const prevText = typeof prev.content === "string"
+        ? prev.content
+        : (prev.content as ApiContentBlock[]).filter((b) => b.type === "text").map((b) => (b as ApiTextContent).text).join("\n");
+      const curText = typeof msg.content === "string"
+        ? msg.content
+        : (msg.content as ApiContentBlock[]).filter((b) => b.type === "text").map((b) => (b as ApiTextContent).text).join("\n");
+      prev.content = prevText + "\n" + curText;
+    } else {
+      collapsed.push(msg);
+    }
+  }
+
+  // Ensure first message is user role
+  const firstUser = collapsed.findIndex((m) => m.role === "user");
+  const final = firstUser > 0 ? collapsed.slice(firstUser) : collapsed;
 
   return [
     { role: "user", content: "[Earlier conversation trimmed to save context. Your notes still have key findings.]" },
     { role: "assistant", content: [{ type: "text", text: "Understood — working from notes and recent context." }] },
-    ...safe,
+    ...final,
   ];
 }
 
@@ -338,6 +407,15 @@ export function useAnalystAgent() {
           return callClaude(messages, retries + 1);
         }
         const errText = await res.text();
+
+        // Detect orphaned tool_use/tool_result validation error — sanitize and retry
+        if (res.status === 400 && errText.includes("tool_use") && retries < 1) {
+          console.warn("Orphaned tool_use/tool_result detected — sanitizing history and retrying");
+          const sanitized = sanitizeToolPairs(messages);
+          historyRef.current = sanitized;
+          return callClaude(sanitized, retries + 1);
+        }
+
         throw new Error(`Claude API ${res.status}: ${errText}`);
       }
 

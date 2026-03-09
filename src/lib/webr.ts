@@ -18,10 +18,10 @@ async function boot(onStatus?: WebRStatus): Promise<WebRType> {
   await webR.init();
 
   onStatus?.("Installing tidyverse (first time only)...");
-  await webR.installPackages(["tidyverse", "reshape2", "patchwork", "pheatmap"]);
+  await webR.installPackages(["tidyverse", "reshape2", "patchwork", "pheatmap", "ggrepel"]);
 
   onStatus?.("Loading packages...");
-  await webR.evalRVoid("library(tidyverse); library(reshape2); library(patchwork); library(pheatmap)");
+  await webR.evalRVoid("library(tidyverse); library(reshape2); library(patchwork); library(pheatmap); library(ggrepel)");
 
   return webR;
 }
