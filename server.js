@@ -219,6 +219,9 @@ app.post("/api/query", async (req, res) => {
 });
 
 // Proxy /api/claude → api.anthropic.com (API key stays server-side)
+if (!process.env.ANTHROPIC_API_KEY) {
+  console.warn("WARNING: ANTHROPIC_API_KEY not set — advisor will not work");
+}
 app.use(
   "/api/claude",
   createProxyMiddleware({
@@ -233,6 +236,10 @@ app.use(
           "anthropic-dangerous-direct-browser-access",
           "true",
         );
+      },
+      error: (err, _req, res) => {
+        console.error("Claude proxy error:", err.message);
+        res.status(502).json({ error: `Proxy error: ${err.message}` });
       },
     },
   }),

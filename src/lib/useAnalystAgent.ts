@@ -176,7 +176,7 @@ export function useAnalystAgent() {
 
   /** Call the Claude API (non-streaming). */
   const callClaude = useCallback(
-    async (messages: ApiMessage[]): Promise<ApiResponse> => {
+    async (messages: ApiMessage[], retries = 0): Promise<ApiResponse> => {
       const res = await fetch("/api/claude/v1/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -190,11 +190,11 @@ export function useAnalystAgent() {
       });
 
       if (!res.ok) {
-        if (res.status === 429 || res.status >= 500) {
+        if ((res.status === 429 || res.status >= 500) && retries < 3) {
           const retryAfter = res.headers.get("retry-after");
           const wait = retryAfter ? parseInt(retryAfter, 10) * 1000 : (res.status >= 500 ? 5000 : 15000);
           await new Promise((r) => setTimeout(r, wait));
-          return callClaude(messages);
+          return callClaude(messages, retries + 1);
         }
         const errText = await res.text();
         throw new Error(`Claude API ${res.status}: ${errText}`);
