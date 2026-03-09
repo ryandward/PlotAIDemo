@@ -1,9 +1,9 @@
-import { useRef, useEffect, useCallback, useState } from "react";
+import { useRef, useEffect, useCallback, useState, useMemo } from "react";
 import { SizeRatchet, StableCounter } from "stablekit.ts";
 import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS } from "../data/study";
 import { longestValue } from "../data/profile";
 import type { TissueCode } from "../data/study";
-import { heatmapColor, setupCanvas, tissueColor } from "../lib/canvas";
+import { heatmapColor, divergingColor, divergingTextColor, setupCanvas, tissueColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
 import { SpringAnimator } from "../lib/SpringAnimator";
 import { ticker } from "../lib/AnimationTicker";
@@ -16,8 +16,8 @@ const GAP = 2;
 const CELL_STEP = CELL + GAP;
 const CELLS_W = COLS * CELL_STEP;
 const TISSUE_LABEL_H = 80;
-const MAX_PER_TISSUE = 10;
-const MAX_ROWS = MAX_PER_TISSUE * COLS; // 110
+const MAX_GENES = 200;
+const MAX_ROWS = MAX_GENES;
 const LONGEST_GENE = longestValue("expression_wide", "gene_id");
 
 
@@ -57,7 +57,7 @@ const TOP_CASE = TC.map((t) => `WHEN z_${t} = max_z THEN '${t}'`).join(" ");
 function buildSQL(
   exprFloor: number,
   percentileMin: number,
-  genesPerTissue: number,
+  totalGenes: number,
 ): string {
   return `
     WITH names AS (
@@ -97,29 +97,33 @@ function buildSQL(
       JOIN gene_percentiles gp
         ON wt.gene_id = gp.gene_id AND wt.top_tissue = gp.tissue_code
       WHERE gp.percentile >= ${percentileMin / 100}
-    ),
-    ranked AS (
-      SELECT *, ROW_NUMBER() OVER (
-        PARTITION BY top_tissue ORDER BY max_z DESC
-      ) AS rn
-      FROM filtered
     )
     SELECT
-      r.gene_id, COALESCE(n."Gene name", r.gene_id) AS symbol,
-      ${TC.map((t) => `r."${t}"`).join(", ")},
-      ${TC.map((t) => `r.z_${t}`).join(", ")},
-      r.max_z, r.top_tissue
-    FROM ranked r
-    LEFT JOIN names n ON r.gene_id = n.GeneID
-    WHERE rn <= ${genesPerTissue}`;
+      f.gene_id, COALESCE(n."Gene name", f.gene_id) AS symbol,
+      ${TC.map((t) => `f."${t}"`).join(", ")},
+      ${TC.map((t) => `f.z_${t}`).join(", ")},
+      f.max_z, f.top_tissue
+    FROM filtered f
+    LEFT JOIN names n ON f.gene_id = n.GeneID
+    ORDER BY f.max_z DESC
+    LIMIT ${totalGenes}`;
 }
 
-// ── Canvas renderer (cells only — no text, no legend) ──
+// ── Animated grid factory (shared by heatmap + correlation matrix) ──
 
-function ExpressionHeatmap() {
+interface GridConfig {
+  maxSlots: number;
+  cols: number;
+  widthPx: number;
+  colorFn: (t: number) => string;
+  /** Optional per-cell visibility mask (for triangular grids). null = all visible. */
+  mask?: (row: number, col: number) => boolean;
+}
+
+function AnimatedGrid(config: GridConfig) {
+  const { maxSlots, cols, widthPx, colorFn, mask } = config;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animatorRef = useRef<SpringAnimator | null>(null);
-  const dataRef = useRef<GeneRow[]>([]);
   const activeRowsRef = useRef(0);
   const lastNormalizedRef = useRef<number[]>([]);
   const pulseTickRef = useRef<((now: number) => boolean) | null>(null);
@@ -131,15 +135,16 @@ function ExpressionHeatmap() {
     const rows = activeRowsRef.current;
     if (rows === 0) return;
     const h = rows * CELL_STEP;
-    const ctx = setupCanvas(canvas, CELLS_W, h);
-    ctx.clearRect(0, 0, CELLS_W, h);
+    const ctx = setupCanvas(canvas, widthPx, h);
+    ctx.clearRect(0, 0, widthPx, h);
 
     const hl = highlightColRef.current;
     for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < COLS; j++) {
+      for (let j = 0; j < cols; j++) {
+        if (mask && !mask(i, j)) continue;
         ctx.globalAlpha = hl >= 0 && j !== hl ? 0.3 : 1.0;
-        const t = positions[i * COLS + j];
-        ctx.fillStyle = heatmapColor(t);
+        const t = positions[i * cols + j];
+        ctx.fillStyle = colorFn(t);
         ctx.beginPath();
         ctx.roundRect(j * CELL_STEP, i * CELL_STEP, CELL, CELL, 3);
         ctx.fill();
@@ -149,7 +154,7 @@ function ExpressionHeatmap() {
   }, []);
 
   useEffect(() => {
-    animatorRef.current = new SpringAnimator(MAX_ROWS * COLS, paint);
+    animatorRef.current = new SpringAnimator(maxSlots, paint);
     return () => {
       animatorRef.current?.dispose();
       if (pulseTickRef.current) ticker.unsubscribe(pulseTickRef.current);
@@ -158,28 +163,17 @@ function ExpressionHeatmap() {
 
   return {
     canvasRef,
-    setData(genes: GeneRow[], co: number[] = TC.map((_, i) => i)) {
+    setNormalized(values: number[], rowCount: number) {
       if (pulseTickRef.current) {
         ticker.unsubscribe(pulseTickRef.current);
         pulseTickRef.current = null;
       }
-
-      dataRef.current = genes;
-      activeRowsRef.current = genes.length;
+      activeRowsRef.current = rowCount;
       if (!animatorRef.current) return;
-
-      // Row-normalized z-scores → 0..1, columns in clustered order
-      const normalized: number[] = [];
-      for (const gene of genes) {
-        for (const ci of co) {
-          const tc = TC[ci];
-          const z = Number(gene[`z_${tc}`]) || 0;
-          normalized.push(Math.max(0, Math.min(1, (z + 3) / 6)));
-        }
-      }
-      lastNormalizedRef.current = normalized.slice();
-      while (normalized.length < MAX_ROWS * COLS) normalized.push(0);
-      animatorRef.current.setNormalized(normalized);
+      lastNormalizedRef.current = values.slice();
+      const padded = values.slice();
+      while (padded.length < maxSlots) padded.push(0);
+      animatorRef.current.setNormalized(padded);
     },
     startPulse(rows: number) {
       if (pulseTickRef.current) {
@@ -190,14 +184,14 @@ function ExpressionHeatmap() {
       const base = lastNormalizedRef.current;
       const hasBase = base.length > 0;
       const startTime = performance.now();
-      const targets: number[] = new Array(MAX_ROWS * COLS).fill(0);
+      const targets: number[] = new Array(maxSlots).fill(0);
 
       const tick = (now: number): boolean => {
         if (!animatorRef.current) return false;
         const elapsed = (now - startTime) / 1000;
         for (let i = 0; i < rows; i++) {
-          for (let j = 0; j < COLS; j++) {
-            const idx = i * COLS + j;
+          for (let j = 0; j < cols; j++) {
+            const idx = i * cols + j;
             const phase = i * 0.3 + j * 0.5 + elapsed * 3.0;
             const wave = Math.sin(phase) * 0.5 + 0.5;
             if (hasBase && idx < base.length) {
@@ -224,13 +218,194 @@ function ExpressionHeatmap() {
       highlightColRef.current = col;
       if (!pulseTickRef.current && animatorRef.current && lastNormalizedRef.current.length > 0) {
         const cached = lastNormalizedRef.current.slice();
-        while (cached.length < MAX_ROWS * COLS) cached.push(0);
+        while (cached.length < maxSlots) cached.push(0);
         animatorRef.current.setNormalized(cached);
       }
     },
   };
 }
 
+// ── Heatmap grid (delegates to AnimatedGrid) ──
+
+function ExpressionHeatmap() {
+  const grid = AnimatedGrid({
+    maxSlots: MAX_ROWS * COLS,
+    cols: COLS,
+    widthPx: CELLS_W,
+    colorFn: heatmapColor,
+  });
+
+  return {
+    canvasRef: grid.canvasRef,
+    setData(genes: GeneRow[], co: number[] = TC.map((_, i) => i)) {
+      const normalized: number[] = [];
+      for (const gene of genes) {
+        for (const ci of co) {
+          const tc = TC[ci];
+          const z = Number(gene[`z_${tc}`]) || 0;
+          normalized.push(Math.max(0, Math.min(1, (z + 3) / 6)));
+        }
+      }
+      grid.setNormalized(normalized, genes.length);
+    },
+    startPulse: grid.startPulse,
+    stopPulse: grid.stopPulse,
+    setHighlightCol: grid.setHighlightCol,
+  };
+}
+
+
+// ── Tissue correlation matrix ──
+
+const COR_GRID_W = COLS * CELL_STEP;
+const COR_LABEL_W = 90;
+
+// Diverging color mapped to 0..1 range for the animator (0.5 = zero correlation)
+function corColor(t: number): string {
+  return divergingColor((t - 0.5) * 2); // 0..1 → -1..1
+}
+
+// Lower-right triangle mask: fill where c + r > n - 1
+function corMask(r: number, c: number): boolean {
+  return c + r > COLS - 1;
+}
+
+function useCorrelationData(genes: GeneRow[] | null) {
+  return useMemo(() => {
+    const n = COLS;
+    const defaultOrder = TC.map((_, i) => i);
+    if (!genes || genes.length < 3) return { colOrder: defaultOrder, rowOrder: [...defaultOrder].reverse(), normalized: [] as number[] };
+
+    const vecs = TC.map((t) => genes.map((g) => Number(g[`z_${t}`]) || 0));
+    const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+    const pearson = (a: number[], b: number[]) => {
+      const ma = mean(a), mb = mean(b);
+      let num = 0, da = 0, db = 0;
+      for (let i = 0; i < a.length; i++) {
+        const x = a[i] - ma, y = b[i] - mb;
+        num += x * y; da += x * x; db += y * y;
+      }
+      return da > 0 && db > 0 ? num / Math.sqrt(da * db) : 0;
+    };
+
+    const corMatrix: number[][] = Array.from({ length: n }, () => new Array(n).fill(0));
+    for (let i = 0; i < n; i++) {
+      corMatrix[i][i] = 1;
+      for (let j = 0; j < i; j++) {
+        const r = pearson(vecs[i], vecs[j]);
+        corMatrix[i][j] = r;
+        corMatrix[j][i] = r;
+      }
+    }
+
+    const colOrder = nnOrder(corMatrix);
+    const rowOrder = [...colOrder].reverse();
+
+    // Flatten to n×n grid, mapping correlation -1..1 → 0..1 for the animator
+    const normalized: number[] = [];
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const ti = rowOrder[r];
+        const tj = colOrder[c];
+        const corr = corMatrix[ti][tj];
+        normalized.push((corr + 1) / 2); // -1..1 → 0..1
+      }
+    }
+
+    // Extract top-3 and bottom-3 pairs for narrator
+    const pairs: { a: string; b: string; r: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < i; j++) {
+        pairs.push({ a: TC[i], b: TC[j], r: corMatrix[i][j] });
+      }
+    }
+    pairs.sort((a, b) => b.r - a.r);
+    const topPairs = pairs.slice(0, 3);
+    const bottomPairs = pairs.slice(-3).reverse();
+
+    return { colOrder, rowOrder, normalized, topPairs, bottomPairs };
+  }, [genes]);
+}
+
+interface CorrelationData {
+  colOrder: number[];
+  rowOrder: number[];
+  normalized: number[];
+  topPairs: { a: string; b: string; r: number }[];
+  bottomPairs: { a: string; b: string; r: number }[];
+}
+
+function TissueCorrelation({ corData, loading }: { corData: CorrelationData; loading: boolean }) {
+  const { colOrder, rowOrder, normalized } = corData;
+
+  const grid = AnimatedGrid({
+    maxSlots: COLS * COLS,
+    cols: COLS,
+    widthPx: COR_GRID_W,
+    colorFn: corColor,
+    mask: corMask,
+  });
+
+  // Push data or pulse
+  useEffect(() => {
+    if (loading || normalized.length === 0) {
+      grid.startPulse(COLS);
+    } else {
+      grid.setNormalized(normalized, COLS);
+    }
+    return () => { grid.stopPulse(); };
+  }, [normalized, loading]);
+
+  const gridPx = COLS * CELL_STEP;
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: `${gridPx}px ${COR_LABEL_W}px`, gap: "var(--space-element)", width: "max-content" }}>
+      <div>
+        <canvas ref={grid.canvasRef} style={{ width: gridPx, height: gridPx }} />
+        {/* Column labels (bottom): cluster order */}
+        <div style={{ display: "flex", height: TISSUE_LABEL_H, position: "relative" }}>
+          {colOrder.map((ci) => (
+            <div key={TC[ci]} style={{ width: CELL_STEP, position: "relative", height: "100%" }}>
+              <span
+                style={{
+                  position: "absolute",
+                  top: 4,
+                  left: CELL_STEP / 2,
+                  transformOrigin: "0% 0%",
+                  transform: "rotate(60deg)",
+                  whiteSpace: "nowrap",
+                  fontSize: "var(--text-label)",
+                  fontFamily: "var(--font-code)",
+                  color: tissueColor(TISSUE_NAMES[TC[ci]]).text,
+                }}
+              >
+                {TISSUE_NAMES[TC[ci]]}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      {/* Row labels (right): reversed cluster order */}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {rowOrder.map((ci) => (
+          <span
+            key={TC[ci]}
+            style={{
+              fontSize: "var(--text-label)",
+              fontFamily: "var(--font-code)",
+              color: tissueColor(TISSUE_NAMES[TC[ci]]).text,
+              height: CELL_STEP,
+              lineHeight: `${CELL_STEP}px`,
+              textAlign: "left",
+            }}
+          >
+            {TISSUE_NAMES[TC[ci]]}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // ── Greedy nearest-neighbor ordering (works for both axes) ──
 
@@ -291,7 +466,7 @@ interface TissueAtlasProps {
 
 export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const [sortTissue, setSortTissue] = useState<TissueCode | null>(null);
-  const [genesPerTissue, setGenesPerTissue] = useState(3);
+  const [totalGenes, setTotalGenes] = useState(80);
   const [exprFloorLog, setExprFloorLog] = useState(2.0); // log10 → 100 FPKM
   const [percentileMin, setPercentileMin] = useState(90);
   const [tooltip, setTooltip] = useState<TooltipData | null>(null);
@@ -330,7 +505,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   const heatmap = ExpressionHeatmap();
 
-  const sql = buildSQL(exprFloor, percentileMin, genesPerTissue);
+  const sql = buildSQL(exprFloor, percentileMin, totalGenes);
 
   // Debounce SQL so dragging sliders doesn't fire a query every tick
   const [debouncedSql, setDebouncedSql] = useState(sql);
@@ -341,13 +516,15 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   const { data: genes, loading: genesLoading } = useQuery<GeneRow[]>(debouncedSql, transformGenes);
 
+  const corData = useCorrelationData(genes ?? null);
+
   // ── Parameter diff tracking (for Claude narration) ──
 
   interface ParamSnapshot {
     sortTissue: TissueCode | null;
     exprFloor: number;
     percentileMin: number;
-    genesPerTissue: number;
+    totalGenes: number;
     resultCount: number;
   }
 
@@ -358,7 +535,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   useEffect(() => {
     const prev = prevParamsRef.current;
-    const curr: ParamSnapshot = { sortTissue, exprFloor, percentileMin, genesPerTissue, resultCount };
+    const curr: ParamSnapshot = { sortTissue, exprFloor, percentileMin, totalGenes, resultCount };
     prevParamsRef.current = curr;
 
     if (!prev) return;
@@ -370,9 +547,9 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       const to = curr.sortTissue ? TISSUE_NAMES[curr.sortTissue] : "All Tissues";
       changes.push(`Target tissue: ${from} → ${to}`);
     }
-    if (prev.genesPerTissue !== curr.genesPerTissue) {
-      const dir = curr.genesPerTissue > prev.genesPerTissue ? "increased" : "decreased";
-      changes.push(`Marker genes per tissue: ${prev.genesPerTissue} → ${curr.genesPerTissue} (${dir})`);
+    if (prev.totalGenes !== curr.totalGenes) {
+      const dir = curr.totalGenes > prev.totalGenes ? "increased" : "decreased";
+      changes.push(`Gene count: ${prev.totalGenes} → ${curr.totalGenes} (${dir})`);
     }
     if (prev.exprFloor !== curr.exprFloor) {
       const dir = curr.exprFloor > prev.exprFloor ? "raised" : "lowered";
@@ -389,7 +566,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     }
 
     if (changes.length > 0) setQueryDiff(changes.join("\n"));
-  }, [sortTissue, exprFloor, percentileMin, genesPerTissue, resultCount]);
+  }, [sortTissue, exprFloor, percentileMin, totalGenes, resultCount]);
 
   // ── Claude narrator ──
 
@@ -409,13 +586,38 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     if (!hasInteractedRef.current) return;
     if (!genes || genes.length === 0 || genesLoading) return;
 
-    const top = genes.slice(0, 8).map((g) => {
+    // Distribution: how many genes are tissue-specific for each tissue
+    const tissueCounts: Record<string, number> = {};
+    for (const g of genes) {
+      const t = g.top_tissue as string;
+      tissueCounts[t] = (tissueCounts[t] || 0) + 1;
+    }
+    const distribution = Object.entries(tissueCounts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([tc, n]) => `${TISSUE_NAMES[tc as TissueCode] || tc}: ${n}`)
+      .join(", ");
+
+    // Most specific genes (sorted by max_z descending from the original query order)
+    const bySpecificity = [...genes].sort((a, b) => Number(b.max_z) - Number(a.max_z));
+    const topSpecific = bySpecificity.slice(0, 5).map((g) => {
       const tissue = TISSUE_NAMES[g.top_tissue as TissueCode] || g.top_tissue;
       const name = g.symbol.startsWith("ENSCAFG") ? `${g.symbol} (uncharacterized)` : g.symbol;
       return `${name} (${tissue}, z=${Number(g.max_z).toFixed(1)})`;
     });
-    const tissueOrder = colOrderRef.current.map((ci) => TC[ci]).join(", ");
-    const results = `${genes.length} genes returned (clustered by expression similarity). Tissue column order: [${tissueOrder}]. Top: ${top.join(", ")}`;
+
+    // Tissue correlations
+    const pairFmt = (p: { a: string; b: string; r: number }) =>
+      `${TISSUE_NAMES[p.a as TissueCode]}–${TISSUE_NAMES[p.b as TissueCode]}: r=${p.r.toFixed(2)}`;
+    const corSummary = corData.topPairs.length > 0
+      ? `Most correlated: ${corData.topPairs.map(pairFmt).join(", ")}. Least correlated: ${corData.bottomPairs.map(pairFmt).join(", ")}.`
+      : "";
+
+    const results = [
+      `${genes.length} genes after filtering (expression floor ${exprFloor} FPKM, tissue percentile ≥p${percentileMin}).`,
+      `Tissue distribution: ${distribution}.`,
+      `Most tissue-specific genes (by z-score): ${topSpecific.join(", ")}.`,
+      corSummary,
+    ].filter(Boolean).join("\n");
 
     if (results === lastNarratedGenesRef.current) return;
     lastNarratedGenesRef.current = results;
@@ -423,9 +625,9 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     const diff = pendingDiffRef.current;
     pendingDiffRef.current = "";
     onAdvisorMessage(diff ? `${diff}\n\n${results}` : results);
-  }, [genes, genesLoading]);
+  }, [genes, genesLoading, corData]);
 
-  const expectedRows = genesPerTissue * COLS;
+  const expectedRows = totalGenes;
   const loading = genesLoading || !genes;
 
   // Cluster both axes when data arrives; debounce visual update
@@ -526,6 +728,16 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
           <div className="stat-value">{genes?.length ?? "..."}</div>
           <div className="stat-label">Genes Shown</div>
         </div>
+      </div>
+
+      {/* Tissue correlation matrix — driven by same gene filters */}
+      <div className="canvas-frame" style={{ padding: "var(--space-3)" }}>
+        <h3>Tissue Correlation</h3>
+        <p className="text-caption color-muted">
+          Pearson correlation between tissues across {genes?.length ?? "..."} filtered genes.
+          Adjust sliders to see how correlations shift.
+        </p>
+        <TissueCorrelation corData={corData} loading={genesLoading || !genes} />
       </div>
 
       {/* Sentinel: triggers nav ejection when it scrolls past the navbar */}
@@ -771,13 +983,13 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         <div className="canopy__section">
           <div className="canopy__label">Parameters</div>
           <div className="canopy__params">
-            <span className="canopy__param-label">Marker Genes</span>
+            <span className="canopy__param-label">Gene Count</span>
             <input
-              type="range" min={1} max={MAX_PER_TISSUE} step={1}
-              value={genesPerTissue}
-              onChange={(e) => setGenesPerTissue(Number(e.target.value))}
+              type="range" min={20} max={MAX_GENES} step={10}
+              value={totalGenes}
+              onChange={(e) => setTotalGenes(Number(e.target.value))}
             />
-            <StableCounter className="canopy__param-value" value={genesPerTissue} reserve={MAX_PER_TISSUE} />
+            <StableCounter className="canopy__param-value" value={totalGenes} reserve={MAX_GENES} />
 
             <span className="canopy__param-label">Base Expression</span>
             <input
