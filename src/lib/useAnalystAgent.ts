@@ -177,20 +177,30 @@ export function useAnalystAgent() {
   /** Call the Claude API (non-streaming). */
   const callClaude = useCallback(
     async (messages: ApiMessage[], retries = 0): Promise<ApiResponse> => {
-      const res = await fetch("/api/claude/v1/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
-          max_tokens: 16384,
-          system: SYSTEM_PROMPT,
-          messages,
-          tools: [RUN_SQL_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL],
-        }),
-      });
+      let res: Response;
+      try {
+        res = await fetch("/api/claude/v1/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: "claude-sonnet-4-20250514",
+            max_tokens: 16384,
+            system: SYSTEM_PROMPT,
+            messages,
+            tools: [RUN_SQL_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL],
+          }),
+        });
+      } catch (networkErr) {
+        // Network failure (ECONNRESET, DNS, timeout, etc.)
+        if (retries < 2) {
+          await new Promise((r) => setTimeout(r, 3000 * (retries + 1)));
+          return callClaude(messages, retries + 1);
+        }
+        throw new Error(`Network error: ${networkErr instanceof Error ? networkErr.message : String(networkErr)}`);
+      }
 
       if (!res.ok) {
-        if ((res.status === 429 || res.status >= 500) && retries < 3) {
+        if ((res.status === 429 || res.status >= 500) && retries < 2) {
           const retryAfter = res.headers.get("retry-after");
           const wait = retryAfter ? parseInt(retryAfter, 10) * 1000 : (res.status >= 500 ? 5000 : 15000);
           await new Promise((r) => setTimeout(r, wait));
