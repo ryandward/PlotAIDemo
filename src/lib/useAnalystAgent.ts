@@ -351,12 +351,40 @@ function trimNotes(notes: string[]): string[] {
   return notes.length > MAX_NOTES ? notes.slice(-MAX_NOTES) : notes;
 }
 
+/** Parse an API error response into a user-friendly message. */
+function friendlyApiError(status: number, body: string): string {
+  // Try to extract the message from Anthropic's JSON error format
+  try {
+    const parsed = JSON.parse(body);
+    const msg: string = parsed?.error?.message ?? "";
+    const type: string = parsed?.error?.type ?? "";
+
+    if (msg.includes("credit balance") || msg.includes("billing"))
+      return "The advisor is temporarily unavailable (API billing issue). Please check your Anthropic account.";
+    if (type === "authentication_error")
+      return "The advisor can't connect — API key is invalid or missing.";
+    if (type === "rate_limit_error" || status === 429)
+      return "The advisor is being rate-limited. Please wait a moment and try again.";
+    if (type === "overloaded_error" || status === 529)
+      return "The advisor is temporarily overloaded. Please try again in a few seconds.";
+    if (msg) return `Advisor error: ${msg}`;
+  } catch {
+    // Not JSON — fall through
+  }
+
+  if (status === 401) return "The advisor can't connect — API key is invalid or missing.";
+  if (status === 429) return "The advisor is being rate-limited. Please wait a moment and try again.";
+  if (status >= 500) return "The advisor service is temporarily down. Please try again shortly.";
+  return `Advisor error (${status}): ${body.slice(0, 200)}`;
+}
+
 // ── The hook ────────────────────────────────────────────────────────
 
 export function useAnalystAgent() {
   const [blocks, setBlocks] = useState<AdvisorBlock[]>([]);
   const [pending, setPending] = useState<PendingToolCall | null>(null);
   const [processing, setProcessing] = useState(false);
+  const [needsKey, setNeedsKey] = useState(false);
 
   const historyRef = useRef<ApiMessage[]>([]);
   const queueRef = useRef<string[]>([]);
@@ -364,6 +392,7 @@ export function useAnalystAgent() {
   const blocksRef = useRef<AdvisorBlock[]>([]);
   const pendingRef = useRef<PendingToolCall | null>(null);
   const notesRef = useRef<string[]>([]);
+  const apiKeyRef = useRef<string>("");
 
   // Keep blocksRef in sync so async code sees latest value
   const updateBlocks = useCallback((updater: (prev: AdvisorBlock[]) => AdvisorBlock[]) => {
@@ -379,9 +408,11 @@ export function useAnalystAgent() {
     async (messages: ApiMessage[], retries = 0): Promise<ApiResponse> => {
       let res: Response;
       try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (apiKeyRef.current) headers["x-anthropic-key"] = apiKeyRef.current;
         res = await fetch("/api/claude/v1/messages", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             model: "claude-sonnet-4-20250514",
             max_tokens: 16384,
@@ -396,7 +427,7 @@ export function useAnalystAgent() {
           await new Promise((r) => setTimeout(r, 3000 * (retries + 1)));
           return callClaude(messages, retries + 1);
         }
-        throw new Error(`Network error: ${networkErr instanceof Error ? networkErr.message : String(networkErr)}`);
+        throw new Error("The advisor couldn't connect — check your network and try again.");
       }
 
       if (!res.ok) {
@@ -416,7 +447,18 @@ export function useAnalystAgent() {
           return callClaude(sanitized, retries + 1);
         }
 
-        throw new Error(`Claude API ${res.status}: ${errText}`);
+        // Flag billing/auth errors so the UI can prompt for a key
+        if (res.status === 400 || res.status === 401) {
+          try {
+            const parsed = JSON.parse(errText);
+            const msg: string = parsed?.error?.message ?? "";
+            if (msg.includes("credit balance") || msg.includes("billing") || parsed?.error?.type === "authentication_error") {
+              setNeedsKey(true);
+            }
+          } catch { /* not JSON */ }
+        }
+
+        throw new Error(friendlyApiError(res.status, errText));
       }
 
       return res.json();
@@ -873,5 +915,10 @@ export function useAnalystAgent() {
     drainQueue();
   }, [callClaude, processResponse, updateBlocks, drainQueue]);
 
-  return { blocks, pending, processing, send, approveTool, feedbackPlot };
+  const setApiKey = useCallback((key: string) => {
+    apiKeyRef.current = key;
+    setNeedsKey(false);
+  }, []);
+
+  return { blocks, pending, processing, needsKey, send, approveTool, feedbackPlot, setApiKey };
 }

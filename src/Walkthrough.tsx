@@ -77,8 +77,10 @@ export function Walkthrough() {
           blocks={agent.blocks}
           pending={agent.pending}
           processing={agent.processing}
+          needsKey={agent.needsKey}
           approveTool={agent.approveTool}
           feedbackPlot={agent.feedbackPlot}
+          setApiKey={agent.setApiKey}
         />
       </div>
     </>

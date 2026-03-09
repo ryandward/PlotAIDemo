@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import type { AdvisorBlock, PendingToolCall } from "../lib/useAnalystAgent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 
@@ -6,8 +6,10 @@ interface AdvisorPanelProps {
   blocks: AdvisorBlock[];
   pending: PendingToolCall | null;
   processing: boolean;
+  needsKey: boolean;
   approveTool: () => void;
   feedbackPlot: (vote: "up" | "down") => void;
+  setApiKey: (key: string) => void;
 }
 
 function renderToolBlock(
@@ -71,8 +73,9 @@ function renderToolBlock(
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, approveTool, feedbackPlot }: AdvisorPanelProps) {
+export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, setApiKey }: AdvisorPanelProps) {
   const advisorRef = useRef<HTMLDivElement>(null);
+  const [keyDraft, setKeyDraft] = useState("");
 
   // Keep scrolled to bottom
   useEffect(() => {
@@ -88,6 +91,35 @@ export function AdvisorPanel({ blocks, pending, processing, approveTool, feedbac
   return (
     <div className="advisor" ref={advisorRef}>
       <div className="advisor__header">Advisor</div>
+      {needsKey && (
+        <div className="advisor__key-prompt">
+          <p className="text-caption">
+            The hosted API key is unavailable. Enter your own Anthropic API key to continue. It is only held in memory for this session.
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (keyDraft.trim()) {
+                setApiKey(keyDraft.trim());
+                setKeyDraft("");
+              }
+            }}
+            style={{ display: "flex", gap: "var(--space-element)" }}
+          >
+            <input
+              type="password"
+              className="advisor__key-input"
+              placeholder="sk-ant-..."
+              value={keyDraft}
+              onChange={(e) => setKeyDraft(e.target.value)}
+              autoFocus
+            />
+            <button type="submit" className="advisor__run-btn" disabled={!keyDraft.trim()}>
+              Use Key
+            </button>
+          </form>
+        </div>
+      )}
       <div className="advisor__log">
         {blocks.map((block, i) =>
           block.kind === "text" ? (
