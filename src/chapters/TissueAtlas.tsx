@@ -7,7 +7,7 @@ import { heatmapColor, setupCanvas, tissueColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
 import { SpringAnimator } from "../lib/SpringAnimator";
 import { ticker } from "../lib/AnimationTicker";
-import { useClaudeNarrator } from "../lib/useClaudeNarrator";
+import { useAnalystAgent } from "../lib/useAnalystAgent";
 
 // ── Geometry ──
 
@@ -358,7 +358,7 @@ export function TissueAtlas() {
 
   // ── Claude narrator ──
 
-  const narrator = useClaudeNarrator();
+  const agent = useAnalystAgent();
   const lastNarratedGenesRef = useRef<string>("");
   const hasInteractedRef = useRef(false);
 
@@ -366,7 +366,7 @@ export function TissueAtlas() {
   useEffect(() => {
     const el = advisorScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [narrator.messages]);
+  }, [agent.blocks]);
 
   // Track deltas silently (no API call), fire to Claude only when results settle
   const pendingDiffRef = useRef<string>("");
@@ -394,7 +394,7 @@ export function TissueAtlas() {
 
     const diff = pendingDiffRef.current;
     pendingDiffRef.current = "";
-    narrator.send(diff ? `${diff}\n\n${results}` : results);
+    agent.send(diff ? `${diff}\n\n${results}` : results);
   }, [genes, genesLoading]);
 
   const expectedRows = genesPerTissue * COLS;
@@ -613,7 +613,7 @@ export function TissueAtlas() {
                 }).join(", ");
 
                 const isUncharacterized = tooltip.symbol.startsWith("ENSCAFG");
-                narrator.send(
+                agent.send(
                   `USER CLICKED: ${tooltip.symbol}${isUncharacterized ? " (no known gene name — uncharacterized in dogs)" : ""}.\n` +
                   `Expression across all tissues: ${profile}.\n` +
                   `Top tissue: ${tooltip.topTissue} (z=${tooltip.maxZ.toFixed(1)}). ` +
@@ -768,14 +768,53 @@ export function TissueAtlas() {
       <div className="advisor" ref={advisorRef}>
         <div className="advisor__header">Advisor</div>
         <div className="advisor__log" ref={advisorScrollRef}>
-          {narrator.messages
-            .filter((m) => m.role === "assistant")
-            .map((msg, i) => (
-              <div key={i} className="advisor__message">{msg.content}</div>
-            ))}
-          {narrator.streaming && <span className="advisor__streaming">...</span>}
-          {narrator.messages.length === 0 && !narrator.streaming && (
-            <p className="advisor__placeholder">Adjust the parameters to begin exploration.</p>
+          {agent.blocks.map((block, i) =>
+            block.kind === "text" ? (
+              <div key={i} className="advisor__message">{block.content}</div>
+            ) : (
+              <div key={i} className="advisor__sql-block">
+                <div className="advisor__sql-reasoning">{block.reasoning}</div>
+                <div className="advisor__sql-code">{block.sql}</div>
+                <div className="advisor__sql-footer">
+                  {block.status === "pending" && (
+                    <button
+                      className="advisor__run-btn"
+                      onClick={() => agent.approveTool()}
+                    >
+                      Run
+                    </button>
+                  )}
+                  {block.status === "running" && (
+                    <span className="advisor__sql-status">executing...</span>
+                  )}
+                  {block.status === "done" && (
+                    <span className="advisor__sql-status">done</span>
+                  )}
+                  {block.status === "error" && (
+                    <span className="advisor__sql-status">error</span>
+                  )}
+                </div>
+                {block.status === "done" && block.result && (
+                  <details>
+                    <summary className="advisor__sql-status" style={{ padding: "var(--space-element) var(--space-inline)", cursor: "pointer" }}>
+                      results
+                    </summary>
+                    <div className="advisor__sql-result">{block.result}</div>
+                  </details>
+                )}
+                {block.status === "error" && block.error && (
+                  <div className="advisor__sql-error">{block.error}</div>
+                )}
+              </div>
+            ),
+          )}
+          {agent.processing && !agent.pending && (
+            <span className="advisor__streaming">thinking...</span>
+          )}
+          {agent.blocks.length === 0 && !agent.processing && (
+            <p className="advisor__placeholder">
+              Adjust the parameters to begin exploration.
+            </p>
           )}
         </div>
       </div>
