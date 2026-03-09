@@ -1,5 +1,4 @@
 import express from "express";
-import { createProxyMiddleware } from "http-proxy-middleware";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 
@@ -169,7 +168,7 @@ async function getDuckDB() {
 
 // ── Query endpoint ────────────────────────────────────────────────
 
-app.use(express.json());
+app.use(express.json({ limit: "5mb" }));
 
 app.post("/api/query", async (req, res) => {
   const { sql } = req.body ?? {};
@@ -218,32 +217,35 @@ app.post("/api/query", async (req, res) => {
   }
 });
 
-// Proxy /api/claude → api.anthropic.com (API key stays server-side)
+// Claude API relay — direct fetch instead of proxy (avoids ECONNRESET on Railway)
 if (!process.env.ANTHROPIC_API_KEY) {
   console.warn("WARNING: ANTHROPIC_API_KEY not set — advisor will not work");
 }
-app.use(
-  "/api/claude",
-  createProxyMiddleware({
-    target: "https://api.anthropic.com",
-    changeOrigin: true,
-    pathRewrite: { "^/api/claude": "" },
-    on: {
-      proxyReq: (proxyReq) => {
-        proxyReq.setHeader("x-api-key", process.env.ANTHROPIC_API_KEY || "");
-        proxyReq.setHeader("anthropic-version", "2023-06-01");
-        proxyReq.setHeader(
-          "anthropic-dangerous-direct-browser-access",
-          "true",
-        );
+app.post("/api/claude/*", async (req, res) => {
+  const apiPath = req.originalUrl.replace(/^\/api\/claude/, "");
+  try {
+    const upstream = await fetch(`https://api.anthropic.com${apiPath}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": process.env.ANTHROPIC_API_KEY || "",
+        "anthropic-version": "2023-06-01",
       },
-      error: (err, _req, res) => {
-        console.error("Claude proxy error:", err.message);
-        res.status(502).json({ error: `Proxy error: ${err.message}` });
-      },
-    },
-  }),
-);
+      body: JSON.stringify(req.body),
+    });
+    res.status(upstream.status);
+    for (const [key, value] of upstream.headers) {
+      if (!["content-encoding", "transfer-encoding", "connection"].includes(key.toLowerCase())) {
+        res.setHeader(key, value);
+      }
+    }
+    const body = await upstream.text();
+    res.send(body);
+  } catch (err) {
+    console.error("Claude relay error:", err.message);
+    res.status(502).json({ error: `Relay error: ${err.message}` });
+  }
+});
 
 // Serve Vite build output
 app.use(express.static(join(__dirname, "dist")));
