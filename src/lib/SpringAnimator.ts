@@ -229,6 +229,18 @@ export class SpringAnimator {
     return true;
   }
 
+  /** Reset positions and re-animate to current targets. */
+  replay(origin = 0): void {
+    if (this.disposed) return;
+    this.positions.fill(origin);
+    this.velocities.fill(0);
+    if (!this.isAwake) {
+      this.isAwake = true;
+      this.lastTime = 0;
+      ticker.subscribe(this.boundTick);
+    }
+  }
+
   /** Force a repaint without changing targets. */
   repaint(): void {
     this.flush();

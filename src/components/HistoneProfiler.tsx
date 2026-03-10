@@ -58,6 +58,8 @@ export interface ProfilerPanel {
   columns: ProfilerColumn[];
   columnLabelHeight: number;
   caption?: ReactNode;
+  /** Called when this panel's tab becomes active. */
+  onBecomeActive?: () => void;
 }
 
 // ── Legend item ──
@@ -100,6 +102,17 @@ export function HistoneProfiler({
   const requestSnap = useCallback(() => setSnapTrigger((n) => n + 1), []);
   useScrollSnap(tabGroupRef, activeTab + "|" + snapTrigger);
 
+  const activePanel = panels.find((p) => p.tab === activeTab) ?? panels[0];
+
+  // Replay spring animation when tab switches
+  const prevTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab;
+      activePanel?.onBecomeActive?.();
+    }
+  }, [activeTab, activePanel]);
+
   // Shrink frame to fit available width
   useEffect(() => {
     const frame = frameRef.current;
@@ -116,7 +129,6 @@ export function HistoneProfiler({
     return () => ro.disconnect();
   }, []);
 
-  const activePanel = panels.find((p) => p.tab === activeTab) ?? panels[0];
   const tickStep = activePanel
     ? dataColumnWidth / activePanel.columns.length
     : 0;

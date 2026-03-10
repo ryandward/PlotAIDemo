@@ -221,6 +221,9 @@ function usePeakBars() {
       });
       animatorRef.current.setNormalized(values);
     },
+    replay() {
+      animatorRef.current?.replay();
+    },
     flashBar(index: number) {
       if (flashTickRef.current) ticker.unsubscribe(flashTickRef.current);
       flashRef.current = { index, scale: 1, vel: 4 };
@@ -343,6 +346,7 @@ export function HistoneMarks({ onAdvisorMessage }: HistoneMarksProps) {
     label: "Peak Counts",
     columns: peakColumns(maxPeaks),
     columnLabelHeight: COL_LABEL_H,
+    onBecomeActive: () => peakBars.replay(),
     tracks: MARKS.map((mark, i) => ({
       key: mark.id,
       label: mark.id,

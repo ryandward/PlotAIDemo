@@ -126,6 +126,7 @@ function ExpressionHeatmap() {
     startPulse: grid.startPulse,
     stopPulse: grid.stopPulse,
     flashCell: grid.flashCell,
+    replay: grid.replay,
   };
 }
 
@@ -488,6 +489,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       );
     },
     legend: { low: "-1", high: "+1", caption: "Pearson correlation", gradientClass: "heatmap-legend__gradient--div" },
+    onBecomeActive: () => corGrid.replay(0.5),
     caption: (
       <p className="text-caption color-muted" style={{ paddingTop: "var(--space-3)" }}>
         Pearson correlation between tissues across <StableCounter value={genes?.length ?? "..."} reserve={MAX_GENES} /> filtered genes.
@@ -499,6 +501,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   const rawPanel: HeatmapPanel = {
     tab: "raw",
     legend: { low: "0", high: String(LOG_FPKM_MAX), caption: "log₂(FPKM + 1)" },
+    onBecomeActive: () => heatmap.replay(),
     canvasRef: heatmap.canvasRef,
     canvasWidth: CELLS_W,
     canvasHeight: cellsH,

@@ -81,6 +81,8 @@ export interface HeatmapPanel {
   /** Cell click handler. */
   onCellClick?: (row: number, col: number) => void;
   mask?: (row: number, col: number) => boolean;
+  /** Called when this panel's tab becomes active. */
+  onBecomeActive?: () => void;
 }
 
 // ── Main component props ──
@@ -120,6 +122,15 @@ export function Heatmap({
   const [snapTrigger, setSnapTrigger] = useState(0);
   const requestSnap = useCallback(() => setSnapTrigger((n) => n + 1), []);
   useScrollSnap(tabGroupRef, activeTab + "|" + snapTrigger);
+
+  // Replay spring animation when tab switches
+  const prevTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab;
+      activePanel.onBecomeActive?.();
+    }
+  }, [activeTab, activePanel]);
 
   // Shrink frame to fit available width
   useEffect(() => {
@@ -545,6 +556,9 @@ export function AnimatedGrid(config: GridConfig) {
       };
       flashTickRef.current = tick;
       ticker.subscribe(tick);
+    },
+    replay(origin?: number) {
+      animatorRef.current?.replay(origin);
     },
   };
 }
