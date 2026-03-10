@@ -42,6 +42,7 @@ export function useAnalystAgent() {
   const notesRef = useRef<string[]>([]);
   const apiKeyRef = useRef<string>("");
   const sqlSinceVizRef = useRef(0); // queries since last figure/heatmap
+  const sqlCacheRef = useRef<Map<string, string>>(new Map()); // normalized SQL → result JSON
 
   // Keep blocksRef in sync so async code sees latest value
   const updateBlocks = useCallback((updater: (prev: AdvisorBlock[]) => AdvisorBlock[]) => {
@@ -255,9 +256,43 @@ export function useAnalystAgent() {
         return;
       }
 
-      // ── run_sql: requires approval ──
+      // ── run_sql: requires approval (unless duplicate → hard reject) ──
       if (toolUse.name === "run_sql") {
         const input = toolUse.input as { sql: string; reasoning: string };
+        const cacheKey = input.sql.replace(/\s+/g, " ").trim().toUpperCase();
+        const cached = sqlCacheRef.current.get(cacheKey);
+
+        if (cached) {
+          // Duplicate query — don't burn an API call. Hard-reject via tool error.
+          updateBlocks((prev) => [...prev, {
+            kind: "sql" as const,
+            toolUseId: toolUse.id,
+            reasoning: `(duplicate — blocked) ${input.reasoning}`,
+            sql: input.sql,
+            status: "error" as const,
+            error: "Blocked: duplicate query",
+          }]);
+
+          historyRef.current = trimHistory([
+            ...historyRef.current,
+            { role: "assistant", content: response.content },
+            {
+              role: "user",
+              content: [{
+                type: "tool_result",
+                tool_use_id: toolUse.id,
+                is_error: true,
+                content: "BLOCKED: You already ran this exact query. The result is in your notes. Do NOT re-run it. Ask a NEW question or use read_notes to review what you already know.",
+              }],
+            },
+          ]);
+          // Still need one API call to let the model recover, but the error framing
+          // strongly discourages another duplicate
+          const next = await callClaude(historyRef.current);
+          await processResponse(next);
+          return;
+        }
+
         const sqlBlock: SqlBlock = {
           kind: "sql",
           toolUseId: toolUse.id,
@@ -453,6 +488,21 @@ export function useAnalystAgent() {
       } else {
         const resultJson = JSON.stringify(rows, null, 2);
         toolResultContent = resultJson;
+
+        // Cache the result for duplicate detection
+        const cacheKey = p.sql.replace(/\s+/g, " ").trim().toUpperCase();
+        sqlCacheRef.current.set(cacheKey, resultJson);
+
+        // Auto-save schema exploration queries as notes so they survive history trims
+        const sqlUp = p.sql.toUpperCase().replace(/\s+/g, " ").trim();
+        if (/\bDESCRIBE\b|INFORMATION_SCHEMA|\bLIMIT\s+[1-5]\b/.test(sqlUp) && rows.length <= 20) {
+          const cols = rows.length > 0 ? Object.keys(rows[0]).join(", ") : "(empty)";
+          const tableName = sqlUp.match(/(?:FROM|DESCRIBE)\s+(\w+)/i)?.[1] ?? "unknown";
+          const autoNote = `Schema: ${tableName} — columns: ${cols} (${rows.length} sample rows)`;
+          if (!notesRef.current.some((n) => n.includes(`Schema: ${tableName}`))) {
+            notesRef.current = trimNotes([...notesRef.current, autoNote]);
+          }
+        }
 
         updateBlocks((prev) =>
           prev.map((b) =>
