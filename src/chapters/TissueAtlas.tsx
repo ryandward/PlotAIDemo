@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, useMemo } from "react";
 import { StableCounter, TextSkeleton } from "stablekit.ts";
 import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
 import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS } from "../data/study";
-import { longestValue } from "../data/profile";
+import { longestValue, logRange } from "../data/profile";
 import type { TissueCode } from "../data/study";
 import { heatmapColor, divergingColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
@@ -18,6 +18,11 @@ const LONGEST_GENE = longestValue("expression_wide", "gene_id");
 const LONGEST_TISSUE = Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b, "");
 // The grid's auto column must fit labels from ALL tab panels; pick the longest
 const LONGEST_ROW_LABEL = LONGEST_GENE.length >= LONGEST_TISSUE.length ? LONGEST_GENE : LONGEST_TISSUE;
+
+// ── Expression scale (log₂ FPKM) ──
+
+const LOG_FPKM_RANGE = logRange("expression_wide", TISSUE_CODES as unknown as string[]);
+const LOG_FPKM_MAX = Math.ceil(LOG_FPKM_RANGE[1]);
 
 
 // ── Data types ──
@@ -114,8 +119,9 @@ function ExpressionHeatmap() {
       for (const gene of genes) {
         for (const ci of co) {
           const tc = TC[ci];
-          const z = Number(gene[`z_${tc}`]) || 0;
-          normalized.push(Math.max(0, Math.min(1, (z + 3) / 6)));
+          const fpkm = Number(gene[tc]) || 0;
+          const logVal = Math.log2(fpkm + 1);
+          normalized.push(Math.max(0, Math.min(1, logVal / LOG_FPKM_MAX)));
         }
       }
       grid.setNormalized(normalized, genes.length);
@@ -495,7 +501,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   const rawPanel: HeatmapPanel = {
     tab: "raw",
-    legend: { low: "0", high: "6", caption: "Z-Score (tissue specificity)" },
+    legend: { low: "0", high: String(LOG_FPKM_MAX), caption: "log₂(FPKM + 1)" },
     canvasRef: heatmap.canvasRef,
     canvasWidth: CELLS_W,
     canvasHeight: cellsH,

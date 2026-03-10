@@ -41,3 +41,21 @@ export function rowCount(table: string): number {
 export function longestValue(table: string, column: string): string {
   return PROFILE[table]?.columns[column]?.longest ?? "";
 }
+
+/** Get min/max for a numeric column. */
+export function columnRange(table: string, column: string): [number, number] {
+  const col = PROFILE[table]?.columns[column];
+  return [col?.min ?? 0, col?.max ?? 0];
+}
+
+/** Compute log2(x+1) range across multiple columns of a table. */
+export function logRange(table: string, columns: string[]): [number, number] {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const col of columns) {
+    const [cMin, cMax] = columnRange(table, col);
+    lo = Math.min(lo, Math.log2(cMin + 1));
+    hi = Math.max(hi, Math.log2(cMax + 1));
+  }
+  return [Number.isFinite(lo) ? lo : 0, Number.isFinite(hi) ? hi : 0];
+}

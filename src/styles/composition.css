@@ -119,6 +119,7 @@
   width: max-content;
   margin-inline: auto;
   overflow: visible;
+  scroll-margin-top: var(--nav-height);
 }
 
 .tab-grid__header {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { FadeTransition, StableCounter } from "stablekit.ts";
 import { ticker } from "../lib/AnimationTicker";
 import { setupCanvas } from "../lib/canvas";
+import { useScrollSnap } from "../lib/useScrollSnap";
 import { SpringAnimator } from "../lib/SpringAnimator";
 
 // ── Geometry ──
@@ -108,12 +109,15 @@ export function Heatmap({
   hint,
 }: HeatmapProps) {
   const frameRef = useRef<HTMLDivElement>(null);
+  const tabGroupRef = useRef<HTMLDivElement>(null);
   const [frameScale, setFrameScale] = useState(1);
   const [activeTab, setActiveTab] = useState<HeatmapTab>(HEATMAP_TABS[0]);
 
   const cellsW = columns.length * CELL_STEP;
   const activePanel = panels.find((p) => p.tab === activeTab) ?? panels[0];
   const legend = activePanel.legend;
+
+  useScrollSnap(tabGroupRef, activeTab);
 
   // Shrink frame to fit available width
   useEffect(() => {
@@ -145,6 +149,7 @@ export function Heatmap({
       <div className="sidebar" style={{ gridTemplateColumns: "auto min-content" } as React.CSSProperties}>
       {/* ── Left column: tab-group grid ── */}
       <div
+        ref={tabGroupRef}
         className="tab-grid tab-group"
         data-active-tab={activeTab}
         style={{ "--tab-grid-data-col": `calc(${cellsW}px + var(--space-element) * 2)` } as React.CSSProperties}
