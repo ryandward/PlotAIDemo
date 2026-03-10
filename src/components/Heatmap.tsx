@@ -1,8 +1,8 @@
-import { useRef, useEffect, useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { FadeTransition, StableCounter } from "stablekit.ts";
+import { ticker } from "../lib/AnimationTicker";
 import { setupCanvas } from "../lib/canvas";
 import { SpringAnimator } from "../lib/SpringAnimator";
-import { ticker } from "../lib/AnimationTicker";
 
 // ── Geometry ──
 
@@ -85,6 +85,7 @@ export interface HeatmapPanel {
 // ── Main component props ──
 
 export interface HeatmapProps {
+  header?: ReactNode;
   columns: { key: string; label: string }[];
   columnLabelHeight: number;
   longestRowLabel: string;
@@ -97,6 +98,7 @@ export interface HeatmapProps {
 // ── Heatmap component ──
 
 export function Heatmap({
+  header,
   columns,
   columnLabelHeight,
   longestRowLabel,
@@ -132,21 +134,24 @@ export function Heatmap({
   return (
     <div
       ref={frameRef}
-      className="canvas-frame sidebar"
+      className="canvas-frame viz-frame"
       style={{
-        gridTemplateColumns: "auto min-content",
         zoom: frameScale < 1 ? frameScale : undefined,
+        "--frame-zoom": frameScale < 1 ? frameScale : undefined,
       } as React.CSSProperties}
     >
+      {header && <div className="canvas-frame__header">{header}</div>}
+      {header && <hr />}
+      <div className="sidebar" style={{ gridTemplateColumns: "auto min-content" } as React.CSSProperties}>
       {/* ── Left column: tab-group grid ── */}
       <div
-        className="tab-group"
+        className="tab-grid tab-group"
         data-active-tab={activeTab}
-        style={{ "--cells-w": `${cellsW}px` } as React.CSSProperties}
+        style={{ "--tab-grid-data-col": `calc(${cellsW}px + var(--space-element) * 2)` } as React.CSSProperties}
       >
         {/* Sticky header: tabs + column labels */}
-        <div className="tab-group__sticky-header">
-          <div className="tab-group__bar" role="tablist" style={{ gridColumn: "1 / -1" }}>
+        <div className="tab-grid__header tab-group__sticky-header">
+          <div className="cluster tab-group__bar" role="tablist" style={{ gridColumn: "1 / -1", "--cluster-gap": "0px" } as React.CSSProperties}>
             {HEATMAP_TABS.map((tab) => (
               <button
                 key={tab}
@@ -206,12 +211,12 @@ export function Heatmap({
       </div>
 
       {/* ── Right column: canopy ── */}
-      <div className="canopy">
+      <div className="sticky-panel canopy">
         <div className="canopy__section">
           <div className="canopy__label">Color Scale</div>
-          <div className="heatmap-legend">
+          <div className="legend-bar heatmap-legend">
             <span className="heatmap-legend__label">{legend.low}</span>
-            <div className={`heatmap-legend__gradient${legend.gradientClass ? ` ${legend.gradientClass}` : ""}`} />
+            <div className={`legend-bar__fill heatmap-legend__gradient${legend.gradientClass ? ` ${legend.gradientClass}` : ""}`} />
             <span className="heatmap-legend__label">{legend.high}</span>
           </div>
           <span className="heatmap-legend__caption">{legend.caption}</span>
@@ -224,6 +229,7 @@ export function Heatmap({
         {hint && (
           <p className="text-caption color-muted">{hint}</p>
         )}
+      </div>
       </div>
     </div>
   );
@@ -239,8 +245,9 @@ function HeatmapPanelView({ panel, cellsW, cols }: { panel: HeatmapPanel; cellsW
 
   function hitTest(e: React.MouseEvent<HTMLCanvasElement>): { row: number; col: number } | null {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const zoom = rect.width / panel.canvasWidth;
+    const x = (e.clientX - rect.left) / zoom;
+    const y = (e.clientY - rect.top) / zoom;
     const col = Math.floor(x / CELL_STEP);
     const row = Math.floor(y / CELL_STEP);
     const rows = Math.floor(panel.canvasHeight / CELL_STEP);
@@ -259,11 +266,18 @@ function HeatmapPanelView({ panel, cellsW, cols }: { panel: HeatmapPanel; cellsW
       if (lastCellRef.current) { lastCellRef.current = null; setTip(null); }
       return;
     }
-    if (lastCellRef.current?.row === hit.row && lastCellRef.current?.col === hit.col) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const zoom = rect.width / panel.canvasWidth;
+    const mx = (e.clientX - rect.left) / zoom;
+    const my = (e.clientY - rect.top) / zoom;
+    if (lastCellRef.current?.row === hit.row && lastCellRef.current?.col === hit.col) {
+      setTip((prev) => prev ? { ...prev, x: mx + 16, y: my - 8 } : prev);
+      return;
+    }
     lastCellRef.current = hit;
     const data = panel.onCellHover(hit.row, hit.col);
     if (data) {
-      setTip({ x: (hit.col + 1) * CELL_STEP + 4, y: hit.row * CELL_STEP, data });
+      setTip({ x: mx + 16, y: my - 8, data });
     } else {
       setTip(null);
     }
@@ -283,7 +297,7 @@ function HeatmapPanelView({ panel, cellsW, cols }: { panel: HeatmapPanel; cellsW
   return (
     <>
       {/* Row labels (col 1) */}
-      <div className="tab-group__panel-col" data-tab={panel.tab}>
+      <div className="tab-grid__labels" data-tab={panel.tab}>
         {panel.rowLabels.map((row) => (
           <div
             key={row.key}
@@ -317,7 +331,8 @@ function HeatmapPanelView({ panel, cellsW, cols }: { panel: HeatmapPanel; cellsW
             title={tip?.data.title ?? ""}
             rows={tip?.data.rows ?? []}
             secondary={tip?.data.secondary}
-            maxX={cellsW - 180}
+            containerW={panel.canvasWidth}
+            containerH={panel.canvasHeight}
           />
         </div>
         {panel.caption}
@@ -350,7 +365,7 @@ function CanopyControl({ control }: { control: HeatmapControl }) {
     return (
       <div className="canopy__section">
         <div className="canopy__label">{control.label}</div>
-        <div className="canopy__params">
+        <div className="control-grid canopy__params">
           <input
             type="range"
             min={control.min}
@@ -406,6 +421,8 @@ export function AnimatedGrid(config: GridConfig) {
   const activeRowsRef = useRef(0);
   const lastNormalizedRef = useRef<number[]>([]);
   const pulseTickRef = useRef<((now: number) => boolean) | null>(null);
+  const flashRef = useRef<{ row: number; col: number; scale: number; vel: number } | null>(null);
+  const flashTickRef = useRef<((now: number) => boolean) | null>(null);
 
   const paint = useCallback((positions: Float64Array) => {
     const canvas = canvasRef.current;
@@ -416,13 +433,21 @@ export function AnimatedGrid(config: GridConfig) {
     const ctx = setupCanvas(canvas, widthPx, h);
     ctx.clearRect(0, 0, widthPx, h);
 
+    const flash = flashRef.current;
+
     for (let i = 0; i < rows; i++) {
       for (let j = 0; j < cols; j++) {
         if (mask && !mask(i, j)) continue;
         const t = positions[i * cols + j];
         ctx.fillStyle = colorFn(t);
         ctx.beginPath();
-        ctx.roundRect(j * step, i * step, cell, cell, 3);
+        if (flash && flash.row === i && flash.col === j) {
+          const sz = cell * flash.scale;
+          const off = (cell - sz) / 2;
+          ctx.roundRect(j * step + off, i * step + off, sz, sz, 3);
+        } else {
+          ctx.roundRect(j * step, i * step, cell, cell, 3);
+        }
         ctx.fill();
       }
     }
@@ -433,6 +458,7 @@ export function AnimatedGrid(config: GridConfig) {
     return () => {
       animatorRef.current?.dispose();
       if (pulseTickRef.current) ticker.unsubscribe(pulseTickRef.current);
+      if (flashTickRef.current) ticker.unsubscribe(flashTickRef.current);
     };
   }, [paint]);
 
@@ -489,6 +515,28 @@ export function AnimatedGrid(config: GridConfig) {
         pulseTickRef.current = null;
       }
     },
+    flashCell(row: number, col: number) {
+      if (flashTickRef.current) ticker.unsubscribe(flashTickRef.current);
+      flashRef.current = { row, col, scale: 1, vel: 6 };
+      let lastTime = 0;
+      const tick = (now: number): boolean => {
+        const f = flashRef.current;
+        if (!f) return false;
+        if (lastTime === 0) { lastTime = now; return true; }
+        const dt = Math.min((now - lastTime) / 1000, 0.064);
+        lastTime = now;
+        const displacement = 1 - f.scale;
+        f.vel += (180 * displacement - 14 * f.vel) * dt;
+        f.scale += f.vel * dt;
+        if (Math.abs(f.vel) < 0.01 && Math.abs(displacement) < 0.005) {
+          flashRef.current = null;
+        }
+        animatorRef.current?.repaint();
+        return !!flashRef.current;
+      };
+      flashTickRef.current = tick;
+      ticker.subscribe(tick);
+    },
   };
 }
 
@@ -506,8 +554,8 @@ interface HeatmapTooltipProps {
   title: string;
   rows: HeatmapTooltipRow[];
   secondary?: string;
-  /** Max x before tooltip flips left. */
-  maxX?: number;
+  containerW: number;
+  containerH: number;
 }
 
 export function formatSigned(n: number, decimals = 2): string {
@@ -515,7 +563,10 @@ export function formatSigned(n: number, decimals = 2): string {
   return `${prefix}${n.toFixed(decimals)}`;
 }
 
-export function HeatmapTooltip({ show, x, y, title, rows, secondary, maxX }: HeatmapTooltipProps) {
+const TIP_GAP = 12;
+
+export function HeatmapTooltip({ show, x, y, title, rows, secondary, containerW, containerH }: HeatmapTooltipProps) {
+  const tipRef = useRef<HTMLDivElement>(null);
   const lastPos = useRef({ x, y });
   const lastContent = useRef({ title, rows, secondary });
   if (show) {
@@ -526,14 +577,35 @@ export function HeatmapTooltip({ show, x, y, title, rows, secondary, maxX }: Hea
   const pos = lastPos.current;
   const content = lastContent.current;
 
+  // Measure and flip: prefer right+above cursor, flip on overflow
+  const el = tipRef.current;
+  const tipW = el?.offsetWidth ?? 0;
+  const tipH = el?.offsetHeight ?? 0;
+
+  let left: number;
+  if (pos.x + TIP_GAP + tipW <= containerW) {
+    left = pos.x + TIP_GAP;
+  } else if (pos.x - TIP_GAP - tipW >= 0) {
+    left = pos.x - TIP_GAP - tipW;
+  } else {
+    left = Math.max(0, containerW - tipW);
+  }
+
+  let top: number;
+  if (pos.y - TIP_GAP - tipH >= 0) {
+    top = pos.y - TIP_GAP - tipH;
+  } else if (pos.y + TIP_GAP + tipH <= containerH) {
+    top = pos.y + TIP_GAP;
+  } else {
+    top = Math.max(0, containerH - tipH);
+  }
+
   return (
     <FadeTransition
+      ref={tipRef}
       show={show}
-      className="heatmap-tooltip"
-      style={{
-        left: maxX != null ? Math.min(pos.x, maxX) : pos.x,
-        top: Math.max(pos.y - 8, 0),
-      }}
+      className="data-tooltip heatmap-tooltip"
+      style={{ left, top }}
     >
       <div className="heatmap-tooltip__title">{content.title}</div>
       {content.rows.map((row) => (

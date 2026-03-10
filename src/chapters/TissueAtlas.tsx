@@ -122,6 +122,7 @@ function ExpressionHeatmap() {
     },
     startPulse: grid.startPulse,
     stopPulse: grid.stopPulse,
+    flashCell: grid.flashCell,
   };
 }
 
@@ -471,6 +472,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       };
     },
     onCellClick: (row, col) => {
+      corGrid.flashCell(row, col);
       if (corData.normalized.length === 0) return;
       const corr = corData.normalized[row * COLS + col] * 2 - 1;
       const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
@@ -520,6 +522,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       };
     },
     onCellClick: (row, col) => {
+      heatmap.flashCell(row, col);
       if (!genes || row >= genes.length) return;
       const gene = genes[row];
       const tissue = TC[colOrderRef.current[col]];
@@ -585,31 +588,32 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   ];
 
   return (
-    <div className="stack" style={{ "--stack-gap": "1.5rem" } as React.CSSProperties}>
-      <div>
-        <h2>Tissue Transcriptome Atlas</h2>
-        <p>
-          RNA-seq expression across {STUDY_STATS.tissues} tissues from
-          the domestic dog. Genes filtered by within-tissue expression percentile.
-        </p>
-      </div>
-
-      <div className="grid" style={{ "--grid-min": "10rem" } as React.CSSProperties}>
-        <div>
-          <div className="stat-value">{STUDY_STATS.genesProfiled.toLocaleString()}</div>
-          <div className="stat-label">Genes Quantified</div>
-        </div>
-        <div>
-          <div className="stat-value">{STUDY_STATS.tissues.toLocaleString()}</div>
-          <div className="stat-label">Tissues Profiled</div>
-        </div>
-        <div>
-          <StableCounter className="stat-value" value={genes?.length ?? "..."} reserve={MAX_GENES} />
-          <div className="stat-label">Genes Shown</div>
-        </div>
-      </div>
-
       <Heatmap
+        header={
+          <div className="stack" style={{ "--stack-gap": "var(--space-block)" } as React.CSSProperties}>
+            <div>
+              <h2>Tissue Transcriptome Atlas</h2>
+              <p>
+                RNA-seq expression across {STUDY_STATS.tissues} tissues from
+                the domestic dog. Genes filtered by within-tissue expression percentile.
+              </p>
+            </div>
+            <div className="grid" style={{ "--grid-min": "10rem" } as React.CSSProperties}>
+              <div>
+                <div className="stat-value">{STUDY_STATS.genesProfiled.toLocaleString()}</div>
+                <div className="stat-label">Genes Quantified</div>
+              </div>
+              <div>
+                <div className="stat-value">{STUDY_STATS.tissues.toLocaleString()}</div>
+                <div className="stat-label">Tissues Profiled</div>
+              </div>
+              <div>
+                <StableCounter className="stat-value" value={genes?.length ?? "..."} reserve={MAX_GENES} />
+                <div className="stat-label">Genes Shown</div>
+              </div>
+            </div>
+          </div>
+        }
         columns={colOrder.map((ci) => ({ key: TC[ci], label: TISSUE_NAMES[TC[ci]] }))}
         columnLabelHeight={TISSUE_LABEL_H}
         longestRowLabel={LONGEST_ROW_LABEL}
@@ -618,6 +622,5 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         controls={controls}
         hint="Hover any cell for expression details. Click a cell to ask the advisor about it."
       />
-    </div>
   );
 }

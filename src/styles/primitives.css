@@ -199,7 +199,7 @@
   --space-element: var(--space-2);
 
   /* ── Layout: derived sizes ── */
-  --nav-height: calc(1lh + 2 * var(--space-inline) + 1px);
+  --nav-height: calc(var(--text-body) * var(--leading-normal) + 2 * var(--space-inline) + 1px);
 
   /* ── Typography ── */
   --font-body: var(--font-sans);
@@ -297,6 +297,12 @@ a {
 
 a:hover {
   color: var(--color-interactive-hover);
+}
+
+hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--space-element);
 }
 
 :focus-visible {

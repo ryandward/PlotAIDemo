@@ -120,7 +120,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
           </form>
         </div>
       )}
-      <div className="advisor__log">
+      <div className="stack advisor__log">
         {blocks.map((block, i) =>
           block.kind === "text" ? (
             <div key={i} className="advisor__message">{block.content}</div>

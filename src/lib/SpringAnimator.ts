@@ -170,6 +170,17 @@ export class SpringAnimator {
     }
   }
 
+  /** Kick a single element with a velocity impulse. Spring settles it back. */
+  poke(index: number, impulse: number): void {
+    if (index < 0 || index >= this.size || this.disposed) return;
+    this.velocities[index] += impulse;
+    if (!this.isAwake) {
+      this.isAwake = true;
+      this.lastTime = 0;
+      ticker.subscribe(this.boundTick);
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
     this.isAwake = false;
@@ -216,6 +227,11 @@ export class SpringAnimator {
       return false;
     }
     return true;
+  }
+
+  /** Force a repaint without changing targets. */
+  repaint(): void {
+    this.flush();
   }
 
   private flush(): void {

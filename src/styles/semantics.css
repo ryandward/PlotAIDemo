@@ -81,9 +81,12 @@
   position: sticky;
   top: 0;
   z-index: var(--z-nav-bar);
+  height: var(--nav-height);
+  display: flex;
+  align-items: center;
   background-color: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
-  padding: var(--space-inline);
+  padding-inline: var(--space-inline);
 }
 
 
@@ -246,14 +249,17 @@
 
 
 /* ── Canvas Frame (visualization container) ── */
+/* Layout: .viz-frame (composition) */
 
 .canvas-frame {
   border-radius: var(--radius-surface);
   border: 1px solid var(--color-border);
   background-color: var(--color-surface-raised);
-  padding: var(--space-block);
-  width: fit-content;
-  margin-inline: auto;
+}
+
+.canvas-frame__header p {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
 }
 
 
@@ -305,16 +311,11 @@
 
 
 /* ── Canopy (sticky instrumentation panel) ── */
+/* Layout: .sticky-panel (composition) */
 
 .canopy {
-  position: sticky;
-  top: var(--nav-height);
   z-index: var(--z-nav);
   border-left: 1px solid var(--color-border);
-  padding: var(--space-inline);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-inline);
 }
 
 .canopy__section {
@@ -337,15 +338,9 @@
   margin-bottom: var(--space-element);
 }
 
-.canopy__params {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--space-element);
-  align-items: center;
-}
+/* Layout: .control-grid (composition) */
 
 .canopy__param-label {
-  grid-column: 1 / -1;
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
   color: var(--color-text-muted);
@@ -449,10 +444,9 @@
 
 
 /* ── Heatmap Tooltip ── */
+/* Layout: .data-tooltip (composition) */
 
 .heatmap-tooltip {
-  position: absolute;
-  pointer-events: none;
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -461,8 +455,6 @@
   font-family: var(--font-code);
   line-height: var(--leading-relaxed);
   box-shadow: var(--shadow-raised);
-  z-index: var(--z-toast);
-  white-space: nowrap;
 }
 
 .heatmap-tooltip__title {
@@ -476,20 +468,13 @@
 
 
 /* ── Heatmap Legend ── */
-
-.heatmap-legend {
-  display: flex;
-  align-items: center;
-  gap: var(--space-element);
-}
+/* Layout: .legend-bar (composition) */
 
 .heatmap-legend__label {
   color: var(--color-text-muted);
 }
 
 .heatmap-legend__gradient {
-  flex: 1;
-  height: 10px;
   border-radius: var(--radius-sm);
 }
 
@@ -500,28 +485,14 @@
 
 
 /* ── Tab Group (tabbed visualization container) ── */
-
-.tab-group {
-  display: grid;
-  grid-template-columns: auto calc(var(--cells-w) + var(--space-element) * 2);
-  width: max-content;
-  margin-inline: auto;
-  overflow: visible;
-}
+/* Layout: .tab-grid (composition) */
 
 .tab-group__bar {
-  display: flex;
-  gap: 0;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-surface);
 }
 
 .tab-group__sticky-header {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  position: sticky;
-  top: var(--nav-height);
   z-index: var(--z-nav);
   background-color: var(--color-surface-raised);
 }
@@ -565,29 +536,10 @@
   padding: var(--space-3);
 }
 
-.tab-group__panel-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  padding-right: var(--space-element);
-}
-
-.tab-group > :nth-child(even),
-.tab-group__sticky-header > :nth-child(even) {
-  padding-inline: var(--space-element);
-}
 
 
 /* ── Walkthrough layout (main + sticky advisor sidebar) ── */
-
-.walkthrough-layout {
-  display: flex;
-}
-
-.walkthrough-layout > .center {
-  flex: 1 1 50%;
-  min-width: 0;
-}
+/* Layout: composition.css */
 
 /* ── Advisor Panel (chat narration) ── */
 
@@ -614,10 +566,10 @@
   background: var(--color-surface-raised);
 }
 
+/* Layout: .stack (composition) */
+
 .advisor__log {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  --stack-gap: var(--space-3);
   padding: var(--space-inline);
   margin: var(--space-element);
   background: var(--color-surface-sunken);
@@ -952,25 +904,29 @@
 }
 
 
-/* ── Enrichment Track (inline data bar) ── */
+/* ── Data Bar (fill-track visual treatment) ── */
+/* Layout: .fill-track + .fill-track__bar (composition) */
 
-.enrichment-track {
-  width: var(--space-16);
-  height: var(--space-2);
+.data-bar {
   background-color: var(--color-surface-sunken);
   border-radius: var(--radius-sm);
-  overflow: hidden;
-  position: relative;
 }
 
-.enrichment-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  background-color: var(--color-accent);
+.data-bar__fill {
   border-radius: var(--radius-sm);
   transition: width var(--transition-state);
+}
+
+.data-bar--accent .data-bar__fill {
+  background-color: var(--color-accent);
+}
+
+.data-bar--interactive .data-bar__fill {
+  background-color: var(--color-interactive-hover);
+}
+
+.data-bar--ink .data-bar__fill {
+  background-color: var(--color-text);
 }
 
 
@@ -983,40 +939,10 @@
 }
 
 
-/* ── Bar Track + Fill (comparison bars) ── */
+/* ── Bar Label ── */
 
 .bar-label {
   color: var(--color-text-muted);
-}
-
-.bar-track {
-  width: 100%;
-  height: var(--space-2);
-  background-color: var(--color-surface-sunken);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  position: relative;
-}
-
-.bar-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  border-radius: var(--radius-sm);
-  transition: width var(--transition-state);
-}
-
-.bar-fill-dog {
-  background-color: var(--color-accent);
-}
-
-.bar-fill-human {
-  background-color: var(--color-interactive-hover);
-}
-
-.bar-fill-shared {
-  background-color: var(--color-text);
 }
 
 
