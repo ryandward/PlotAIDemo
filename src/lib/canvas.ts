@@ -195,6 +195,17 @@ export function getStateColors(): Record<number, string> {
   return _stateColors;
 }
 
+let _labelColor: string | null = null;
+
+/** Resolved --color-text-muted for canvas paint calls. */
+export function getLabelColor(): string {
+  if (!_labelColor) {
+    _labelColor = getComputedStyle(document.documentElement)
+      .getPropertyValue("--color-text-muted").trim() || "hsl(30,10%,55%)";
+  }
+  return _labelColor;
+}
+
 /** @deprecated Use getStateColors() — this alias exists for migration. */
 export const STATE_COLORS = new Proxy({} as Record<number, string>, {
   get(_, key) {

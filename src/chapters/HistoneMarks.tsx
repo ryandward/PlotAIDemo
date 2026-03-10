@@ -11,7 +11,7 @@ import { TISSUE_CODES, TISSUE_NAMES, HISTONE_MARKS, STUDY_STATS } from "../data/
 import type { TissueCode } from "../data/study";
 import { CELL_STEP } from "../components/Heatmap";
 import { LONGEST_ROW_LABEL } from "../data/profile";
-import { generateSignal, setupCanvas } from "../lib/canvas";
+import { generateSignal, getLabelColor, setupCanvas } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
 import { SpringAnimator } from "../lib/SpringAnimator";
 import { ticker } from "../lib/AnimationTicker";
@@ -178,8 +178,8 @@ function usePeakBars() {
         (d) => d.tissue_code === tissue && d.histone_mark === MARKS[i].key,
       );
       if (entry && barW > 30) {
-        ctx.fillStyle = "var(--color-text, hsl(30,40%,25%))";
-        ctx.font = `600 10px var(--font-code, monospace)`;
+        ctx.fillStyle = getLabelColor();
+        ctx.font = '500 14px "JetBrains Mono", monospace';
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillText(
