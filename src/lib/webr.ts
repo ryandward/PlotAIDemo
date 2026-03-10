@@ -14,7 +14,7 @@ export type WebRStatus = (msg: string) => void;
 async function boot(onStatus?: WebRStatus): Promise<WebRType> {
   onStatus?.("Loading R runtime...");
   const { WebR } = await import("webr");
-  const webR = new WebR();
+  const webR = new WebR({ baseUrl: "https://webr.r-wasm.org/v0.5.8/" });
   await webR.init();
 
   onStatus?.("Installing tidyverse (first time only)...");
