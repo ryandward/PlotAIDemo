@@ -24,7 +24,7 @@ import type {
 
 import { ALL_TOOLS } from "./tools";
 import { buildSystemPrompt, ILLUSTRATOR_PROMPT } from "./prompts";
-import { trimHistory, trimNotes, sanitizeToolPairs, friendlyApiError } from "./utils";
+import { trimHistory, trimNotes, trimQueryLog, summarizeQueryResult, sanitizeToolPairs, friendlyApiError } from "./utils";
 
 // ── The hook ────────────────────────────────────────────────────────
 
@@ -40,6 +40,7 @@ export function useAnalystAgent() {
   const blocksRef = useRef<AdvisorBlock[]>([]);
   const pendingRef = useRef<PendingToolCall | null>(null);
   const notesRef = useRef<string[]>([]);
+  const queryLogRef = useRef<string[]>([]);
   const apiKeyRef = useRef<string>("");
   const sqlSinceVizRef = useRef(0); // queries since last figure/heatmap
   const sqlCacheRef = useRef<Map<string, string>>(new Map()); // normalized SQL → result JSON
@@ -66,7 +67,7 @@ export function useAnalystAgent() {
           body: JSON.stringify({
             model: "claude-sonnet-4-20250514",
             max_tokens: 16384,
-            system: buildSystemPrompt(notesRef.current, sqlSinceVizRef.current),
+            system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages,
             tools: ALL_TOOLS,
           }),
@@ -492,6 +493,12 @@ export function useAnalystAgent() {
         // Cache the result for duplicate detection
         const cacheKey = p.sql.replace(/\s+/g, " ").trim().toUpperCase();
         sqlCacheRef.current.set(cacheKey, resultJson);
+
+        // Auto-save compact summary to query log (survives history trims)
+        queryLogRef.current = trimQueryLog([
+          ...queryLogRef.current,
+          summarizeQueryResult(p.reasoning, rows as Record<string, unknown>[]),
+        ]);
 
         // Auto-save schema exploration queries as notes so they survive history trims
         const sqlUp = p.sql.toUpperCase().replace(/\s+/g, " ").trim();

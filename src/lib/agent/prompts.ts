@@ -47,11 +47,14 @@ export const ILLUSTRATOR_PROMPT = `You are a publication-quality omics data illu
 - Always add a descriptive subtitle and source caption.
 - Row names: df may have duplicate names. For pheatmap, always set rownames to make.unique(df$some_col) or use gene_id. Never assume names are unique.`;
 
-/** Build system prompt with the agent's current notebook and query counter. */
-export function buildSystemPrompt(notes: string[], sqlSinceViz: number): string {
+/** Build system prompt with the agent's current notebook, query log, and query counter. */
+export function buildSystemPrompt(notes: string[], queryLog: string[], sqlSinceViz: number): string {
   let prompt = SYSTEM_PROMPT;
   if (notes.length > 0) {
-    prompt += `\n\n## Your notebook (findings so far)\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}\nIf a question is answered above, build on it or visualize it — don't re-query.`;
+    prompt += `\n\n## Your notebook (findings so far)\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}\nBuild on these — don't re-query what you already know.`;
+  }
+  if (queryLog.length > 0) {
+    prompt += `\n\n## Query log (past SQL results — do NOT re-run these)\n${queryLog.map((n, i) => `${i + 1}. ${n}`).join("\n")}`;
   }
   if (sqlSinceViz >= 5) {
     prompt += `\n\n## STATUS: ${sqlSinceViz} queries without a figure. Your PI wants visuals. Use show_heatmap or request_figure next.`;
