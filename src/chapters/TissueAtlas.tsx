@@ -1,8 +1,9 @@
 import { useRef, useEffect, useState, useMemo } from "react";
 import { StableCounter, TextSkeleton } from "stablekit.ts";
 import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
-import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS } from "../data/study";
-import { longestValue, logRange, LONGEST_ROW_LABEL } from "../data/profile";
+import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS, COL_LABEL_HEIGHT } from "../data/study";
+import { logRange } from "../data/profile";
+import { useNarration } from "../lib/useNarration";
 import type { TissueCode } from "../data/study";
 import { heatmapColor, divergingColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
@@ -11,10 +12,11 @@ import { useQuery } from "../lib/useQuery";
 
 const COLS = TISSUE_CODES.length;
 const CELLS_W = COLS * CELL_STEP;
-const TISSUE_LABEL_H = 80;
+const TISSUE_LABEL_H = COL_LABEL_HEIGHT;
 const MAX_GENES = 200;
 const MAX_ROWS = MAX_GENES;
-const LONGEST_GENE = longestValue("expression_wide", "gene_id");
+// Gene symbols are much shorter than ENSCAFG IDs; reserve for ~12 chars
+const LONGEST_GENE_SYMBOL = "ENSEMBL_XXXX";
 
 // ── Expression scale (log₂ FPKM) ──
 
@@ -50,12 +52,7 @@ function buildSQL(
   totalGenes: number,
 ): string {
   return `
-    WITH names AS (
-      SELECT GeneID, "Gene name" FROM tissue_specific_genes
-      UNION
-      SELECT GeneID, "Gene name" FROM species_specific_genes
-    ),
-    base AS (
+    WITH base AS (
       SELECT gene_id, ${RAW_COLS}, ${LOG_COLS}
       FROM expression_wide
       WHERE GREATEST(${RAW_COLS}) > ${exprFloor}
@@ -89,12 +86,14 @@ function buildSQL(
       WHERE gp.percentile >= ${percentileMin / 100}
     )
     SELECT
-      f.gene_id, COALESCE(n."Gene name", f.gene_id) AS symbol,
+      f.gene_id, COALESCE(NULLIF(gn.gene_name, ''), NULLIF(gn.human_gene_name, '')) AS symbol,
       ${TC.map((t) => `f."${t}"`).join(", ")},
       ${TC.map((t) => `f.z_${t}`).join(", ")},
       f.max_z, f.top_tissue
     FROM filtered f
-    LEFT JOIN names n ON f.gene_id = n.GeneID
+    JOIN gene_names gn ON f.gene_id = gn.gene_id
+      AND (gn.gene_name IS NOT NULL AND gn.gene_name != ''
+        OR gn.human_gene_name IS NOT NULL AND gn.human_gene_name != '')
     ORDER BY f.max_z DESC
     LIMIT ${totalGenes}`;
 }
@@ -266,6 +265,7 @@ interface TissueAtlasProps {
 }
 
 export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
+  const narration = useNarration("expression_wide", "RNA-seq gene expression across 11 dog tissues. The heatmap shows genes ranked by tissue-specificity z-score.");
   const [sortTissue, setSortTissue] = useState<TissueCode | null>(null);
   const [totalGenes, setTotalGenes] = useState(80);
   const [exprFloorLog, setExprFloorLog] = useState(2.0); // log10 → 100 FPKM
@@ -482,7 +482,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
       const tCol = TISSUE_NAMES[TC[colOrder[col]]];
       onAdvisorMessage(
-        `USER CLICKED correlation cell: ${tRow} × ${tCol} (r=${corr.toFixed(2)}).\n` +
+        `Interesting — ${tRow} × ${tCol} correlation is r=${corr.toFixed(2)}.\n` +
         `Current filters: ${genes?.length ?? "?"} genes, expression floor ${exprFloor.toLocaleString()} FPKM, tissue percentile ≥p${percentileMin}${sortTissue ? `, focus tissue: ${TISSUE_NAMES[sortTissue]}` : ""}.\n` +
         `Why are these tissues ${corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated"} in their gene expression? ` +
         `What shared or divergent biology (chromatin states, super-enhancers, methylation) explains this?`
@@ -543,11 +543,11 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       }).join(", ");
       const isUncharacterized = String(gene.symbol).startsWith("ENSCAFG");
       onAdvisorMessage(
-        `USER CLICKED: ${gene.symbol}${isUncharacterized ? " (no known gene name — uncharacterized in dogs)" : ""}.\n` +
+        `Look at ${gene.symbol}${isUncharacterized ? " (no known gene name — uncharacterized in dogs)" : ""}.\n` +
         `Expression across all tissues: ${profile}.\n` +
         `Top tissue: ${topTissue} (z=${maxZ.toFixed(1)}). ` +
-        `Clicked tissue: ${tissueName} (${fpkm.toLocaleString()} FPKM, z=${zscore.toFixed(1)}).\n` +
-        `Explain what this pattern means biologically. Compare to previous clicks if any.`
+        `Tissue of interest: ${tissueName} (${fpkm.toLocaleString()} FPKM, z=${zscore.toFixed(1)}).\n` +
+        `Explain what this pattern means biologically. Compare to previous findings if any.`
       );
     },
   };
@@ -598,11 +598,17 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         header={
           <div className="stack" style={{ "--stack-gap": "var(--space-block)" } as React.CSSProperties}>
             <div>
-              <h2>Tissue Transcriptome Atlas</h2>
-              <p>
-                RNA-seq expression across {STUDY_STATS.tissues} tissues from
-                the domestic dog. Genes filtered by within-tissue expression percentile.
-              </p>
+              <div className="cluster" style={{ justifyContent: "space-between" } as React.CSSProperties}>
+                <h2>Expression</h2>
+                <button className="button" disabled={narration.loading || !!narration.text} onClick={narration.narrate}>
+                  {narration.loading ? "Summarizing..." : "Summarize this data"}
+                </button>
+              </div>
+              {narration.text ? (
+                <p>{narration.text}</p>
+              ) : narration.loading ? (
+                <p className="color-muted">Generating description...</p>
+              ) : null}
             </div>
             <div className="grid" style={{ "--grid-min": "10rem" } as React.CSSProperties}>
               <div>
@@ -622,7 +628,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         }
         columns={colOrder.map((ci) => ({ key: TC[ci], label: TISSUE_NAMES[TC[ci]] }))}
         columnLabelHeight={TISSUE_LABEL_H}
-        longestRowLabel={LONGEST_ROW_LABEL}
+        longestRowLabel={LONGEST_GENE_SYMBOL}
         loading={loading}
         panels={[correlationPanel, rawPanel]}
         controls={controls}

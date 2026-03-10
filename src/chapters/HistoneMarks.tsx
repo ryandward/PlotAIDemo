@@ -10,7 +10,6 @@ import {
 import { TISSUE_CODES, TISSUE_NAMES, HISTONE_MARKS, STUDY_STATS } from "../data/study";
 import type { TissueCode } from "../data/study";
 import { CELL_STEP } from "../components/Heatmap";
-import { LONGEST_ROW_LABEL } from "../data/profile";
 import { generateSignal, getLabelColor, setupCanvas } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
 import { SpringAnimator } from "../lib/SpringAnimator";
@@ -128,7 +127,10 @@ const GENOMIC_COLUMNS: ProfilerColumn[] = Array.from({ length: GENOMIC_TICKS + 1
   key: `bp-${i}`,
   label: `${Math.round((i / GENOMIC_TICKS) * 50)} kb`,
 }));
-const COL_LABEL_H = 80;
+const COL_ANGLE_RAD = (60 * Math.PI) / 180;
+const CHAR_W = 7;
+const longestColLabel = GENOMIC_COLUMNS.reduce((a, b) => a.label.length >= b.label.length ? a : b).label;
+const COL_LABEL_H = Math.ceil((longestColLabel.length + 1) * CHAR_W * Math.sin(COL_ANGLE_RAD)) + 8;
 
 const PEAK_TICKS = 5;
 function peakColumns(maxPeaks: number): ProfilerColumn[] {
@@ -311,7 +313,7 @@ export function HistoneMarks({ onAdvisorMessage }: HistoneMarksProps) {
     );
     if (!entry) return;
     onAdvisorMessage(
-      `USER CLICKED: ${mark.id} (${mark.role}) in ${TISSUE_NAMES[tissue]}.\n` +
+      `Let's examine ${mark.id} (${mark.role}) in ${TISSUE_NAMES[tissue]}.\n` +
       `Peak count: ${entry.num_peaks_pooled.toLocaleString()}, mean peak size: ${entry.mean_size_pooled.toFixed(0)} bp, ` +
       `replicate Pearson r: ${entry.pearson.toFixed(3)}, total reads: ${(entry.total_reads / 1e6).toFixed(1)}M.\n` +
       `What does this ${mark.id} profile tell us about ${TISSUE_NAMES[tissue]}? ` +
@@ -408,7 +410,7 @@ export function HistoneMarks({ onAdvisorMessage }: HistoneMarksProps) {
       header={
         <div className="stack" style={{ "--stack-gap": "var(--space-block)" } as React.CSSProperties}>
           <div>
-            <h2>Histone Mark Profiling</h2>
+            <h2>Histone Marks</h2>
             <p>
               Five histone modifications mapped genome-wide by ChIP-seq across{" "}
               {STUDY_STATS.tissues} tissues. Peak counts and signal shapes driven by real
@@ -437,7 +439,7 @@ export function HistoneMarks({ onAdvisorMessage }: HistoneMarksProps) {
       }
       panels={[signalPanel, peakPanel]}
       dataColumnWidth={TRACK_W}
-      longestRowLabel={LONGEST_ROW_LABEL}
+      longestRowLabel={Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b, "")}
       controls={controls}
       legend={legend}
       hint="Click any peak bar to ask the advisor. Use the tissue dropdown to compare marks across tissues."

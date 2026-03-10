@@ -204,7 +204,8 @@
   display: flex;
 }
 
-.walkthrough-layout > .center {
+.walkthrough-layout > .center,
+.walkthrough-layout > .walkthrough-main {
   flex: 1 1 50%;
   min-width: 0;
 }

@@ -242,7 +242,7 @@ export function Conservation() {
   return (
     <div className="stack" style={{ "--stack-gap": "1.5rem" } as React.CSSProperties}>
       <div>
-        <h2>Cross-Species Conservation &amp; Methylome</h2>
+        <h2>Conservation</h2>
         <p>
           Gene expression categories, species-specific transcription patterns,
           and tissue-specific differentially methylated regions (TsDMRs) reveal

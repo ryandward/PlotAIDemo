@@ -18,7 +18,7 @@ const TABLES = [
   "chip_seq_qc", "rna_seq_qc", "mbd_seq_qc",
   "human_gwas", "dog_gwas", "tsdmr_stats", "barkbase",
   "gene_categories", "chromatin_states", "chromatin_bed",
-  "super_enhancers", "methylome",
+  "super_enhancers", "methylome", "gene_coordinates",
 ];
 
 async function getDuckDB() {
@@ -39,7 +39,7 @@ async function getDuckDB() {
           );
         } else if (table === "chromatin_bed") {
           await conn.run(
-            `CREATE VIEW ${table} AS SELECT *, "start" AS start_bp, "end" AS end_bp FROM read_parquet('${path}')`,
+            `CREATE VIEW ${table}_raw AS SELECT *, "start" AS start_bp, "end" AS end_bp FROM read_parquet('${path}')`,
           );
         } else if (table === "methylome") {
           await conn.run(
@@ -51,6 +51,37 @@ async function getDuckDB() {
           );
         }
       }
+      // ChromHMM state labels (from Son et al. 2023 Fig. 4A)
+      await conn.run(`CREATE TABLE chromatin_labels(state_number INT, state_label VARCHAR, state_full_name VARCHAR, state_category VARCHAR);
+        INSERT INTO chromatin_labels VALUES
+          (1,  'TssA',       'Active TSS',               'Promoter'),
+          (2,  'TssWk',      'Weak TSS',                 'Promoter'),
+          (3,  'TssAFlnk1',  'Flanking Active TSS 1',    'Promoter'),
+          (4,  'TssAFlnk2',  'Flanking Active TSS 2',    'Promoter'),
+          (5,  'EnhA',       'Active Enhancer',           'Enhancer'),
+          (6,  'EnhWk',      'Weak Enhancer',             'Enhancer'),
+          (7,  'EnhPd',      'Poised Enhancer',           'Enhancer'),
+          (8,  'TssEnhBiv',  'Bivalent TSS/Enhancer',     'Bivalent'),
+          (9,  'ReprP',      'Repressed Polycomb',        'Repressive'),
+          (10, 'Repr',       'Repressed',                 'Repressive'),
+          (11, 'ZNF/Rpts',   'ZNF Genes & Repeats',      'Other'),
+          (12, 'Het',        'Heterochromatin',            'Other'),
+          (13, 'Quies',      'Quiescent/Low',              'Other');`);
+
+      // Enriched chromatin views with functional labels
+      await conn.run(`CREATE VIEW chromatin_bed AS
+        SELECT r.tissue_code, r.chrom, r.start_bp, r.end_bp,
+          r.state_name, cl.state_label, cl.state_full_name, cl.state_category
+        FROM chromatin_bed_raw r
+        LEFT JOIN chromatin_labels cl ON TRY_CAST(r.state_name AS INT) = cl.state_number`);
+
+      await conn.run(`CREATE VIEW chromatin_states_labeled AS
+        SELECT cs.tissue_code, cs.state_name,
+          cl.state_label, cl.state_full_name, cl.state_category,
+          cs.segment_count, cs.total_bp
+        FROM chromatin_states cs
+        LEFT JOIN chromatin_labels cl ON TRY_CAST(cs.state_name AS INT) = cl.state_number`);
+
       // Unified gene annotation view — combines tissue- and species-specific
       await conn.run(`CREATE VIEW gene_annotations AS
         SELECT *, 'tissue' AS source FROM tissue_specific_genes
@@ -155,7 +186,70 @@ async function getDuckDB() {
         LEFT JOIN dmr ON t.tissue_code = dmr.tissue_code
         LEFT JOIN cs ON t.tissue_code = cs.tissue_code`);
 
-      console.log(`DuckDB: registered ${TABLES.length + 5} views`);
+      // Enriched gene annotations — GTF names fill gaps the paper's tables miss
+      await conn.run(`CREATE VIEW gene_names AS
+        SELECT
+          gc.gene_id, gc.chrom, gc.gene_start, gc.gene_end, gc.strand, gc.biotype,
+          COALESCE(ga."Gene name", gc.gene_name) AS gene_name,
+          ga."Human gene name" AS human_gene_name,
+          ga.k_cluster,
+          ga.source AS annotation_source
+        FROM gene_coordinates gc
+        LEFT JOIN gene_annotations ga ON gc.gene_id = ga.GeneID`);
+
+      // Pre-computed: which super enhancers overlap each gene? (tissue-specific)
+      await conn.run(`CREATE VIEW gene_enhancers AS
+        SELECT
+          gc.gene_id,
+          COALESCE(ga."Gene name", gc.gene_name) AS gene_name,
+          se.tissue_code,
+          gc.chrom,
+          gc.gene_start, gc.gene_end,
+          se.start_bp AS se_start, se.end_bp AS se_end,
+          (se.end_bp - se.start_bp) AS se_size_bp,
+          (LEAST(se.end_bp, gc.gene_end) - GREATEST(se.start_bp, gc.gene_start)) AS overlap_bp
+        FROM gene_coordinates gc
+        JOIN super_enhancers se
+          ON gc.chrom = se.chrom
+          AND gc.gene_start < se.end_bp
+          AND gc.gene_end > se.start_bp
+        LEFT JOIN gene_annotations ga ON gc.gene_id = ga.GeneID`);
+
+      // Pre-computed: chromatin state at each gene locus (tissue-specific)
+      await conn.run(`CREATE VIEW gene_chromatin AS
+        SELECT
+          gc.gene_id,
+          COALESCE(ga."Gene name", gc.gene_name) AS gene_name,
+          cb.tissue_code,
+          cb.state_label, cb.state_category,
+          gc.chrom,
+          SUM(LEAST(cb.end_bp, gc.gene_end) - GREATEST(cb.start_bp, gc.gene_start)) AS overlap_bp
+        FROM gene_coordinates gc
+        JOIN chromatin_bed cb
+          ON gc.chrom = cb.chrom
+          AND gc.gene_start < cb.end_bp
+          AND gc.gene_end > cb.start_bp
+        LEFT JOIN gene_annotations ga ON gc.gene_id = ga.GeneID
+        GROUP BY gc.gene_id, gc.gene_name, ga."Gene name", cb.tissue_code, cb.state_label, cb.state_category, gc.chrom`);
+
+      // Pre-computed: super enhancers overlapping chromatin states (tissue-specific)
+      await conn.run(`CREATE VIEW enhancer_chromatin AS
+        SELECT
+          se.tissue_code,
+          se.chrom,
+          se.start_bp AS se_start, se.end_bp AS se_end,
+          cb.state_label, cb.state_category,
+          SUM(LEAST(se.end_bp, cb.end_bp) - GREATEST(se.start_bp, cb.start_bp)) AS overlap_bp
+        FROM super_enhancers se
+        JOIN chromatin_bed cb
+          ON se.tissue_code = cb.tissue_code
+          AND se.chrom = cb.chrom
+          AND se.start_bp < cb.end_bp
+          AND se.end_bp > cb.start_bp
+        GROUP BY se.tissue_code, se.chrom, se.start_bp, se.end_bp, cb.state_label, cb.state_category`);
+
+      const viewCount = TABLES.length + 10;
+      console.log(`DuckDB: registered ${viewCount} views (incl. overlap views)`);
     } finally {
       conn.closeSync();
     }
@@ -239,8 +333,21 @@ app.post("/api/claude/v1/messages", async (req, res) => {
         res.setHeader(key, value);
       }
     }
-    const body = await upstream.text();
-    res.send(body);
+    // Stream SSE responses, buffer everything else
+    if (req.body.stream) {
+      const reader = upstream.body.getReader();
+      const pump = async () => {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) { res.end(); return; }
+          res.write(value);
+        }
+      };
+      pump().catch(() => res.end());
+    } else {
+      const body = await upstream.text();
+      res.send(body);
+    }
   } catch (err) {
     console.error("Claude relay error:", err.message);
     res.status(502).json({ error: `Relay error: ${err.message}` });

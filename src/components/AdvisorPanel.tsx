@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState } from "react";
-import type { AdvisorBlock, PendingToolCall } from "../lib/useAnalystAgent";
+import Markdown from "react-markdown";
+import type { AdvisorBlock, PendingToolCall } from "../lib/agent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 
 interface AdvisorPanelProps {
@@ -9,6 +10,8 @@ interface AdvisorPanelProps {
   needsKey: boolean;
   approveTool: () => void;
   feedbackPlot: (vote: "up" | "down") => void;
+  plotAction: (toolUseId: string, action: "retry" | "different" | "reject" | "keep_going") => void;
+  send: (text: string) => void;
   setApiKey: (key: string) => void;
 }
 
@@ -28,7 +31,7 @@ function renderToolBlock(
       {pending?.toolUseId === block.toolUseId && (
         <div className="advisor__sql-footer">
           <button
-            className="advisor__run-btn"
+            className="button advisor__run-btn"
             disabled={processing}
             onClick={() => approveTool()}
           >
@@ -73,9 +76,10 @@ function renderToolBlock(
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, setApiKey }: AdvisorPanelProps) {
+export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, plotAction, send, setApiKey }: AdvisorPanelProps) {
   const advisorRef = useRef<HTMLDivElement>(null);
   const [keyDraft, setKeyDraft] = useState("");
+  const [chatDraft, setChatDraft] = useState("");
 
   // Keep scrolled to bottom
   useEffect(() => {
@@ -114,7 +118,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
               onChange={(e) => setKeyDraft(e.target.value)}
               autoFocus
             />
-            <button type="submit" className="advisor__run-btn" disabled={!keyDraft.trim()}>
+            <button type="submit" className="button advisor__run-btn" disabled={!keyDraft.trim()}>
               Use Key
             </button>
           </form>
@@ -122,8 +126,10 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
       )}
       <div className="stack advisor__log">
         {blocks.map((block, i) =>
-          block.kind === "text" ? (
-            <div key={i} className="advisor__message">{block.content}</div>
+          block.kind === "user" ? (
+            <div key={i} className="advisor__user-message">{block.content}</div>
+          ) : block.kind === "text" ? (
+            <div key={i} className="advisor__message"><Markdown>{block.content}</Markdown></div>
           ) : block.kind === "note" ? (
             <div key={i} className="advisor__note">{block.content}</div>
           ) : block.kind === "plot" ? (
@@ -133,27 +139,29 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                 <summary className="advisor__sql-summary">SQL</summary>
                 <div className="advisor__sql-code">{block.sql}</div>
               </details>
-              <details className="advisor__sql-details" open>
-                <summary className="advisor__sql-summary">R</summary>
-                <pre className="advisor__plot-code">{block.code}</pre>
-              </details>
+              {block.code && (
+                <details className="advisor__sql-details">
+                  <summary className="advisor__sql-summary">R (illustrator)</summary>
+                  <pre className="advisor__plot-code">{block.code}</pre>
+                </details>
+              )}
               {block.status === "pending" && pending?.toolUseId === block.toolUseId && (
                 <div className="advisor__plot-feedback">
                   <button
-                    className="advisor__feedback-btn"
+                    className="button button--secondary advisor__feedback-btn"
                     data-vote="up"
                     disabled={processing}
                     onClick={() => feedbackPlot("up")}
                   >
-                    👍 Render
+                    Illustrate
                   </button>
                   <button
-                    className="advisor__feedback-btn"
+                    className="button button--secondary advisor__feedback-btn"
                     data-vote="down"
                     disabled={processing}
                     onClick={() => feedbackPlot("down")}
                   >
-                    👎 Skip
+                    Skip
                   </button>
                 </div>
               )}
@@ -167,12 +175,64 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                   <img src={block.imageUrl} alt={block.title} />
                 </div>
               )}
+              {block.status === "done" && block.imageUrl && block.feedback === "up" && (
+                <div className="advisor__plot-feedback">
+                  <button
+                    className="button button--secondary advisor__feedback-btn"
+                    data-vote="up"
+                    disabled={processing}
+                    onClick={() => plotAction(block.toolUseId, "keep_going")}
+                  >
+                    Keep going
+                  </button>
+                  <button
+                    className="button button--secondary advisor__feedback-btn"
+                    disabled={processing}
+                    onClick={() => plotAction(block.toolUseId, "retry")}
+                  >
+                    Try again
+                  </button>
+                  <button
+                    className="button button--secondary advisor__feedback-btn"
+                    disabled={processing}
+                    onClick={() => plotAction(block.toolUseId, "different")}
+                  >
+                    Different angle
+                  </button>
+                  <button
+                    className="button button--secondary advisor__feedback-btn"
+                    data-vote="down"
+                    disabled={processing}
+                    onClick={() => plotAction(block.toolUseId, "reject")}
+                  >
+                    Reject
+                  </button>
+                </div>
+              )}
               {block.status === "error" && block.error && (
                 <div className="advisor__sql-error">{block.error}</div>
               )}
-              {block.feedback && (
-                <div className="advisor__plot-verdict" data-vote={block.feedback}>
-                  {block.feedback === "up" ? "👍 Kept" : "👎 Revision needed"}
+              {block.status === "error" && (
+                <div className="advisor__plot-feedback">
+                  <button
+                    className="button button--secondary advisor__feedback-btn"
+                    disabled={processing}
+                    onClick={() => plotAction(block.toolUseId, "retry")}
+                  >
+                    Try again
+                  </button>
+                  <button
+                    className="button button--secondary advisor__feedback-btn"
+                    disabled={processing}
+                    onClick={() => plotAction(block.toolUseId, "different")}
+                  >
+                    Different angle
+                  </button>
+                </div>
+              )}
+              {block.feedback === "down" && (
+                <div className="advisor__plot-verdict" data-vote="down">
+                  Rejected
                 </div>
               )}
             </div>
@@ -196,38 +256,72 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
           </p>
         )}
       </div>
-      {blocks.length > 0 && (
-        <button
-          className="advisor__export-btn"
-          onClick={() => {
-            const lines = blocks.map((b) => {
-              if (b.kind === "text") return b.content;
-              if (b.kind === "note") return `[NOTE] ${b.content}`;
-              if (b.kind === "heatmap") {
-                let out = `[HEATMAP] ${b.title}\nReasoning: ${b.reasoning}\n\n-- SQL\n${b.sql}`;
-                if (b.data && b.columns) {
-                  const header = ["label", ...b.columns].join("\t");
-                  const rows = b.data.map((r) =>
-                    [r.label, ...b.columns!.map((c) => r.values[c])].join("\t"),
-                  );
-                  out += `\n\n-- Data (TSV)\n${header}\n${rows.join("\n")}`;
-                }
-                return out;
-              }
-              if (b.kind === "plot") return `[FIGURE] ${b.title}\n\n-- SQL\n${b.sql}\n\n-- R\n${b.code}`;
-              return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
-            });
-            const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
-            a.click();
-            URL.revokeObjectURL(a.href);
+      <div className="advisor__chat-bar">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (chatDraft.trim() && !processing) {
+              send(chatDraft.trim());
+              setChatDraft("");
+            }
           }}
+          className="advisor__chat-form"
         >
-          Export Transcript
-        </button>
-      )}
+          <input
+            type="text"
+            className="advisor__chat-input"
+            placeholder="Ask the biologist..."
+            value={chatDraft}
+            onChange={(e) => setChatDraft(e.target.value)}
+            disabled={processing || needsKey}
+          />
+          <button type="submit" className="button advisor__chat-send" disabled={processing || !chatDraft.trim()}>
+            Send
+          </button>
+        </form>
+        {blocks.length > 0 && (
+          <div className="advisor__quick-actions">
+            <button
+              className="button button--secondary advisor__quick-btn"
+              disabled={processing}
+              onClick={() => send("Wrap it up. Summarize your key findings and conclusions from this exploration session. What did you discover, what's most interesting, and what would you investigate next?")}
+            >
+              Wrap it up
+            </button>
+            <button
+              className="button button--secondary advisor__quick-btn"
+              onClick={() => {
+                const lines = blocks.map((b) => {
+                  if (b.kind === "text") return b.content;
+                  if (b.kind === "note") return `[NOTE] ${b.content}`;
+                  if (b.kind === "heatmap") {
+                    let out = `[HEATMAP] ${b.title}\nReasoning: ${b.reasoning}\n\n-- SQL\n${b.sql}`;
+                    if (b.data && b.columns) {
+                      const header = ["label", ...b.columns].join("\t");
+                      const rows = b.data.map((r) =>
+                        [r.label, ...b.columns!.map((c) => r.values[c])].join("\t"),
+                      );
+                      out += `\n\n-- Data (TSV)\n${header}\n${rows.join("\n")}`;
+                    }
+                    return out;
+                  }
+                  if (b.kind === "plot") return `[FIGURE] ${b.title}\n\n-- SQL\n${b.sql}${b.code ? `\n\n-- R (illustrator)\n${b.code}` : ""}`;
+                  if (b.kind === "user") return `[YOU] ${b.content}`;
+                  return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
+                });
+                const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
+                a.click();
+                URL.revokeObjectURL(a.href);
+              }}
+            >
+              Export
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

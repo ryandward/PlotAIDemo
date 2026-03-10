@@ -16,8 +16,10 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/claude/, ""),
           configure: (proxy) => {
-            proxy.on("proxyReq", (proxyReq) => {
-              proxyReq.setHeader("x-api-key", env.ANTHROPIC_API_KEY || "");
+            proxy.on("proxyReq", (proxyReq, req) => {
+              // Prefer client-supplied key over env var
+              const clientKey = req.headers["x-anthropic-key"] as string | undefined;
+              proxyReq.setHeader("x-api-key", clientKey || env.ANTHROPIC_API_KEY || "");
               proxyReq.setHeader("anthropic-version", "2023-06-01");
               proxyReq.setHeader("anthropic-dangerous-direct-browser-access", "true");
             });

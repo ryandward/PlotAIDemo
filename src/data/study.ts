@@ -19,7 +19,7 @@ export const TISSUE_NAMES: Record<TissueCode, string> = {
   KI: "Kidney",
   LI: "Liver",
   LU: "Lung",
-  MG: "Muscle",
+  MG: "Mammary Gland",
   OV: "Ovary",
   PA: "Pancreas",
   SP: "Spleen",
@@ -49,6 +49,16 @@ export const CHROMATIN_STATES = [
   { id: "E12", name: "Polycomb Repressed" },
   { id: "E13", name: "Quiescent" },
 ] as const;
+
+/**
+ * Column label height for rotated axis labels.
+ * height = longestLabel * charWidth * sin(angle) + padding
+ * Matches --col-angle: 60deg in semantics.css.
+ */
+const COL_ANGLE_RAD = (60 * Math.PI) / 180;
+const CHAR_WIDTH = 7; // approximate px per char at text-label size in font-code
+const longestTissue = Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b);
+export const COL_LABEL_HEIGHT = Math.ceil((longestTissue.length + 1) * CHAR_WIDTH * Math.sin(COL_ANGLE_RAD)) + 8;
 
 export const STUDY_STATS = {
   tissues: 11,

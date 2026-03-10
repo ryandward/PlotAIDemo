@@ -1,6 +1,6 @@
 import { useRef, useEffect } from "react";
 import { viridisColor, viridisTextColor, setupCanvas } from "../lib/canvas";
-import type { HeatmapBlock } from "../lib/useAnalystAgent";
+import type { HeatmapBlock } from "../lib/agent";
 
 const COL_HEADER_H = 56;
 const LABEL_PAD = 6;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TissueAtlas } from "./chapters/TissueAtlas";
 import { HistoneMarks } from "./chapters/HistoneMarks";
 import { ChromatinStates } from "./chapters/ChromatinStates";
@@ -6,7 +6,7 @@ import { VariantTracing } from "./chapters/VariantTracing";
 import { Conservation } from "./chapters/Conservation";
 import { RawData } from "./chapters/RawData";
 import { AdvisorPanel } from "./components/AdvisorPanel";
-import { useAnalystAgent } from "./lib/useAnalystAgent";
+import { useAnalystAgent } from "./lib/agent";
 import { query } from "./lib/db";
 
 function DBStatus() {
@@ -27,26 +27,134 @@ function DBStatus() {
   return null;
 }
 
+function NavBar({ activeSection }: { activeSection: string }) {
+  const navRef = useRef<HTMLElement>(null);
+  const clusterRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const [navZoom, setNavZoom] = useState(1);
+
+  useEffect(() => {
+    function measure() {
+      const nav = navRef.current;
+      const cluster = clusterRef.current;
+      if (!nav || !cluster) return;
+      // Use the nav's content box as available space (stable — not affected by cluster zoom)
+      const navStyle = getComputedStyle(nav);
+      const available = nav.clientWidth - parseFloat(navStyle.paddingLeft) - parseFloat(navStyle.paddingRight);
+      // Sum children's intrinsic widths + gaps to get true single-line width
+      const gap = parseFloat(getComputedStyle(cluster).columnGap) || 0;
+      let intrinsic = 0;
+      for (const child of cluster.children) {
+        intrinsic += (child as HTMLElement).scrollWidth;
+      }
+      intrinsic += gap * Math.max(0, cluster.children.length - 1);
+      const z = intrinsic > available ? available / intrinsic : 1;
+      setNavZoom(z);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  const updateIndicator = useCallback(() => {
+    const nav = navRef.current;
+    const indicator = indicatorRef.current;
+    if (!nav || !indicator || !activeSection) {
+      if (indicator) indicator.style.opacity = "0";
+      return;
+    }
+    const link = nav.querySelector(`[href="#${activeSection}"]`) as HTMLElement | null;
+    if (!link) return;
+    const navRect = nav.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    const pad = 4;
+    indicator.style.left = `${linkRect.left - navRect.left - pad}px`;
+    indicator.style.top = `${linkRect.top - navRect.top - pad}px`;
+    indicator.style.width = `${linkRect.width + pad * 2}px`;
+    indicator.style.height = `${linkRect.height + pad * 2}px`;
+    indicator.style.opacity = "1";
+  }, [activeSection, navZoom]);
+
+  useEffect(() => {
+    updateIndicator();
+  }, [updateIndicator]);
+
+  return (
+    <nav className="nav-header" ref={navRef}>
+      <div className="cluster" ref={clusterRef} style={{ zoom: navZoom < 1 ? navZoom : undefined } as React.CSSProperties}>
+        {SECTIONS.map((s) => (
+          <a
+            key={s.id}
+            className={`nav-link-chapter${activeSection === s.id ? " nav-link-chapter--active" : ""}`}
+            href={`#${s.id}`}
+            data-label={s.label}
+          >
+            {s.label}
+          </a>
+        ))}
+      </div>
+      <div className="nav-indicator" ref={indicatorRef} />
+    </nav>
+  );
+}
+
+const SECTIONS = [
+  { id: "atlas", label: "Expression" },
+  { id: "histones", label: "Histone Marks" },
+  { id: "chromatin", label: "Chromatin States" },
+  { id: "variants", label: "Disease Variants" },
+  { id: "conservation", label: "Conservation" },
+  { id: "data", label: "Raw Data" },
+] as const;
+
+function useActiveSection() {
+  const [active, setActive] = useState<string>("");
+  const ratios = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const els = SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
+    if (els.length === 0) return;
+
+    // Shrink the observation area so sections aren't "active" until they clear the nav
+    const navHeight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-height")) || 48;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          ratios.current[entry.target.id] = entry.intersectionRatio;
+        }
+        // Pick the section with the highest visible ratio
+        let best = "";
+        let bestRatio = 0;
+        for (const [id, ratio] of Object.entries(ratios.current)) {
+          if (ratio > bestRatio) {
+            best = id;
+            bestRatio = ratio;
+          }
+        }
+        if (best) setActive(best);
+      },
+      { rootMargin: `-${navHeight}px 0px 0px 0px`, threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] },
+    );
+
+    for (const el of els) observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return active;
+}
+
 export function Walkthrough() {
   const agent = useAnalystAgent();
+  const activeSection = useActiveSection();
 
   return (
     <>
-      <nav className="nav-header">
-        <div className="cluster">
-          <strong className="study-title">Son et al. 2023</strong>
-          <a className="nav-link-chapter" href="#atlas">Tissue Atlas</a>
-          <a className="nav-link-chapter" href="#histones">Histone Marks</a>
-          <a className="nav-link-chapter" href="#chromatin">Chromatin States</a>
-          <a className="nav-link-chapter" href="#variants">GWAS</a>
-          <a className="nav-link-chapter" href="#conservation">Conservation</a>
-          <a className="nav-link-chapter" href="#data">Raw Data</a>
-        </div>
-      </nav>
-
       <div className="walkthrough-layout">
-        <main className="center">
-          <DBStatus />
+        <div className="walkthrough-main">
+          <NavBar activeSection={activeSection} />
+          <main className="center">
+            <DBStatus />
 
           <section id="atlas" className="region">
             <TissueAtlas onAdvisorMessage={agent.send} />
@@ -68,10 +176,11 @@ export function Walkthrough() {
             <Conservation />
           </section>
 
-          <section id="data" className="region">
-            <RawData />
-          </section>
-        </main>
+            <section id="data" className="region">
+              <RawData />
+            </section>
+          </main>
+        </div>
 
         <AdvisorPanel
           blocks={agent.blocks}
@@ -80,6 +189,8 @@ export function Walkthrough() {
           needsKey={agent.needsKey}
           approveTool={agent.approveTool}
           feedbackPlot={agent.feedbackPlot}
+          plotAction={agent.plotAction}
+          send={agent.send}
           setApiKey={agent.setApiKey}
         />
       </div>
