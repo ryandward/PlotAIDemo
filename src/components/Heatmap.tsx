@@ -117,7 +117,9 @@ export function Heatmap({
   const activePanel = panels.find((p) => p.tab === activeTab) ?? panels[0];
   const legend = activePanel.legend;
 
-  useScrollSnap(tabGroupRef, activeTab);
+  const [snapTrigger, setSnapTrigger] = useState(0);
+  const requestSnap = useCallback(() => setSnapTrigger((n) => n + 1), []);
+  useScrollSnap(tabGroupRef, activeTab + "|" + snapTrigger);
 
   // Shrink frame to fit available width
   useEffect(() => {
@@ -146,7 +148,8 @@ export function Heatmap({
     >
       {header && <div className="canvas-frame__header">{header}</div>}
       {header && <hr />}
-      <div className="sidebar" style={{ gridTemplateColumns: "auto min-content" } as React.CSSProperties}>
+      {/* TODO: sidebar-width should be measured to match profiler canopy exactly */}
+      <div className="sidebar">
       {/* ── Left column: tab-group grid ── */}
       <div
         ref={tabGroupRef}
@@ -228,7 +231,7 @@ export function Heatmap({
         </div>
 
         {controls.map((ctrl) => (
-          <CanopyControl key={ctrl.label} control={ctrl} />
+          <CanopyControl key={ctrl.label} control={ctrl} onCommit={requestSnap} />
         ))}
 
         {hint && (
@@ -348,7 +351,7 @@ function HeatmapPanelView({ panel, cellsW, cols }: { panel: HeatmapPanel; cellsW
 
 // ── Canopy control renderer ──
 
-function CanopyControl({ control }: { control: HeatmapControl }) {
+function CanopyControl({ control, onCommit }: { control: HeatmapControl; onCommit: () => void }) {
   if (control.type === "select") {
     return (
       <div className="canopy__section">
@@ -356,7 +359,7 @@ function CanopyControl({ control }: { control: HeatmapControl }) {
         <select
           className="canopy__select"
           value={control.value}
-          onChange={(e) => control.onChange(e.target.value)}
+          onChange={(e) => { control.onChange(e.target.value); onCommit(); }}
         >
           {control.options.map((opt) => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -378,6 +381,7 @@ function CanopyControl({ control }: { control: HeatmapControl }) {
             step={control.step}
             value={control.value}
             onChange={(e) => control.onChange(Number(e.target.value))}
+            onPointerUp={onCommit}
           />
           <StableCounter className="canopy__param-value" value={control.display} reserve={control.reserve} />
         </div>

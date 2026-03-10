@@ -7,6 +7,7 @@
  */
 
 import profileJson from "./profile.json";
+import { TISSUE_NAMES, HISTONE_MARKS } from "./study";
 
 export interface ColumnProfile {
   type: string;
@@ -49,6 +50,15 @@ export function columnRange(table: string, column: string): [number, number] {
 }
 
 /** Compute log2(x+1) range across multiple columns of a table. */
+/**
+ * Longest row label across all plots — gene IDs, tissue names, mark names.
+ * Used by StableCounter reserve to align label columns site-wide.
+ */
+const _longestGene = longestValue("expression_wide", "gene_id");
+const _longestTissue = Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b, "");
+const _longestMark = HISTONE_MARKS.reduce((a: string, b) => a.length >= b.id.length ? a : b.id, "");
+export const LONGEST_ROW_LABEL = [_longestGene, _longestTissue, _longestMark].reduce((a, b) => a.length >= b.length ? a : b, "");
+
 export function logRange(table: string, columns: string[]): [number, number] {
   let lo = Infinity;
   let hi = -Infinity;

@@ -2,7 +2,7 @@ import { useRef, useEffect, useState, useMemo } from "react";
 import { StableCounter, TextSkeleton } from "stablekit.ts";
 import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
 import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS } from "../data/study";
-import { longestValue, logRange } from "../data/profile";
+import { longestValue, logRange, LONGEST_ROW_LABEL } from "../data/profile";
 import type { TissueCode } from "../data/study";
 import { heatmapColor, divergingColor } from "../lib/canvas";
 import { useQuery } from "../lib/useQuery";
@@ -15,9 +15,6 @@ const TISSUE_LABEL_H = 80;
 const MAX_GENES = 200;
 const MAX_ROWS = MAX_GENES;
 const LONGEST_GENE = longestValue("expression_wide", "gene_id");
-const LONGEST_TISSUE = Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b, "");
-// The grid's auto column must fit labels from ALL tab panels; pick the longest
-const LONGEST_ROW_LABEL = LONGEST_GENE.length >= LONGEST_TISSUE.length ? LONGEST_GENE : LONGEST_TISSUE;
 
 // ── Expression scale (log₂ FPKM) ──
 

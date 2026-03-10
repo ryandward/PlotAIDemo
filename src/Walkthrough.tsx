@@ -53,7 +53,7 @@ export function Walkthrough() {
           </section>
 
           <section id="histones" className="region">
-            <HistoneMarks />
+            <HistoneMarks onAdvisorMessage={agent.send} />
           </section>
 
           <section id="chromatin" className="region">
