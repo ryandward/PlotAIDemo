@@ -113,7 +113,8 @@ export function HistoneProfiler({
     }
   }, [activeTab, activePanel]);
 
-  // Shrink frame to fit available width
+  // Shrink frame to fit available width.
+  // scrollWidth is unaffected by CSS zoom (returns intrinsic width).
   useEffect(() => {
     const frame = frameRef.current;
     if (!frame) return;

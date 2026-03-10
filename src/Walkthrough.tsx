@@ -38,18 +38,16 @@ function NavBar({ activeSection }: { activeSection: string }) {
       const nav = navRef.current;
       const cluster = clusterRef.current;
       if (!nav || !cluster) return;
-      // Use the nav's content box as available space (stable — not affected by cluster zoom)
       const navStyle = getComputedStyle(nav);
       const available = nav.clientWidth - parseFloat(navStyle.paddingLeft) - parseFloat(navStyle.paddingRight);
-      // Sum children's intrinsic widths + gaps to get true single-line width
+      // scrollWidth is unaffected by CSS zoom — already the true intrinsic width
       const gap = parseFloat(getComputedStyle(cluster).columnGap) || 0;
       let intrinsic = 0;
       for (const child of cluster.children) {
         intrinsic += (child as HTMLElement).scrollWidth;
       }
       intrinsic += gap * Math.max(0, cluster.children.length - 1);
-      const z = intrinsic > available ? available / intrinsic : 1;
-      setNavZoom(z);
+      setNavZoom(intrinsic > available ? available / intrinsic : 1);
     }
     measure();
     window.addEventListener("resize", measure);
