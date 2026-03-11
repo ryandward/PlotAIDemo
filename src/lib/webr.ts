@@ -3,7 +3,11 @@
  * then renders ggplot code with a data frame into a PNG blob URL.
  */
 
+// Load webR entirely from CDN — Vite can't bundle the WASM/worker assets.
+// The npm "webr" package is kept only for types.
 import type { WebR as WebRType } from "webr";
+
+const WEBR_CDN = "https://webr.r-wasm.org/v0.5.8/webr.mjs";
 
 let instance: WebRType | null = null;
 let initPromise: Promise<WebRType> | null = null;
@@ -14,8 +18,9 @@ export type WebRStatus = (msg: string) => void;
 async function boot(onStatus?: WebRStatus): Promise<WebRType> {
   try {
     onStatus?.("Loading R runtime...");
-    const { WebR } = await import("webr");
-    const webR = new WebR({ baseUrl: "https://webr.r-wasm.org/v0.5.8/" });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { WebR } = await import(/* @vite-ignore */ WEBR_CDN) as any;
+    const webR: WebRType = new WebR();
     await webR.init();
 
     onStatus?.("Installing tidyverse (first time only)...");
