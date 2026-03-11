@@ -49,6 +49,8 @@ export async function renderGgplot(
   df: Record<string, unknown>[],
   code: string,
   onStatus?: WebRStatus,
+  width = 600,
+  height = 450,
 ): Promise<string> {
   const webR = await getWebR(onStatus);
   onStatus?.("Rendering plot...");
@@ -68,8 +70,8 @@ export async function renderGgplot(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       env: { df } as any,
       captureGraphics: {
-        width: 600,
-        height: 450,
+        width,
+        height,
         bg: "white",
       },
     });

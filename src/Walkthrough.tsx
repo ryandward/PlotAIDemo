@@ -188,6 +188,7 @@ export function Walkthrough() {
           approveTool={agent.approveTool}
           feedbackPlot={agent.feedbackPlot}
           plotAction={agent.plotAction}
+          reRenderPlot={agent.reRenderPlot}
           send={agent.send}
           setApiKey={agent.setApiKey}
         />

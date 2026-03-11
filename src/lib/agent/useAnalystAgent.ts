@@ -57,6 +57,12 @@ export function useAnalystAgent() {
   /** Call the Claude API (non-streaming). */
   const callClaude = useCallback(
     async (messages: ApiMessage[], retries = 0): Promise<ApiResponse> => {
+      // Opus does not support assistant prefill — ensure messages end with user
+      let safeMessages = messages;
+      if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
+        safeMessages = [...messages, { role: "user", content: "Continue." }];
+      }
+
       let res: Response;
       try {
         const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -68,7 +74,7 @@ export function useAnalystAgent() {
             model: "claude-opus-4-6",
             max_tokens: 16384,
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
-            messages,
+            messages: safeMessages,
             tools: ALL_TOOLS,
           }),
         });
@@ -677,11 +683,12 @@ export function useAnalystAgent() {
             { role: "assistant", content: reviewResponse.content },
           ]);
 
-          // Step 6: Render
+          // Step 6: Render — stash data + code so the plot can be re-rendered at any size
+          const plotData = rows as Record<string, unknown>[];
           updateBlocks((prev) =>
             prev.map((b) =>
               b.kind === "plot" && b.toolUseId === p.toolUseId
-                ? { ...b, code }
+                ? { ...b, code, data: plotData }
                 : b,
             ),
           );
@@ -801,6 +808,26 @@ export function useAnalystAgent() {
     send(messages[action]);
   }, [updateBlocks, send]);
 
+  /** Re-render a completed plot at a new pixel size (RStudio-style resize). */
+  const reRenderPlot = useCallback(async (toolUseId: string, width: number, height: number): Promise<void> => {
+    const block = blocksRef.current.find(
+      (b): b is import("./types").PlotBlock => b.kind === "plot" && b.toolUseId === toolUseId,
+    );
+    if (!block?.data || !block?.code) return;
+
+    const { renderGgplot } = await import("../webr");
+    const imageUrl = await renderGgplot(block.data, block.code, undefined, width, height);
+
+    // Revoke old blob URL
+    if (block.imageUrl) URL.revokeObjectURL(block.imageUrl);
+
+    updateBlocks((prev) =>
+      prev.map((b) =>
+        b.kind === "plot" && b.toolUseId === toolUseId ? { ...b, imageUrl } : b,
+      ),
+    );
+  }, [updateBlocks]);
+
   const setApiKey = useCallback((key: string) => {
     apiKeyRef.current = key;
     setNeedsKey(false);
@@ -818,5 +845,5 @@ export function useAnalystAgent() {
     }
   }, [runLoop]);
 
-  return { blocks, pending, processing, needsKey, send, approveTool, feedbackPlot, plotAction, setApiKey };
+  return { blocks, pending, processing, needsKey, send, approveTool, feedbackPlot, plotAction, reRenderPlot, setApiKey };
 }

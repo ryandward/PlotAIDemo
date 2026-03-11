@@ -132,11 +132,13 @@ export function sanitizeToolPairs(messages: ApiMessage[]): ApiMessage[] {
   const firstUser = msgs.findIndex((m) => m.role === "user");
   const final = firstUser > 0 ? msgs.slice(firstUser) : msgs;
 
-  return [
-    { role: "user", content: "[Earlier conversation trimmed to save context. Your notes still have key findings.]" },
-    { role: "assistant", content: [{ type: "text", text: "Understood — working from notes and recent context." }] },
-    ...final,
-  ];
+  // Prepend trim marker — but never let the array end with an assistant message
+  // (Opus does not support assistant prefill)
+  const marker: ApiMessage = { role: "user", content: "[Earlier conversation trimmed to save context. Your notes still have key findings.]" };
+  if (final.length === 0) return [marker];
+  if (final[0].role === "user") return [marker, ...final];
+  // final starts with assistant — need a bridge
+  return [marker, ...final];
 }
 
 /** Cap notes, evicting oldest. */

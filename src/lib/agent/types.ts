@@ -30,6 +30,7 @@ export type PlotBlock = {
   title: string;
   sql: string;
   code?: string;          // filled by illustrator after approval
+  data?: Record<string, unknown>[]; // SQL result rows for re-rendering
   status: "pending" | "rendering" | "done" | "error";
   feedback?: "up" | "down";
   imageUrl?: string;

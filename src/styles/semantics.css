@@ -961,9 +961,15 @@
   border-left: 1px solid var(--color-border-frosted);
 }
 
+/* Inline plot thumbnail — click to pop out */
 .advisor__plot-image {
+  position: relative;
   padding: var(--space-element);
   background: white;
+}
+
+.advisor__plot-image[data-can-pop] {
+  cursor: pointer;
 }
 
 .advisor__plot-image img {
@@ -971,6 +977,117 @@
   width: 100%;
   height: auto;
   border-radius: var(--radius-sm);
+}
+
+.advisor__plot-expand-hint {
+  position: absolute;
+  inset-block-end: var(--space-inline);
+  inset-inline-end: var(--space-inline);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: hsl(0 0% 0% / 0.55);
+  color: white;
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.advisor__plot-image[data-can-pop]:hover .advisor__plot-expand-hint {
+  opacity: 1;
+}
+
+/* ── Floating plot popout (portaled to body) ── */
+.plot-popout {
+  position: fixed;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-control);
+  box-shadow: 0 8px 32px hsl(0 0% 0% / 0.3), 0 0 0 1px hsl(0 0% 0% / 0.08);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.plot-popout__titlebar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-element);
+  padding: 4px 8px;
+  background: var(--color-surface-raised);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.plot-popout__titlebar:active { cursor: grabbing; }
+
+.plot-popout__title {
+  flex: 1;
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plot-popout__close {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.plot-popout__close:hover {
+  background: hsl(0 0% 50% / 0.15);
+  color: var(--color-text);
+}
+
+.plot-popout__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: white;
+  padding: 8px;
+}
+
+.plot-popout__body img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.plot-popout__rerender {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: hsl(0 0% 100% / 0.75);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+}
+
+.plot-popout__grip {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background:
+    linear-gradient(135deg, transparent 50%, var(--color-text-muted) 50%, var(--color-text-muted) 55%, transparent 55%),
+    linear-gradient(135deg, transparent 65%, var(--color-text-muted) 65%, var(--color-text-muted) 70%, transparent 70%),
+    linear-gradient(135deg, transparent 80%, var(--color-text-muted) 80%, var(--color-text-muted) 85%, transparent 85%);
 }
 
 .advisor__plot-verdict {

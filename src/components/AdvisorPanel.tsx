@@ -1,6 +1,7 @@
-import { useRef, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useRef, useEffect, useState, useCallback } from "react";
 import Markdown from "react-markdown";
-import type { AdvisorBlock, PendingToolCall } from "../lib/agent";
+import type { AdvisorBlock, PendingToolCall, PlotBlock } from "../lib/agent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 
 interface AdvisorPanelProps {
@@ -11,8 +12,126 @@ interface AdvisorPanelProps {
   approveTool: () => void;
   feedbackPlot: (vote: "up" | "down") => void;
   plotAction: (toolUseId: string, action: "retry" | "different" | "reject" | "keep_going") => void;
+  reRenderPlot: (toolUseId: string, width: number, height: number) => Promise<void>;
   send: (text: string) => void;
   setApiKey: (key: string) => void;
+}
+
+// ── Floating plot window (portaled to body, draggable + resizable) ──
+
+const PLOT_MIN_W = 300;
+const PLOT_MIN_H = 225;
+
+function PlotPopout({ block, reRenderPlot, onClose }: {
+  block: PlotBlock;
+  reRenderPlot: AdvisorPanelProps["reRenderPlot"];
+  onClose: () => void;
+}) {
+  const [pos, setPos] = useState(() => ({
+    x: Math.max(40, (window.innerWidth - 640) / 2),
+    y: Math.max(40, (window.innerHeight - 520) / 2),
+    w: 640, h: 480,
+  }));
+  const [rendering, setRendering] = useState(false);
+  const renderedSizeRef = useRef({ w: 600, h: 450 });
+  const debounceRef = useRef(0);
+
+  // Drag the title bar to move
+  const onDragStart = useCallback((e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX - pos.x;
+    const startY = e.clientY - pos.y;
+    const onMove = (ev: PointerEvent) =>
+      setPos((p) => ({ ...p, x: ev.clientX - startX, y: ev.clientY - startY }));
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, [pos.x, pos.y]);
+
+  // Drag the corner handle to resize
+  const onResizeStart = useCallback((e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startW = pos.w;
+    const startH = pos.h;
+    const onMove = (ev: PointerEvent) =>
+      setPos((p) => ({
+        ...p,
+        w: Math.max(PLOT_MIN_W, startW + ev.clientX - startX),
+        h: Math.max(PLOT_MIN_H, startH + ev.clientY - startY),
+      }));
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }, [pos.w, pos.h]);
+
+  // Re-render R plot when size stabilizes
+  useEffect(() => {
+    if (!block.data || !block.code) return;
+    // Content area = window minus title bar (~32px) and padding
+    const cw = Math.round(pos.w - 16);
+    const ch = Math.round(pos.h - 48);
+    if (cw < PLOT_MIN_W || ch < PLOT_MIN_H) return;
+    if (Math.abs(cw - renderedSizeRef.current.w) < 20 && Math.abs(ch - renderedSizeRef.current.h) < 20) return;
+
+    clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(async () => {
+      renderedSizeRef.current = { w: cw, h: ch };
+      setRendering(true);
+      try { await reRenderPlot(block.toolUseId, cw, ch); }
+      finally { setRendering(false); }
+    }, 400);
+
+    return () => clearTimeout(debounceRef.current);
+  }, [pos.w, pos.h, block.toolUseId, block.data, block.code, reRenderPlot]);
+
+  return createPortal(
+    <div
+      className="plot-popout"
+      style={{ left: pos.x, top: pos.y, width: pos.w, height: pos.h }}
+    >
+      <div className="plot-popout__titlebar" onPointerDown={onDragStart}>
+        <span className="plot-popout__title">{block.title}</span>
+        <button className="plot-popout__close" onClick={onClose}>&times;</button>
+      </div>
+      <div className="plot-popout__body">
+        <img src={block.imageUrl} alt={block.title} />
+        {rendering && <div className="plot-popout__rerender">Re-rendering…</div>}
+      </div>
+      <div className="plot-popout__grip" onPointerDown={onResizeStart} />
+    </div>,
+    document.body,
+  );
+}
+
+/** Inline thumbnail — click to pop out into floating window. */
+function PlotImage({ block, reRenderPlot }: { block: PlotBlock; reRenderPlot: AdvisorPanelProps["reRenderPlot"] }) {
+  const [popped, setPopped] = useState(false);
+  const canResize = !!block.data && !!block.code;
+
+  return (
+    <>
+      <div
+        className="advisor__plot-image"
+        data-can-pop={canResize || undefined}
+        onClick={() => canResize && setPopped(true)}
+      >
+        <img src={block.imageUrl} alt={block.title} />
+        {canResize && <span className="advisor__plot-expand-hint">Click to expand</span>}
+      </div>
+      {popped && (
+        <PlotPopout block={block} reRenderPlot={reRenderPlot} onClose={() => setPopped(false)} />
+      )}
+    </>
+  );
 }
 
 function renderToolBlock(
@@ -76,7 +195,7 @@ function renderToolBlock(
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, plotAction, send, setApiKey }: AdvisorPanelProps) {
+export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey }: AdvisorPanelProps) {
   const advisorRef = useRef<HTMLDivElement>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const [chatDraft, setChatDraft] = useState("");
@@ -171,9 +290,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                 </div>
               )}
               {block.imageUrl && (
-                <div className="advisor__plot-image">
-                  <img src={block.imageUrl} alt={block.title} />
-                </div>
+                <PlotImage block={block} reRenderPlot={reRenderPlot} />
               )}
               {block.status === "done" && block.imageUrl && block.feedback === "up" && (
                 <div className="advisor__plot-feedback">
