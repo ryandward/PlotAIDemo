@@ -54,7 +54,7 @@ export function useAnalystAgent() {
     });
   }, []);
 
-  /** Call the Claude API (non-streaming). */
+  /** Call the Claude API with streaming — text tokens appear in the UI in real time. */
   const callClaude = useCallback(
     async (messages: ApiMessage[], retries = 0): Promise<ApiResponse> => {
       // Opus does not support assistant prefill — ensure messages end with user
@@ -76,10 +76,10 @@ export function useAnalystAgent() {
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages: safeMessages,
             tools: ALL_TOOLS,
+            stream: true,
           }),
         });
       } catch (networkErr) {
-        // Network failure (ECONNRESET, DNS, timeout, etc.)
         if (retries < 2) {
           await new Promise((r) => setTimeout(r, 3000 * (retries + 1)));
           return callClaude(messages, retries + 1);
@@ -96,7 +96,6 @@ export function useAnalystAgent() {
         }
         const errText = await res.text();
 
-        // Detect orphaned tool_use/tool_result validation error — sanitize and retry
         if (res.status === 400 && errText.includes("tool_use") && retries < 1) {
           console.warn("Orphaned tool_use/tool_result detected — sanitizing history and retrying");
           const sanitized = sanitizeToolPairs(messages);
@@ -104,7 +103,6 @@ export function useAnalystAgent() {
           return callClaude(sanitized, retries + 1);
         }
 
-        // Flag billing/auth errors so the UI can prompt for a key
         if (res.status === 400 || res.status === 401) {
           try {
             const parsed = JSON.parse(errText);
@@ -118,9 +116,105 @@ export function useAnalystAgent() {
         throw new Error(friendlyApiError(res.status, errText));
       }
 
-      return res.json();
+      // ── Parse SSE stream ──────────────────────────────────────────────
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = "";
+      const contentBlocks: ApiContentBlock[] = [];
+      const toolJsonBuffers = new Map<number, string>();
+      let stopReason = "end_turn";
+
+      // Batched text streaming — one React update per animation frame
+      let streamingText = "";
+      let hasStreamingBlock = false;
+      let flushRaf = 0;
+
+      const flushText = () => {
+        flushRaf = 0;
+        if (!hasStreamingBlock) return;
+        const t = streamingText;
+        updateBlocks((prev) => {
+          for (let i = prev.length - 1; i >= 0; i--) {
+            if (prev[i].kind === "text") {
+              const updated = [...prev];
+              updated[i] = { kind: "text", content: t };
+              return updated;
+            }
+          }
+          return prev;
+        });
+      };
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+
+          const lines = sseBuffer.split("\n");
+          sseBuffer = lines.pop()!;
+
+          for (const line of lines) {
+            if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            let evt: any;
+            try { evt = JSON.parse(line.slice(6)); } catch { continue; }
+
+            switch (evt.type) {
+              case "content_block_start": {
+                const cb = evt.content_block;
+                if (cb.type === "text") {
+                  contentBlocks[evt.index] = { type: "text", text: "" };
+                  streamingText = "";
+                  hasStreamingBlock = true;
+                  updateBlocks((prev) => [...prev, { kind: "text", content: "" }]);
+                } else if (cb.type === "tool_use") {
+                  contentBlocks[evt.index] = { type: "tool_use", id: cb.id, name: cb.name, input: {} };
+                  toolJsonBuffers.set(evt.index, "");
+                }
+                break;
+              }
+              case "content_block_delta": {
+                if (evt.delta.type === "text_delta") {
+                  (contentBlocks[evt.index] as ApiTextContent).text += evt.delta.text;
+                  streamingText = (contentBlocks[evt.index] as ApiTextContent).text;
+                  if (!flushRaf) flushRaf = requestAnimationFrame(flushText);
+                } else if (evt.delta.type === "input_json_delta") {
+                  const buf = toolJsonBuffers.get(evt.index) ?? "";
+                  toolJsonBuffers.set(evt.index, buf + evt.delta.partial_json);
+                }
+                break;
+              }
+              case "content_block_stop": {
+                // Finalize tool input JSON
+                const json = toolJsonBuffers.get(evt.index);
+                if (json != null) {
+                  try { (contentBlocks[evt.index] as ApiToolUseContent).input = JSON.parse(json); }
+                  catch { /* bad JSON */ }
+                  toolJsonBuffers.delete(evt.index);
+                }
+                // Final text flush
+                if (hasStreamingBlock && contentBlocks[evt.index]?.type === "text") {
+                  if (flushRaf) { cancelAnimationFrame(flushRaf); flushRaf = 0; }
+                  flushText();
+                  hasStreamingBlock = false;
+                }
+                break;
+              }
+              case "message_delta": {
+                if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+                break;
+              }
+            }
+          }
+        }
+      } finally {
+        if (flushRaf) { cancelAnimationFrame(flushRaf); flushText(); }
+      }
+
+      return { content: contentBlocks, stop_reason: stopReason };
     },
-    [],
+    [updateBlocks],
   );
 
   /** Call the illustrator agent (stateless, one-shot). */
@@ -171,15 +265,9 @@ export function useAnalystAgent() {
     [],
   );
 
-  /** Process a Claude response: append blocks, handle tool_use. */
+  /** Process a Claude response: handle tool_use. Text is already streamed by callClaude. */
   const processResponse = useCallback(
     async (response: ApiResponse): Promise<void> => {
-      for (const block of response.content) {
-        if (block.type === "text") {
-          updateBlocks((prev) => [...prev, { kind: "text", content: block.text }]);
-        }
-      }
-
       // Check for tool use
       const toolUse = response.content.find(
         (b): b is ApiToolUseContent => b.type === "tool_use",
@@ -648,9 +736,7 @@ export function useAnalystAgent() {
             .join("\n")
             .trim();
 
-          if (reviewText) {
-            updateBlocks((prev) => [...prev, { kind: "text", content: reviewText }]);
-          }
+          // reviewText already streamed to UI by callClaude
 
           // Step 5: If biologist wants revision, give illustrator one more shot
           const reviseMatch = reviewText.match(/REVISE:\s*([\s\S]*)/i);
@@ -815,17 +901,27 @@ export function useAnalystAgent() {
     );
     if (!block?.data || !block?.code) return;
 
-    const { renderGgplot } = await import("../webr");
-    const imageUrl = await renderGgplot(block.data, block.code, undefined, width, height);
+    try {
+      const { renderGgplot } = await import("../webr");
+      const imageUrl = await renderGgplot(block.data, block.code, undefined, width, height);
 
-    // Revoke old blob URL
-    if (block.imageUrl) URL.revokeObjectURL(block.imageUrl);
+      if (block.imageUrl) URL.revokeObjectURL(block.imageUrl);
 
-    updateBlocks((prev) =>
-      prev.map((b) =>
-        b.kind === "plot" && b.toolUseId === toolUseId ? { ...b, imageUrl } : b,
-      ),
-    );
+      updateBlocks((prev) =>
+        prev.map((b) =>
+          b.kind === "plot" && b.toolUseId === toolUseId ? { ...b, imageUrl } : b,
+        ),
+      );
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      updateBlocks((prev) =>
+        prev.map((b) =>
+          b.kind === "plot" && b.toolUseId === toolUseId
+            ? { ...b, status: "error" as const, error: `Re-render failed: ${errMsg}` }
+            : b,
+        ),
+      );
+    }
   }, [updateBlocks]);
 
   const setApiKey = useCallback((key: string) => {

@@ -12,18 +12,26 @@ let initPromise: Promise<WebRType> | null = null;
 export type WebRStatus = (msg: string) => void;
 
 async function boot(onStatus?: WebRStatus): Promise<WebRType> {
-  onStatus?.("Loading R runtime...");
-  const { WebR } = await import("webr");
-  const webR = new WebR({ baseUrl: "https://webr.r-wasm.org/v0.5.8/" });
-  await webR.init();
+  try {
+    onStatus?.("Loading R runtime...");
+    const { WebR } = await import("webr");
+    const webR = new WebR({ baseUrl: "https://webr.r-wasm.org/v0.5.8/" });
+    await webR.init();
 
-  onStatus?.("Installing tidyverse (first time only)...");
-  await webR.installPackages(["tidyverse", "reshape2", "patchwork", "pheatmap", "ggrepel", "viridis"]);
+    onStatus?.("Installing tidyverse (first time only)...");
+    await webR.installPackages(["tidyverse", "reshape2", "patchwork", "pheatmap", "ggrepel", "viridis"]);
 
-  onStatus?.("Loading packages...");
-  await webR.evalRVoid("library(tidyverse); library(reshape2); library(patchwork); library(pheatmap); library(ggrepel); library(viridis)");
+    onStatus?.("Loading packages...");
+    await webR.evalRVoid("library(tidyverse); library(reshape2); library(patchwork); library(pheatmap); library(ggrepel); library(viridis)");
 
-  return webR;
+    return webR;
+  } catch (err) {
+    // Reset so next attempt retries from scratch
+    instance = null;
+    initPromise = null;
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`WebR failed to load: ${msg}`);
+  }
 }
 
 export async function getWebR(onStatus?: WebRStatus): Promise<WebRType> {
@@ -77,9 +85,12 @@ export async function renderGgplot(
     });
 
     if (capture.images.length === 0) {
-      // Check if there were R errors in output
-      const output = capture.output.map((o: { type: string; data: unknown }) => String(o.data ?? "")).join("\n");
-      throw new Error(output || "No plot produced");
+      // Surface R errors, warnings, and messages
+      const output = capture.output
+        .map((o: { type: string; data: unknown }) => `[${o.type}] ${String(o.data ?? "")}`)
+        .join("\n")
+        .trim();
+      throw new Error(output || "R produced no plot — check the code for errors.");
     }
 
     // Convert ImageBitmap to blob URL
