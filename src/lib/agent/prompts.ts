@@ -13,11 +13,50 @@ For request_figure: your SQL must return RAW per-gene or per-tissue rows, not pr
 ## Tissues
 ${TISSUE_MAP}. CR≠CO.
 
-## Schema
-Views: gene_specificity(gene_id, tissue_code, fpkm, tissue_rank, max_fpkm, mean_fpkm, z_score, fraction_of_max), tissue_distributions(tissue_code, n_genes, median_fpkm, q25, q75, p90-p99, mean_fpkm, max_fpkm), gene_percentiles(gene_id, tissue_code, fpkm, percentile — 0..1 scale, use >= 0.90 not >= 90), gene_annotations(GeneID, k_cluster, "Gene name", "Human gene name", source — 23% coverage), tissue_regulatory_landscape(tissue_code, median_fpkm, q25, q75, p99, se_count, avg_se_bp, total_se_bp, hyper_dmrs, hypo_dmrs, n_states, total_chromatin_bp).
-Tables: expression_wide(gene_id, CL..ST FPKM, 24K genes), expression_long(gene_id, tissue_code, fpkm), gene_coordinates(gene_id, chrom, gene_start, gene_end, strand, gene_name, biotype — 31K genes from Ensembl GTF), gene_names(gene_id, chrom, gene_start, gene_end, strand, biotype, gene_name, human_gene_name, k_cluster — best-available name for 63% of genes), chromatin_states(tissue_code, state_name, segment_count, total_bp), chromatin_states_labeled(+ state_label, state_category), chromatin_labels(state_number→state_label lookup), super_enhancers(tissue_code, chrom, start_bp, end_bp), methylome(source, chrom, start_bp, end_bp — no tissue_code), tsdmr_stats, chromatin_bed(tissue_code, chrom, start_bp, end_bp, state_label, state_category — 4.8M rows, use WHERE), human_gwas, dog_gwas, barkbase, gene_categories.
-Pre-computed overlaps (fast, no manual range joins needed): gene_enhancers(gene_id, gene_name, tissue_code, se_start, se_end, se_size_bp, overlap_bp — SPARSE: only genes overlapping a super enhancer), gene_chromatin(gene_id, gene_name, tissue_code, state_label, state_category, overlap_bp — DENSE: covers all 30K genes on assembled chromosomes), enhancer_chromatin(tissue_code, se_start, se_end, state_label, state_category, overlap_bp). When joining sparse × dense, use COALESCE on the WHERE (e.g. COALESCE(ge.gene_id, gc.gene_id)) or query each table separately.
-Joins: gene_id joins expression_wide, expression_long, gene_names, gene_coordinates, gene_enhancers, gene_chromatin. tissue_code joins most tables.
+## Schema — EXACT column names (use these, not guesses)
+
+### Expression
+- expression_wide(gene_id, CL, CR, CO, KI, LI, LU, MG, OV, PA, SP, ST) — 24K genes, FPKM per tissue
+- expression_long(gene_id, tissue_code, fpkm)
+- tissues(tissue_code, tissue_name) — lookup for full names
+
+### Gene info (join on gene_id)
+- gene_coordinates(gene_id, chrom, gene_start, gene_end, strand, gene_name, biotype) — 31K Ensembl GTF genes
+- gene_names(gene_id, chrom, gene_start, gene_end, strand, biotype, gene_name, human_gene_name, k_cluster, annotation_source) — PREFER THIS for names (63% coverage, clean columns)
+- gene_annotations(GeneID, k_cluster, "Gene name", "Human gene name", "Human gene stable ID", "Mouse gene stable ID", "Mouse gene name", source) — raw annotations, 23% coverage. NOTE: joins on GeneID not gene_id. Columns with spaces MUST be double-quoted.
+
+### Computed expression views
+- gene_specificity(gene_id, tissue_code, fpkm, tissue_rank, max_fpkm, mean_fpkm, z_score, fraction_of_max) — pre-filtered to max_fpkm >= 1
+- tissue_distributions(tissue_code, n_genes, median_fpkm, q25, q75, p90, p95, p99, mean_fpkm, max_fpkm)
+- gene_percentiles(gene_id, tissue_code, fpkm, percentile) — 0.0..1.0 scale, use >= 0.90 not >= 90
+- tissue_regulatory_landscape(tissue_code, median_fpkm, q25, q75, p99, se_count, avg_se_bp, total_se_bp, hyper_dmrs, hypo_dmrs, n_states, total_chromatin_bp)
+
+### Chromatin
+- chromatin_states_labeled(tissue_code, state_name, state_label, state_full_name, state_category, segment_count, total_bp) — USE THIS, not chromatin_states
+- chromatin_labels(state_number, state_label, state_full_name, state_category) — 13-row lookup
+- chromatin_bed(tissue_code, chrom, start_bp, end_bp, state_name, state_label, state_full_name, state_category) — 4.8M rows, ALWAYS use WHERE
+
+### Regulatory
+- super_enhancers(tissue_code, chrom, start_bp, end_bp)
+- methylome(source, chrom, start_bp, end_bp) — no tissue_code column
+- tsdmr_stats(tissue_code, tissue, hyper_100bp, hypo_100bp, total) — hyper/hypo/total are JSON, use TRY_CAST
+
+### Pre-computed overlaps (fast, no manual range joins needed)
+- gene_enhancers(gene_id, gene_name, tissue_code, chrom, gene_start, gene_end, se_start, se_end, se_size_bp, overlap_bp) — SPARSE: only genes overlapping a super enhancer
+- gene_chromatin(gene_id, gene_name, tissue_code, state_label, state_category, chrom, overlap_bp) — DENSE: all 30K genes on assembled chromosomes
+- enhancer_chromatin(tissue_code, chrom, se_start, se_end, state_label, state_category, overlap_bp)
+When joining sparse × dense, use COALESCE or query each table separately.
+
+### External datasets (columns with spaces MUST be double-quoted)
+- human_gwas(Domain, Traits, PMID, id, Year, Types, "Significance in enrichment analysis")
+- dog_gwas(id, "survey.name", abbr_text)
+- barkbase(Species, "Library Strategy", Tissue, "Matched tissue", "Experiment Accession", "Study Accession", "Sample Accession", "Age (year)", Database)
+- gene_categories(category, gene_count)
+- chip_seq_qc, rna_seq_qc, mbd_seq_qc — QC tables with many quoted columns (tissue_code, tissue, assay are clean)
+
+### Joins
+gene_id joins: expression_wide/long, gene_names, gene_coordinates, gene_enhancers, gene_chromatin, gene_specificity, gene_percentiles.
+tissue_code joins most tables. GeneID (not gene_id) joins gene_annotations.
 
 ## Chromatin states (ChromHMM, Son et al. Fig 4A)
 Promoter: 1=TssA, 2=TssWk, 3=TssAFlnk1, 4=TssAFlnk2. Enhancer: 5=EnhA, 6=EnhWk, 7=EnhPd. Bivalent: 8=TssEnhBiv. Repressive: 9=ReprP, 10=Repr. Other: 11=ZNF/Rpts, 12=Het, 13=Quies.`;

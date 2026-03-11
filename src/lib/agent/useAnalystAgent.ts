@@ -65,7 +65,7 @@ export function useAnalystAgent() {
           method: "POST",
           headers,
           body: JSON.stringify({
-            model: "claude-sonnet-4-20250514",
+            model: "claude-opus-4-6",
             max_tokens: 16384,
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages,
@@ -131,7 +131,7 @@ export function useAnalystAgent() {
         method: "POST",
         headers: hdrs,
         body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
+          model: "claude-opus-4-6",
           max_tokens: 4096,
           system: ILLUSTRATOR_PROMPT,
           messages: [{
