@@ -9,8 +9,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake pkg-config && \
     rm -rf /var/lib/apt/lists/*
 
-# R packages for figure rendering (bump comment to bust cache: v2)
-RUN Rscript -e "install.packages(c('arrow','ggpubr','ggrepel','ggridges','ggsignif','pheatmap','reshape2','tidyverse','viridis'), repos='https://cloud.r-project.org')"
+RUN Rscript -e "\
+  pkgs <- c('arrow','ggpubr','ggrepel','ggridges','ggsignif','pheatmap','reshape2','tidyverse','viridis'); \
+  install.packages(pkgs, repos='https://cloud.r-project.org'); \
+  missing <- pkgs[!sapply(pkgs, requireNamespace, quietly=TRUE)]; \
+  if (length(missing)) stop('Failed to install: ', paste(missing, collapse=', '))"
 
 ### Stage 2: Build the frontend ────────────────────────────────────
 FROM node:22-slim AS builder
