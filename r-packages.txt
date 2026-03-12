@@ -4,6 +4,5 @@ ggrepel
 ggridges
 ggsignif
 pheatmap
-reshape2
 tidyverse
 viridis

@@ -1,5 +1,5 @@
 ### Stage 1: R environment (only rebuilds when package list changes) ─
-FROM rocker/r-ver:4.4.0 AS r-env
+FROM rocker/r-ver:4.5.0 AS r-env
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libcurl4-openssl-dev libssl-dev libxml2-dev \
