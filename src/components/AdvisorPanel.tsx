@@ -270,7 +270,6 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                   <button
                     className="button button--secondary advisor__feedback-btn"
                     data-vote="up"
-                    disabled={processing}
                     onClick={() => feedbackPlot("up")}
                   >
                     Illustrate
@@ -278,7 +277,6 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                   <button
                     className="button button--secondary advisor__feedback-btn"
                     data-vote="down"
-                    disabled={processing}
                     onClick={() => feedbackPlot("down")}
                   >
                     Skip
@@ -298,21 +296,18 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                   <button
                     className="button button--secondary advisor__feedback-btn"
                     data-vote="up"
-                    disabled={processing}
                     onClick={() => plotAction(block.toolUseId, "keep_going")}
                   >
                     Keep going
                   </button>
                   <button
                     className="button button--secondary advisor__feedback-btn"
-                    disabled={processing}
                     onClick={() => plotAction(block.toolUseId, "retry")}
                   >
                     Try again
                   </button>
                   <button
                     className="button button--secondary advisor__feedback-btn"
-                    disabled={processing}
                     onClick={() => plotAction(block.toolUseId, "different")}
                   >
                     Different angle
@@ -320,7 +315,6 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                   <button
                     className="button button--secondary advisor__feedback-btn"
                     data-vote="down"
-                    disabled={processing}
                     onClick={() => plotAction(block.toolUseId, "reject")}
                   >
                     Reject
@@ -334,14 +328,12 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                 <div className="advisor__plot-feedback">
                   <button
                     className="button button--secondary advisor__feedback-btn"
-                    disabled={processing}
                     onClick={() => plotAction(block.toolUseId, "retry")}
                   >
                     Try again
                   </button>
                   <button
                     className="button button--secondary advisor__feedback-btn"
-                    disabled={processing}
                     onClick={() => plotAction(block.toolUseId, "different")}
                   >
                     Different angle
@@ -420,7 +412,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (chatDraft.trim() && !processing) {
+            if (chatDraft.trim()) {
               send(chatDraft.trim());
               setChatDraft("");
             }
@@ -433,9 +425,9 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
             placeholder="Ask the biologist..."
             value={chatDraft}
             onChange={(e) => setChatDraft(e.target.value)}
-            disabled={processing || needsKey}
+            disabled={needsKey}
           />
-          <button type="submit" className="button advisor__chat-send" disabled={processing || !chatDraft.trim()}>
+          <button type="submit" className="button advisor__chat-send" disabled={needsKey || !chatDraft.trim()}>
             Send
           </button>
         </form>
@@ -443,7 +435,6 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
           <div className="advisor__quick-actions">
             <button
               className="button button--secondary advisor__quick-btn"
-              disabled={processing}
               onClick={() => send("Wrap it up. Summarize your key findings and conclusions from this exploration session. What did you discover, what's most interesting, and what would you investigate next?")}
             >
               Wrap it up

@@ -519,15 +519,20 @@ export function useAnalystAgent() {
     (text: string) => {
       queueRef.current.push(text);
 
-      if (pendingRef.current && !processingRef.current) {
+      // If waiting for tool approval, cancel it and drain immediately
+      if (pendingRef.current) {
         cancelPending();
         drainQueue();
         return;
       }
 
-      if (!processingRef.current && !pendingRef.current) {
+      // If idle, start draining
+      if (!processingRef.current) {
         drainQueue();
       }
+      // If processing, the message sits in the queue. drainQueue's while loop
+      // will pick it up after the current runLoop() resolves — no explicit
+      // signal needed because drainQueue already loops over queueRef.
     },
     [drainQueue, cancelPending],
   );
