@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake pkg-config && \
     rm -rf /var/lib/apt/lists/*
 
-RUN Rscript -e "install.packages(c('tidyverse','reshape2','pheatmap','ggrepel','ggridges','viridis','ggpubr','ggsignif','arrow'), repos='https://cloud.r-project.org')"
+# R packages for figure rendering (bump comment to bust cache: v2)
+RUN Rscript -e "install.packages(c('arrow','ggpubr','ggrepel','ggridges','ggsignif','pheatmap','reshape2','tidyverse','viridis'), repos='https://cloud.r-project.org')"
 
 ### Stage 2: Build the frontend ────────────────────────────────────
 FROM node:22-slim AS builder
