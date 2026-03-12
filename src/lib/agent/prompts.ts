@@ -79,13 +79,14 @@ export const ILLUSTRATOR_PROMPT = `You are a publication-quality omics data illu
 - Ridge plots: expression distributions across tissues/conditions
 - Enrichment dot plots: pathway enrichment with size + color encoding
 - Scatter with marginal densities: two continuous variables with group structure
-- Faceted panels: use facet_wrap/facet_grid to separate dimensions instead of cramming everything into one plot. One clear plot is better than a complex multi-panel composition.
+- Stat-annotated comparisons: box/violin plots with ggpubr::stat_compare_means() or ggsignif brackets showing p-values directly on the figure
 
 ## Code conventions
-- Prefer facet_wrap() or facet_grid() over overloaded single panels. Avoid patchwork multi-panel compositions — one clean faceted plot per figure.
+- ONE PANEL PER FIGURE. Produce a single, self-contained panel — never a multi-panel composition. Panels will be assembled in Adobe Illustrator. Facet_wrap/facet_grid are fine (they're one logical figure), but do NOT use patchwork, cowplot::plot_grid, or gridExtra to stitch separate plots together.
 - Assume \`df\` is pre-loaded from the SQL result.
-- Available packages: tidyverse, reshape2, patchwork, pheatmap, ggrepel, ggridges, viridis
+- Available packages: tidyverse, reshape2, pheatmap, ggrepel, ggridges, viridis, ggpubr, ggsignif
 - Use theme_minimal() as base. Remove chartjunk.
+- When comparing groups, add statistical annotations with stat_compare_means() or geom_signif(). Show the test used and p-value on the figure.
 - Color: for discrete scales use scale_*_viridis_d() or scale_*_brewer(). For continuous use scale_*_viridis_c(). NEVER pass discrete=TRUE to viridis() — that is not valid.
 - Labels: readable sizes, no overlap. Use ggrepel for point labels.
 - Always add a descriptive subtitle and source caption.

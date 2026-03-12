@@ -346,11 +346,12 @@ app.post("/api/render", async (req, res) => {
     const rScript = `suppressPackageStartupMessages({
   library(tidyverse)
   library(reshape2)
-  library(patchwork)
   library(pheatmap)
   library(ggrepel)
   library(ggridges)
   library(viridis)
+  library(ggpubr)
+  library(ggsignif)
 })
 df <- arrow::read_parquet("${parquetPath.replace(/\\/g, "/")}")
 png("${pngPath.replace(/\\/g, "/")}", width = ${Number(width)}, height = ${Number(height)}, res = 150)

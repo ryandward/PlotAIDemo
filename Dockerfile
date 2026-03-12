@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 
 # Pre-install R packages (cached layer — slow but one-time)
-RUN Rscript -e "install.packages(c('tidyverse','reshape2','patchwork','pheatmap','ggrepel','ggridges','viridis','arrow'), repos='https://cloud.r-project.org')"
+RUN Rscript -e "install.packages(c('tidyverse','reshape2','pheatmap','ggrepel','ggridges','viridis','ggpubr','ggsignif','arrow'), repos='https://cloud.r-project.org')"
 
 WORKDIR /app
 
