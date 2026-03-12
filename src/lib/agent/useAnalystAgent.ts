@@ -5,8 +5,8 @@
  * directly. Tool dispatch is handled by a registry of handlers — each
  * tool is a self-contained file in ./handlers/.
  *
- * Message history is managed by HistoryManager which validates the
- * Anthropic state machine invariants on every API call.
+ * Message history is sanitized by a pure functional pipeline
+ * (historySanitizer) on every mutation and before every API call.
  */
 
 import { useRef, useState, useCallback } from "react";
@@ -16,13 +16,15 @@ import type {
   AdvisorBlock,
   PlotBlock,
   PendingToolCall,
+  ApiMessage,
   ApiTextContent,
   ApiToolUseContent,
+  ApiToolResultContent,
   ApiContentBlock,
   ApiResponse,
 } from "./types";
 
-import { HistoryManager } from "./history";
+import { sanitizeHistory } from "./historySanitizer";
 import type { ToolContext } from "./handlers";
 import { getHandler } from "./handlers";
 import { ALL_TOOLS } from "./tools";
@@ -34,15 +36,43 @@ import {
   friendlyApiError,
 } from "./utils";
 
+// ── Message construction helpers ─────────────────────────────────────
+
+const MAX_TOOL_RESULT_CHARS = 12_000;
+
+/** Build a tool_result user message, truncating oversized content. */
+function toolResultMsg(
+  toolUseId: string,
+  content: string,
+  isError?: boolean,
+): ApiMessage {
+  let body = content;
+  if (content.length > MAX_TOOL_RESULT_CHARS) {
+    body =
+      content.slice(0, MAX_TOOL_RESULT_CHARS) +
+      `\n\n[Truncated — ${content.length} chars total. Use write_note to save key findings.]`;
+  }
+  const block: ApiToolResultContent = {
+    type: "tool_result",
+    tool_use_id: toolUseId,
+    content: body,
+  };
+  if (isError) block.is_error = true;
+  return { role: "user", content: [block] };
+}
+
 // ── The hook ────────────────────────────────────────────────────────
 
 export function useAnalystAgent() {
   const [blocks, setBlocks] = useState<AdvisorBlock[]>([]);
+  const [messages, setMessages] = useState<ApiMessage[]>([]);
   const [pending, setPending] = useState<PendingToolCall | null>(null);
   const [processing, setProcessing] = useState(false);
   const [needsKey, setNeedsKey] = useState(false);
 
-  const history = useRef(new HistoryManager()).current;
+  // messagesRef mirrors useState for async reads (avoids stale closures).
+  // Source of truth is `messages` state; this ref is a read cache only.
+  const messagesRef = useRef<ApiMessage[]>([]);
   const queueRef = useRef<string[]>([]);
   const processingRef = useRef(false);
   const blocksRef = useRef<AdvisorBlock[]>([]);
@@ -65,11 +95,23 @@ export function useAnalystAgent() {
     [],
   );
 
+  // ── History helpers (sanitizer runs on every mutation) ─────────────
+
+  /** Append one or more messages, running the sanitizer on the full history. */
+  const appendToHistory = useCallback((...newMsgs: ApiMessage[]) => {
+    setMessages((prev) => {
+      const next = sanitizeHistory([...prev, ...newMsgs]);
+      messagesRef.current = next;
+      return next;
+    });
+  }, []);
+
   // ── Claude API (streaming) ──────────────────────────────────────────
 
   const callClaude = useCallback(
     async (retries = 0): Promise<ApiResponse> => {
-      const messages = history.getMessages();
+      // Pre-flight: sanitize current history for the API payload
+      const safePayload = sanitizeHistory(messagesRef.current);
 
       let res: Response;
       try {
@@ -82,7 +124,7 @@ export function useAnalystAgent() {
             model: "claude-opus-4-6",
             max_tokens: 16384,
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
-            messages,
+            messages: safePayload,
             tools: ALL_TOOLS,
             stream: true,
           }),
@@ -105,8 +147,7 @@ export function useAnalystAgent() {
         const errText = await res.text();
 
         if (res.status === 400 && errText.includes("tool_use") && retries < 1) {
-          // History was already sanitized by getMessages() — log timeline and retry once
-          console.warn("[HistoryManager] API rejected history. Timeline:\n" + history.timeline());
+          console.warn("[sanitizeHistory] API rejected payload — retrying", safePayload.length, "messages");
           return callClaude(retries + 1);
         }
 
@@ -233,7 +274,7 @@ export function useAnalystAgent() {
 
       return { content: contentBlocks, stop_reason: stopReason };
     },
-    [updateBlocks, history],
+    [updateBlocks],
   );
 
   // ── Illustrator agent (stateless, one-shot) ─────────────────────────
@@ -360,17 +401,15 @@ export function useAnalystAgent() {
       );
 
       if (!toolUse || response.stop_reason !== "tool_use") {
-        history.pushAssistant(response.content);
+        appendToHistory({ role: "assistant", content: response.content });
         return;
       }
 
       const handler = getHandler(toolUse.name);
       if (!handler) {
-        history.pushAssistantThenResult(
-          response.content,
-          toolUse.id,
-          `Unknown tool: ${toolUse.name}`,
-          true,
+        appendToHistory(
+          { role: "assistant", content: response.content },
+          toolResultMsg(toolUse.id, `Unknown tool: ${toolUse.name}`, true),
         );
         await continueLoop();
         return;
@@ -382,7 +421,10 @@ export function useAnalystAgent() {
       if (handler.type === "auto") {
         const { block, result } = await handler.handle(toolUse, ctx);
         if (block) updateBlocks((prev) => [...prev, block]);
-        history.pushAssistantThenResult(response.content, toolUse.id, result);
+        appendToHistory(
+          { role: "assistant", content: response.content },
+          toolResultMsg(toolUse.id, result),
+        );
         await continueLoop();
         return;
       }
@@ -392,11 +434,9 @@ export function useAnalystAgent() {
         const intercepted = handler.intercept(toolUse, ctx);
         if (intercepted) {
           updateBlocks((prev) => [...prev, intercepted.block]);
-          history.pushAssistantThenResult(
-            response.content,
-            toolUse.id,
-            intercepted.toolResult,
-            intercepted.isError,
+          appendToHistory(
+            { role: "assistant", content: response.content },
+            toolResultMsg(toolUse.id, intercepted.toolResult, intercepted.isError),
           );
           await continueLoop();
           return;
@@ -412,9 +452,9 @@ export function useAnalystAgent() {
       setPending(pendingCall);
 
       // Push assistant message but NOT the tool_result — that comes after approval
-      history.pushAssistant(response.content);
+      appendToHistory({ role: "assistant", content: response.content });
     },
-    [updateBlocks, buildToolContext, continueLoop, history],
+    [updateBlocks, buildToolContext, continueLoop, appendToHistory],
   );
 
   processResponseRef.current = processResponse;
@@ -444,7 +484,7 @@ export function useAnalystAgent() {
     while (queueRef.current.length > 0) {
       const text = queueRef.current.shift()!;
       updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
-      history.pushUser(text);
+      appendToHistory({ role: "user", content: text });
 
       await runLoop();
 
@@ -453,7 +493,7 @@ export function useAnalystAgent() {
 
     processingRef.current = false;
     setProcessing(false);
-  }, [runLoop, updateBlocks, history]);
+  }, [runLoop, updateBlocks, appendToHistory]);
 
   const cancelPending = useCallback(() => {
     const p = pendingRef.current;
@@ -467,14 +507,13 @@ export function useAnalystAgent() {
       ),
     );
 
-    history.pushToolResult(
-      p.toolUseId,
-      "Query cancelled — new data just came in. Respond to the new parameters instead.",
+    appendToHistory(
+      toolResultMsg(p.toolUseId, "Query cancelled — new data just came in. Respond to the new parameters instead."),
     );
 
     pendingRef.current = null;
     setPending(null);
-  }, [updateBlocks, history]);
+  }, [updateBlocks, appendToHistory]);
 
   const send = useCallback(
     (text: string) => {
@@ -535,13 +574,13 @@ export function useAnalystAgent() {
     if (handler.vizTracking === "viz") sqlSinceVizRef.current = 0;
     else sqlSinceVizRef.current++;
 
-    history.pushToolResult(p.toolUseId, toolResult);
+    appendToHistory(toolResultMsg(p.toolUseId, toolResult));
     await continueLoop();
 
     processingRef.current = false;
     setProcessing(false);
     drainQueue();
-  }, [continueLoop, updateBlocks, buildToolContext, drainQueue, history]);
+  }, [continueLoop, updateBlocks, buildToolContext, drainQueue, appendToHistory]);
 
   // ── Figure voting (vote tools) ──────────────────────────────────────
 
@@ -579,21 +618,21 @@ export function useAnalystAgent() {
         );
       }
 
-      history.pushToolResult(p.toolUseId, toolResult);
+      appendToHistory(toolResultMsg(p.toolUseId, toolResult));
       await continueLoop();
 
       processingRef.current = false;
       setProcessing(false);
       drainQueue();
     },
-    [continueLoop, updateBlocks, buildToolContext, drainQueue, history],
+    [continueLoop, updateBlocks, buildToolContext, drainQueue, appendToHistory],
   );
 
   // ── Post-render plot actions ────────────────────────────────────────
 
   const plotAction = useCallback(
     (toolUseId: string, action: "retry" | "different" | "reject" | "keep_going") => {
-      const messages: Record<string, string> = {
+      const actionMessages: Record<string, string> = {
         retry:
           "The last figure had rendering issues or looked wrong. Try the SAME biological question again with request_figure — same data, but the illustrator should try cleaner R code.",
         different:
@@ -614,7 +653,7 @@ export function useAnalystAgent() {
         );
       }
 
-      send(messages[action]);
+      send(actionMessages[action]);
     },
     [updateBlocks, send],
   );
@@ -661,7 +700,7 @@ export function useAnalystAgent() {
       setNeedsKey(false);
       queueRef.current = [];
 
-      if (history.length > 0) {
+      if (messagesRef.current.length > 0) {
         processingRef.current = true;
         setProcessing(true);
         runLoop().then(() => {
@@ -670,7 +709,7 @@ export function useAnalystAgent() {
         });
       }
     },
-    [runLoop, history],
+    [runLoop],
   );
 
   return {
