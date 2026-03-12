@@ -20,6 +20,7 @@ import type {
 } from "./types";
 
 const MAX_MESSAGES = 30;
+const MAX_TOOL_RESULT_CHARS = 12_000; // ~3K tokens — keeps context budget reasonable
 const TRIM_MARKER = "[Earlier conversation trimmed to save context. Your notes still have key findings.]";
 
 // ── Issue types ─────────────────────────────────────────────────────
@@ -68,12 +69,17 @@ export class HistoryManager {
     this.messages.push({ role: "user", content: text });
   }
 
-  /** Append a tool_result for a specific tool_use. */
+  /** Append a tool_result for a specific tool_use. Truncates oversized content. */
   pushToolResult(toolUseId: string, content: string, isError?: boolean): void {
+    let truncated = content;
+    if (content.length > MAX_TOOL_RESULT_CHARS) {
+      truncated = content.slice(0, MAX_TOOL_RESULT_CHARS) +
+        `\n\n[Truncated — ${content.length} chars total. Use write_note to save key findings.]`;
+    }
     const block: ApiToolResultContent = {
       type: "tool_result",
       tool_use_id: toolUseId,
-      content,
+      content: truncated,
     };
     if (isError) block.is_error = true;
     this.messages.push({ role: "user", content: [block] });
@@ -205,6 +211,14 @@ export class HistoryManager {
     while (changed && passes < 10) {
       changed = false;
       passes++;
+
+      // Ensure user-first INSIDE the loop so orphans from slicing get fixed
+      const firstUserIdx = msgs.findIndex((m) => m.role === "user");
+      if (firstUserIdx > 0) {
+        msgs = msgs.slice(firstUserIdx);
+        changed = true;
+      }
+
       const result: ApiMessage[] = [];
 
       for (let i = 0; i < msgs.length; i++) {
@@ -323,9 +337,7 @@ export class HistoryManager {
       msgs = merged;
     }
 
-    // Ensure user-first
-    const firstUser = msgs.findIndex((m) => m.role === "user");
-    if (firstUser > 0) msgs = msgs.slice(firstUser);
+    // Final fallback: if everything was stripped, provide a minimal user message
     if (msgs.length === 0) msgs = [{ role: "user", content: TRIM_MARKER }];
 
     // Prepend trim marker if we trimmed

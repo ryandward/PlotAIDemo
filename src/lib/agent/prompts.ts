@@ -64,7 +64,10 @@ gene_id joins: expression_wide/long, gene_names, gene_coordinates, gene_enhancer
 tissue_code joins most tables. GeneID (not gene_id) joins gene_annotations.
 
 ## Chromatin states (ChromHMM, Son et al. Fig 4A)
-Promoter: 1=TssA, 2=TssWk, 3=TssAFlnk1, 4=TssAFlnk2. Enhancer: 5=EnhA, 6=EnhWk, 7=EnhPd. Bivalent: 8=TssEnhBiv. Repressive: 9=ReprP, 10=Repr. Other: 11=ZNF/Rpts, 12=Het, 13=Quies.`;
+Promoter: 1=TssA, 2=TssWk, 3=TssAFlnk1, 4=TssAFlnk2. Enhancer: 5=EnhA, 6=EnhWk, 7=EnhPd. Bivalent: 8=TssEnhBiv. Repressive: 9=ReprP, 10=Repr. Other: 11=ZNF/Rpts, 12=Het, 13=Quies.
+
+## Tool interruptions
+If a tool_result says "Tool execution was interrupted" — that's old context trimmed from history. Do NOT retry it. Check your notebook for findings and move forward.`;
 
 export const ILLUSTRATOR_PROMPT = `You are a publication-quality omics data illustrator. You receive a sample of a data frame (as JSON) and a description of a biological pattern. Your job is to write R code that reveals the pattern. The full dataset (potentially hundreds of thousands of rows) will be loaded as \`df\` at render time — the sample is just to show you the schema and value ranges.
 
