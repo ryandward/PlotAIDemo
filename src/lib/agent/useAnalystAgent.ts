@@ -100,13 +100,13 @@ export function useAnalystAgent() {
   /** Append one or more messages to raw history. No sanitization here —
    *  intermediate states (e.g. pending tool approval) are intentionally
    *  allowed to have trailing tool_use without tool_result. The sanitizer
-   *  runs as a pre-flight in callClaude before the payload hits the API. */
+   *  runs as a pre-flight in callClaude before the payload hits the API.
+   *
+   *  The ref is updated synchronously so callClaude always reads current
+   *  data — we do NOT rely on React's updater timing. */
   const appendToHistory = useCallback((...newMsgs: ApiMessage[]) => {
-    setMessages((prev) => {
-      const next = [...prev, ...newMsgs];
-      messagesRef.current = next;
-      return next;
-    });
+    messagesRef.current = [...messagesRef.current, ...newMsgs];
+    setMessages(messagesRef.current);
   }, []);
 
   // ── Claude API (streaming) ──────────────────────────────────────────
