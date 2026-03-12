@@ -4,6 +4,9 @@
  * Claude acts as a brilliant postdoc who can query the DuckDB database
  * directly. Tool dispatch is handled by a registry of handlers — each
  * tool is a self-contained file in ./handlers/.
+ *
+ * Message history is managed by HistoryManager which validates the
+ * Anthropic state machine invariants on every API call.
  */
 
 import { useRef, useState, useCallback } from "react";
@@ -16,20 +19,18 @@ import type {
   ApiTextContent,
   ApiToolUseContent,
   ApiContentBlock,
-  ApiMessage,
   ApiResponse,
 } from "./types";
 
+import { HistoryManager } from "./history";
 import type { ToolContext } from "./handlers";
 import { getHandler } from "./handlers";
 import { ALL_TOOLS } from "./tools";
 import { buildSystemPrompt, ILLUSTRATOR_PROMPT } from "./prompts";
 import {
-  trimHistory,
   trimNotes,
   trimQueryLog,
   summarizeQueryResult,
-  sanitizeToolPairs,
   friendlyApiError,
 } from "./utils";
 
@@ -41,7 +42,7 @@ export function useAnalystAgent() {
   const [processing, setProcessing] = useState(false);
   const [needsKey, setNeedsKey] = useState(false);
 
-  const historyRef = useRef<ApiMessage[]>([]);
+  const history = useRef(new HistoryManager()).current;
   const queueRef = useRef<string[]>([]);
   const processingRef = useRef(false);
   const blocksRef = useRef<AdvisorBlock[]>([]);
@@ -67,11 +68,8 @@ export function useAnalystAgent() {
   // ── Claude API (streaming) ──────────────────────────────────────────
 
   const callClaude = useCallback(
-    async (messages: ApiMessage[], retries = 0): Promise<ApiResponse> => {
-      let safeMessages = messages;
-      if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-        safeMessages = [...messages, { role: "user", content: "Continue." }];
-      }
+    async (retries = 0): Promise<ApiResponse> => {
+      const messages = history.getMessages();
 
       let res: Response;
       try {
@@ -84,7 +82,7 @@ export function useAnalystAgent() {
             model: "claude-opus-4-6",
             max_tokens: 16384,
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
-            messages: safeMessages,
+            messages,
             tools: ALL_TOOLS,
             stream: true,
           }),
@@ -92,7 +90,7 @@ export function useAnalystAgent() {
       } catch {
         if (retries < 2) {
           await new Promise((r) => setTimeout(r, 3000 * (retries + 1)));
-          return callClaude(messages, retries + 1);
+          return callClaude(retries + 1);
         }
         throw new Error("The advisor couldn't connect — check your network and try again.");
       }
@@ -102,15 +100,14 @@ export function useAnalystAgent() {
           const retryAfter = res.headers.get("retry-after");
           const wait = retryAfter ? parseInt(retryAfter, 10) * 1000 : res.status >= 500 ? 5000 : 15000;
           await new Promise((r) => setTimeout(r, wait));
-          return callClaude(messages, retries + 1);
+          return callClaude(retries + 1);
         }
         const errText = await res.text();
 
         if (res.status === 400 && errText.includes("tool_use") && retries < 1) {
-          console.warn("Orphaned tool_use/tool_result detected — sanitizing history and retrying");
-          const sanitized = sanitizeToolPairs(messages);
-          historyRef.current = sanitized;
-          return callClaude(sanitized, retries + 1);
+          // History was already sanitized by getMessages() — log timeline and retry once
+          console.warn("[HistoryManager] API rejected history. Timeline:\n" + history.timeline());
+          return callClaude(retries + 1);
         }
 
         if (res.status === 400 || res.status === 401) {
@@ -236,7 +233,7 @@ export function useAnalystAgent() {
 
       return { content: contentBlocks, stop_reason: stopReason };
     },
-    [updateBlocks],
+    [updateBlocks, history],
   );
 
   // ── Illustrator agent (stateless, one-shot) ─────────────────────────
@@ -334,32 +331,23 @@ export function useAnalystAgent() {
     [updateBlocks, callIllustrator],
   );
 
-  // ── Process a Claude response: generic tool dispatch ────────────────
+  // ── Continue the agentic loop after a tool_result ───────────────────
 
   const processResponseRef = useRef<(response: ApiResponse) => Promise<void>>(undefined);
 
-  /** Send tool_result and continue the agentic loop. Uses ref to break circular dep. */
-  const sendResultAndContinue = useCallback(
-    async (toolUseId: string, content: string, isError?: boolean) => {
-      historyRef.current = trimHistory([
-        ...historyRef.current,
-        {
-          role: "user",
-          content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }],
-        },
+  const continueLoop = useCallback(async () => {
+    try {
+      const response = await callClaude();
+      await processResponseRef.current?.(response);
+    } catch (err) {
+      updateBlocks((prev) => [
+        ...prev,
+        { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
       ]);
-      try {
-        const response = await callClaude(historyRef.current);
-        await processResponseRef.current?.(response);
-      } catch (err) {
-        updateBlocks((prev) => [
-          ...prev,
-          { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
-        ]);
-      }
-    },
-    [callClaude, updateBlocks],
-  );
+    }
+  }, [callClaude, updateBlocks]);
+
+  // ── Process a Claude response: generic tool dispatch ────────────────
 
   const processResponse = useCallback(
     async (response: ApiResponse): Promise<void> => {
@@ -372,20 +360,19 @@ export function useAnalystAgent() {
       );
 
       if (!toolUse || response.stop_reason !== "tool_use") {
-        historyRef.current = trimHistory([
-          ...historyRef.current,
-          { role: "assistant", content: response.content },
-        ]);
+        history.pushAssistant(response.content);
         return;
       }
 
       const handler = getHandler(toolUse.name);
       if (!handler) {
-        historyRef.current = trimHistory([
-          ...historyRef.current,
-          { role: "assistant", content: response.content },
-        ]);
-        await sendResultAndContinue(toolUse.id, `Unknown tool: ${toolUse.name}`, true);
+        history.pushAssistantThenResult(
+          response.content,
+          toolUse.id,
+          `Unknown tool: ${toolUse.name}`,
+          true,
+        );
+        await continueLoop();
         return;
       }
 
@@ -395,11 +382,8 @@ export function useAnalystAgent() {
       if (handler.type === "auto") {
         const { block, result } = await handler.handle(toolUse, ctx);
         if (block) updateBlocks((prev) => [...prev, block]);
-        historyRef.current = trimHistory([
-          ...historyRef.current,
-          { role: "assistant", content: response.content },
-        ]);
-        await sendResultAndContinue(toolUse.id, result);
+        history.pushAssistantThenResult(response.content, toolUse.id, result);
+        await continueLoop();
         return;
       }
 
@@ -408,11 +392,13 @@ export function useAnalystAgent() {
         const intercepted = handler.intercept(toolUse, ctx);
         if (intercepted) {
           updateBlocks((prev) => [...prev, intercepted.block]);
-          historyRef.current = trimHistory([
-            ...historyRef.current,
-            { role: "assistant", content: response.content },
-          ]);
-          await sendResultAndContinue(toolUse.id, intercepted.toolResult, intercepted.isError);
+          history.pushAssistantThenResult(
+            response.content,
+            toolUse.id,
+            intercepted.toolResult,
+            intercepted.isError,
+          );
+          await continueLoop();
           return;
         }
       }
@@ -425,34 +411,28 @@ export function useAnalystAgent() {
       pendingRef.current = pendingCall;
       setPending(pendingCall);
 
-      historyRef.current = trimHistory([
-        ...historyRef.current,
-        { role: "assistant", content: response.content },
-      ]);
+      // Push assistant message but NOT the tool_result — that comes after approval
+      history.pushAssistant(response.content);
     },
-    [updateBlocks, buildToolContext, sendResultAndContinue],
+    [updateBlocks, buildToolContext, continueLoop, history],
   );
 
-  // Wire up the ref so sendResultAndContinue can call processResponse
   processResponseRef.current = processResponse;
 
   // ── Run the agentic loop ────────────────────────────────────────────
 
-  const runLoop = useCallback(
-    async (messages: ApiMessage[]) => {
-      try {
-        const response = await callClaude(messages);
-        await processResponse(response);
-      } catch (err) {
-        console.error("Analyst agent error:", err);
-        updateBlocks((prev) => [
-          ...prev,
-          { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
-        ]);
-      }
-    },
-    [callClaude, processResponse, updateBlocks],
-  );
+  const runLoop = useCallback(async () => {
+    try {
+      const response = await callClaude();
+      await processResponse(response);
+    } catch (err) {
+      console.error("Analyst agent error:", err);
+      updateBlocks((prev) => [
+        ...prev,
+        { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
+      ]);
+    }
+  }, [callClaude, processResponse, updateBlocks]);
 
   // ── Queue management ────────────────────────────────────────────────
 
@@ -464,17 +444,16 @@ export function useAnalystAgent() {
     while (queueRef.current.length > 0) {
       const text = queueRef.current.shift()!;
       updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
-      const userMsg: ApiMessage = { role: "user", content: text };
-      historyRef.current = trimHistory([...historyRef.current, userMsg]);
+      history.pushUser(text);
 
-      await runLoop(historyRef.current);
+      await runLoop();
 
       if (pendingRef.current != null) break;
     }
 
     processingRef.current = false;
     setProcessing(false);
-  }, [runLoop, updateBlocks]);
+  }, [runLoop, updateBlocks, history]);
 
   const cancelPending = useCallback(() => {
     const p = pendingRef.current;
@@ -488,23 +467,14 @@ export function useAnalystAgent() {
       ),
     );
 
-    historyRef.current = trimHistory([
-      ...historyRef.current,
-      {
-        role: "user" as const,
-        content: [
-          {
-            type: "tool_result" as const,
-            tool_use_id: p.toolUseId,
-            content: "Query cancelled — new data just came in. Respond to the new parameters instead.",
-          },
-        ],
-      },
-    ]);
+    history.pushToolResult(
+      p.toolUseId,
+      "Query cancelled — new data just came in. Respond to the new parameters instead.",
+    );
 
     pendingRef.current = null;
     setPending(null);
-  }, [updateBlocks]);
+  }, [updateBlocks, history]);
 
   const send = useCallback(
     (text: string) => {
@@ -565,28 +535,13 @@ export function useAnalystAgent() {
     if (handler.vizTracking === "viz") sqlSinceVizRef.current = 0;
     else sqlSinceVizRef.current++;
 
-    historyRef.current = trimHistory([
-      ...historyRef.current,
-      {
-        role: "user",
-        content: [{ type: "tool_result", tool_use_id: p.toolUseId, content: toolResult }],
-      },
-    ]);
-
-    try {
-      const response = await callClaude(historyRef.current);
-      await processResponse(response);
-    } catch (err) {
-      updateBlocks((prev) => [
-        ...prev,
-        { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
-      ]);
-    }
+    history.pushToolResult(p.toolUseId, toolResult);
+    await continueLoop();
 
     processingRef.current = false;
     setProcessing(false);
     drainQueue();
-  }, [callClaude, processResponse, updateBlocks, buildToolContext, drainQueue]);
+  }, [continueLoop, updateBlocks, buildToolContext, drainQueue, history]);
 
   // ── Figure voting (vote tools) ──────────────────────────────────────
 
@@ -624,29 +579,14 @@ export function useAnalystAgent() {
         );
       }
 
-      historyRef.current = trimHistory([
-        ...historyRef.current,
-        {
-          role: "user",
-          content: [{ type: "tool_result", tool_use_id: p.toolUseId, content: toolResult }],
-        },
-      ]);
-
-      try {
-        const response = await callClaude(historyRef.current);
-        await processResponse(response);
-      } catch (err) {
-        updateBlocks((prev) => [
-          ...prev,
-          { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
-        ]);
-      }
+      history.pushToolResult(p.toolUseId, toolResult);
+      await continueLoop();
 
       processingRef.current = false;
       setProcessing(false);
       drainQueue();
     },
-    [callClaude, processResponse, updateBlocks, buildToolContext, drainQueue],
+    [continueLoop, updateBlocks, buildToolContext, drainQueue, history],
   );
 
   // ── Post-render plot actions ────────────────────────────────────────
@@ -721,16 +661,16 @@ export function useAnalystAgent() {
       setNeedsKey(false);
       queueRef.current = [];
 
-      if (historyRef.current.length > 0) {
+      if (history.length > 0) {
         processingRef.current = true;
         setProcessing(true);
-        runLoop(historyRef.current).then(() => {
+        runLoop().then(() => {
           processingRef.current = false;
           setProcessing(false);
         });
       }
     },
-    [runLoop],
+    [runLoop, history],
   );
 
   return {
