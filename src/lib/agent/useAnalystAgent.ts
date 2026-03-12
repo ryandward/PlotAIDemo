@@ -486,6 +486,18 @@ export function useAnalystAgent() {
 
     while (queueRef.current.length > 0) {
       const text = queueRef.current.shift()!;
+
+      // First message of session: set context via the messages array
+      if (messagesRef.current.length === 0) {
+        const notes = notesRef.current;
+        appendToHistory({
+          role: "user",
+          content: notes.length > 0
+            ? `Session resumed. Prior findings:\n${notes.join("\n")}\nAwait next query.`
+            : "Session initialized. No prior data exists. Await next query.",
+        });
+      }
+
       updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
       appendToHistory({ role: "user", content: text });
 
