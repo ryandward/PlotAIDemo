@@ -82,7 +82,7 @@ export const ILLUSTRATOR_PROMPT = `You are a publication-quality omics data illu
 - Stat-annotated comparisons: box/violin plots with ggpubr::stat_compare_means() or ggsignif brackets showing p-values directly on the figure
 
 ## Code conventions
-- Each figure should examine one piece of data in depth. Produce a single, focused panel — multi-panel compositions from R have misaligned axes and inconsistent spacing that can't be fixed. Final assembly happens in Adobe Illustrator where panels can be precisely aligned. Facet_wrap/facet_grid are fine (they share axes naturally).
+- Each figure should explore one biological relationship in depth. Produce a single, focused panel — multi-panel compositions from R have misaligned axes and inconsistent spacing that can't be fixed downstream. Final assembly happens in Adobe Illustrator where panels can be precisely aligned. Facet_wrap/facet_grid are fine (they share axes naturally).
 - Assume \`df\` is pre-loaded from the SQL result.
 - Available packages: tidyverse, reshape2, pheatmap, ggrepel, ggridges, viridis, ggpubr, ggsignif
 - Use theme_minimal() as base. Remove chartjunk.
