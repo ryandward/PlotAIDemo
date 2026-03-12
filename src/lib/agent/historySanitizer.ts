@@ -91,6 +91,7 @@ function safeMerge(a: ApiMessage, b: ApiMessage): ApiMessage {
 function pushOrMerge(result: ApiMessage[], msg: ApiMessage): void {
   const last = result[result.length - 1];
   if (last?.role === msg.role) {
+    console.warn(`[HistorySanitizer] Merged consecutive ${msg.role} messages to satisfy strict alternation.`);
     result[result.length - 1] = safeMerge(last, msg);
   } else {
     result.push(msg);
@@ -148,12 +149,20 @@ export function sanitizeHistory(
               : [...(next.content as Array<ApiContentBlock | ApiToolResultContent>)];
         }
 
-        // Partition: matched tool_results vs non-tool-result content.
-        // Orphaned tool_results (ID not in toolUseIdSet) are silently dropped.
+        // Partition: matched tool_results, orphaned tool_results, other content.
         const matchedResults = nextBlocks.filter(
           (b) => isToolResult(b) && toolUseIdSet.has(b.tool_use_id),
         );
+        const droppedResults = nextBlocks.filter(
+          (b) => isToolResult(b) && !toolUseIdSet.has(b.tool_use_id),
+        );
         const otherContent = nextBlocks.filter((b) => !isToolResult(b));
+
+        for (const dropped of droppedResults) {
+          console.warn(
+            `[HistorySanitizer] Stripped orphaned tool_result missing tool_use ID: ${(dropped as ApiToolResultContent).tool_use_id}`,
+          );
+        }
 
         // Synthetics for tool_use IDs that have no matching result
         const coveredIds = new Set(
@@ -161,9 +170,14 @@ export function sanitizeHistory(
             .filter(isToolResult)
             .map((b) => b.tool_use_id),
         );
-        const synthetics = toolUses
-          .filter((t) => !coveredIds.has(t.id))
-          .map((t) => makeSynthetic(t.id));
+        const uncoveredToolUses = toolUses.filter((t) => !coveredIds.has(t.id));
+        const synthetics = uncoveredToolUses.map((t) => makeSynthetic(t.id));
+
+        for (const tu of uncoveredToolUses) {
+          console.warn(
+            `[HistorySanitizer] Injected synthetic tool_result for orphaned tool_use: ${tu.name}`,
+          );
+        }
 
         // Build user response: results first (real + synthetic), then other content
         const userBlocks: Array<ApiContentBlock | ApiToolResultContent> = [
@@ -204,6 +218,16 @@ export function sanitizeHistory(
             !isToolResult(b) ||
             validIds.has((b as ApiToolResultContent).tool_use_id),
         );
+        const strippedCount = blocks.length - kept.length;
+        if (strippedCount > 0) {
+          for (const b of blocks) {
+            if (isToolResult(b) && !validIds.has(b.tool_use_id)) {
+              console.warn(
+                `[HistorySanitizer] Stripped orphaned tool_result missing tool_use ID: ${b.tool_use_id}`,
+              );
+            }
+          }
+        }
 
         if (kept.length > 0) {
           pushOrMerge(result, {
