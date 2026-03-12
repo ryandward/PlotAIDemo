@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useRef, useEffect, useState, useCallback } from "react";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { AdvisorBlock, PendingToolCall, PlotBlock } from "../lib/agent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 
@@ -248,7 +249,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
           block.kind === "user" ? (
             <div key={i} className="advisor__user-message">{block.content}</div>
           ) : block.kind === "text" ? (
-            <div key={i} className="advisor__message"><Markdown>{block.content}</Markdown></div>
+            <div key={i} className="advisor__message"><Markdown remarkPlugins={[remarkGfm]}>{block.content}</Markdown></div>
           ) : block.kind === "note" ? (
             <div key={i} className="advisor__note">{block.content}</div>
           ) : block.kind === "plot" ? (

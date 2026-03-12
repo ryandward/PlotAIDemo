@@ -642,6 +642,25 @@
   line-height: var(--leading-relaxed);
 }
 
+.advisor__message table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--text-caption);
+  margin: var(--space-inline) 0;
+}
+
+.advisor__message th,
+.advisor__message td {
+  border: 1px solid var(--color-border);
+  padding: var(--space-element) var(--space-inline);
+  text-align: left;
+}
+
+.advisor__message th {
+  background: var(--color-surface-raised);
+  font-weight: var(--weight-semibold);
+}
+
 .advisor__user-message {
   font-size: var(--text-caption);
   font-family: var(--font-body);

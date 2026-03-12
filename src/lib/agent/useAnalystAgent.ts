@@ -493,7 +493,7 @@ export function useAnalystAgent() {
     updateBlocks((prev) =>
       prev.map((b) =>
         (b.kind === "sql" || b.kind === "heatmap") && b.toolUseId === p.toolUseId
-          ? { ...b, status: "error" as const, error: "Skipped — user changed parameters" }
+          ? { ...b, status: "error" as const, error: "Skipped — parameters changed" }
           : b,
       ),
     );
@@ -506,7 +506,7 @@ export function useAnalystAgent() {
         content: [{
           type: "tool_result" as const,
           tool_use_id: p.toolUseId,
-          content: "Query cancelled — user changed parameters. Respond to their new data instead.",
+          content: "Query cancelled — new data just came in. Respond to the new parameters instead.",
         }],
       },
     ]);
@@ -571,7 +571,7 @@ export function useAnalystAgent() {
           label: String(row.label ?? ""),
           values: Object.fromEntries(numericCols.map((c) => [c, Number(row[c]) || 0])),
         }));
-        toolResultContent = `Heatmap rendered: ${hmData.length} rows × ${numericCols.length} columns`;
+        toolResultContent = `Heatmap rendered (${hmData.length} rows × ${numericCols.length} columns). Describe what pattern you expect from this data.`;
 
         updateBlocks((prev) =>
           prev.map((b) =>
@@ -714,62 +714,8 @@ export function useAnalystAgent() {
           feedback = `Illustrator REJECTED your figure request: ${illustratorResult.reason}. This observation belongs in a note or show_heatmap, not a complex figure. Move on to deeper analysis.`;
           // Falls through to common tool_result section below
         } else {
-          // ── Review + render flow (sends its own tool_result, returns early) ──
-          let code = illustratorResult.code!;
-
-          // Step 4: Biologist reviews the illustrator's code
-          const reviewMessages: ApiMessage[] = [
-            ...historyRef.current,
-            {
-              role: "user",
-              content: [{
-                type: "tool_result",
-                tool_use_id: p.toolUseId,
-                content: `Illustrator proposed this R code for your figure request "${plotBlock.title}":\n\`\`\`r\n${code}\n\`\`\`\nReview: does this capture the biological pattern you wanted? Start your reply with RENDER if it looks right, or REVISE: [what's wrong and what to change] if the illustrator missed the point.`,
-              }],
-            },
-          ];
-          const reviewResponse = await callClaude(reviewMessages);
-          const reviewText = reviewResponse.content
-            .filter((b): b is ApiTextContent => b.type === "text")
-            .map((b) => b.text)
-            .join("\n")
-            .trim();
-
-          // reviewText already streamed to UI by callClaude
-
-          // Step 5: If biologist wants revision, give illustrator one more shot
-          const reviseMatch = reviewText.match(/REVISE:\s*([\s\S]*)/i);
-          if (reviseMatch) {
-            const revisionNotes = reviseMatch[1].trim();
-            try {
-              const revised = await callIllustrator(
-                rows as Record<string, unknown>[],
-                `${plotBlock.title}\n\nBiologist revision notes: ${revisionNotes}`,
-              );
-              if (!revised.rejected && revised.code) {
-                code = revised.code;
-              }
-            } catch {
-              // Revision failed — proceed with original code
-            }
-          }
-
-          // Save biologist review to history (tool_result already sent via reviewMessages)
-          historyRef.current = trimHistory([
-            ...historyRef.current,
-            {
-              role: "user",
-              content: [{
-                type: "tool_result",
-                tool_use_id: p.toolUseId,
-                content: `Illustrator code reviewed.`,
-              }],
-            },
-            { role: "assistant", content: reviewResponse.content },
-          ]);
-
-          // Step 6: Render — stash data + code so the plot can be re-rendered at any size
+          // ── Render directly (no biologist review — illustrator is trusted) ──
+          const code = illustratorResult.code!;
           const plotData = rows as Record<string, unknown>[];
           updateBlocks((prev) =>
             prev.map((b) =>
@@ -803,10 +749,17 @@ export function useAnalystAgent() {
             renderMsg = `Figure failed to render: ${errMsg}. Move on — do not retry.`;
           }
 
-          // Send render result as plain user message (tool_result already consumed by review)
+          // Send tool_result + render outcome back to biologist
           historyRef.current = trimHistory([
             ...historyRef.current,
-            { role: "user", content: renderMsg },
+            {
+              role: "user",
+              content: [{
+                type: "tool_result",
+                tool_use_id: p.toolUseId,
+                content: renderMsg,
+              }],
+            },
           ]);
 
           try {
@@ -823,7 +776,7 @@ export function useAnalystAgent() {
           processingRef.current = false;
           setProcessing(false);
           drainQueue();
-          return; // Review flow handled everything — skip common section
+          return;
         }
       } catch (err) {
         // Pre-review errors (SQL, illustrator call) — tool_result not yet sent
@@ -845,7 +798,7 @@ export function useAnalystAgent() {
             : b,
         ),
       );
-      feedback = "User skipped this figure request. Do NOT revise or retry. Move on to a completely new biological question.";
+      feedback = "Figure skipped. Do NOT revise or retry. Move on to a completely new biological question.";
     }
 
     historyRef.current = trimHistory([
