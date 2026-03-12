@@ -482,8 +482,8 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
       const tCol = TISSUE_NAMES[TC[colOrder[col]]];
       onAdvisorMessage(
-        `Interesting — ${tRow} × ${tCol} correlation is r=${corr.toFixed(2)}.\n` +
-        `Current filters: ${genes?.length ?? "?"} genes, expression floor ${exprFloor.toLocaleString()} FPKM, tissue percentile ≥p${percentileMin}${sortTissue ? `, focus tissue: ${TISSUE_NAMES[sortTissue]}` : ""}.\n` +
+        `${tRow} × ${tCol} expression correlation is r=${corr.toFixed(2)} ` +
+        `(computed across ${genes?.length ?? "?"} genes with FPKM ≥ ${exprFloor.toLocaleString()} and tissue percentile ≥ ${percentileMin/100}).\n` +
         `Why are these tissues ${corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated"} in their gene expression? ` +
         `What shared or divergent biology (chromatin states, super-enhancers, methylation) explains this?`
       );
@@ -566,7 +566,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       onChange: (val) => {
         const tc = val ? val as TissueCode : null;
         setSortTissue(tc);
-        if (tc) onAdvisorMessage(`User selected ${TISSUE_NAMES[tc]} (${tc}). What makes this tissue's regulatory landscape distinctive? Compare its super-enhancers, chromatin states, and methylation patterns to other tissues.`);
+        if (tc) onAdvisorMessage(`Focus tissue: ${TISSUE_NAMES[tc]} (${tc}). What makes this tissue's regulatory landscape distinctive? Compare its super-enhancers, chromatin states, and methylation patterns to other tissues.`);
       },
     },
     {

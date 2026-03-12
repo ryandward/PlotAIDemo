@@ -1,6 +1,12 @@
 import express from "express";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
+import { randomUUID } from "crypto";
+import { execFile } from "child_process";
+import { promisify } from "util";
+import { mkdir, writeFile, readFile, rm } from "fs/promises";
+
+const execFileAsync = promisify(execFile);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -308,6 +314,126 @@ app.post("/api/query", async (req, res) => {
   } catch (err) {
     console.error("Query error:", err.message);
     res.status(400).json({ error: err.message });
+  }
+});
+
+// ── R rendering endpoint ─────────────────────────────────────────
+
+app.post("/api/render", async (req, res) => {
+  const { sql, code, width = 600, height = 450 } = req.body ?? {};
+  if (!sql || typeof sql !== "string" || !code || typeof code !== "string") {
+    return res.status(400).json({ error: "Missing sql or code" });
+  }
+
+  const tmpdir = join("/tmp", `render-${randomUUID()}`);
+  const parquetPath = join(tmpdir, "data.parquet");
+  const scriptPath = join(tmpdir, "plot.R");
+  const pngPath = join(tmpdir, "plot.png");
+
+  try {
+    await mkdir(tmpdir, { recursive: true });
+
+    // Export SQL result to parquet via DuckDB
+    const db = await getDuckDB();
+    const conn = await db.connect();
+    try {
+      await conn.run(`COPY (${sql}) TO '${parquetPath.replace(/'/g, "''")}' (FORMAT PARQUET)`);
+    } finally {
+      conn.closeSync();
+    }
+
+    // Build R script: load packages, read parquet as df, run illustrator code
+    const rScript = `suppressPackageStartupMessages({
+  library(tidyverse)
+  library(reshape2)
+  library(patchwork)
+  library(pheatmap)
+  library(ggrepel)
+  library(ggridges)
+  library(viridis)
+})
+df <- arrow::read_parquet("${parquetPath.replace(/\\/g, "/")}")
+png("${pngPath.replace(/\\/g, "/")}", width = ${Number(width)}, height = ${Number(height)}, res = 150)
+.result <- tryCatch((function() {
+${code}
+})(), error = function(e) { message(e$message); NULL })
+if (inherits(.result, "gg") || inherits(.result, "patchwork")) print(.result)
+dev.off()
+`;
+    await writeFile(scriptPath, rScript);
+
+    // Run Rscript with 30s timeout
+    try {
+      await execFileAsync("Rscript", [scriptPath], { timeout: 30000 });
+    } catch (rErr) {
+      const stderr = rErr.stderr?.trim() || rErr.message;
+      return res.status(400).json({ error: `R error: ${stderr}` });
+    }
+
+    // Return the PNG
+    let png;
+    try {
+      png = await readFile(pngPath);
+    } catch {
+      return res.status(400).json({ error: "R produced no plot — check the code for errors." });
+    }
+
+    res.setHeader("Content-Type", "image/png");
+    res.send(png);
+  } catch (err) {
+    console.error("Render error:", err.message);
+    res.status(500).json({ error: err.message });
+  } finally {
+    rm(tmpdir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
+// ── R stats endpoint (text output, no plot) ─────────────────────
+
+app.post("/api/rstat", async (req, res) => {
+  const { sql, code } = req.body ?? {};
+  if (!sql || typeof sql !== "string" || !code || typeof code !== "string") {
+    return res.status(400).json({ error: "Missing sql or code" });
+  }
+
+  const tmpdir = join("/tmp", `rstat-${randomUUID()}`);
+  const parquetPath = join(tmpdir, "data.parquet");
+  const scriptPath = join(tmpdir, "stat.R");
+
+  try {
+    await mkdir(tmpdir, { recursive: true });
+
+    const db = await getDuckDB();
+    const conn = await db.connect();
+    try {
+      await conn.run(`COPY (${sql}) TO '${parquetPath.replace(/'/g, "''")}' (FORMAT PARQUET)`);
+    } finally {
+      conn.closeSync();
+    }
+
+    const rScript = `suppressPackageStartupMessages({
+  library(tidyverse)
+  library(arrow)
+})
+df <- read_parquet("${parquetPath.replace(/\\/g, "/")}")
+${code}
+`;
+    await writeFile(scriptPath, rScript);
+
+    try {
+      const { stdout, stderr } = await execFileAsync("Rscript", [scriptPath], { timeout: 30000 });
+      const output = (stdout || "").trim();
+      const warnings = (stderr || "").trim();
+      res.json({ output, warnings: warnings || undefined });
+    } catch (rErr) {
+      const stderr = rErr.stderr?.trim() || rErr.message;
+      return res.status(400).json({ error: `R error: ${stderr}` });
+    }
+  } catch (err) {
+    console.error("Rstat error:", err.message);
+    res.status(500).json({ error: err.message });
+  } finally {
+    rm(tmpdir, { recursive: true, force: true }).catch(() => {});
   }
 });
 

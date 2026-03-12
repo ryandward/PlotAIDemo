@@ -24,6 +24,16 @@ export type HeatmapBlock = {
   columns?: string[];
   error?: string;
 };
+export type RStatBlock = {
+  kind: "rstat";
+  toolUseId: string;
+  reasoning: string;
+  sql: string;
+  code: string;
+  status: "pending" | "running" | "done" | "error";
+  result?: string;
+  error?: string;
+};
 export type PlotBlock = {
   kind: "plot";
   toolUseId: string;
@@ -36,14 +46,13 @@ export type PlotBlock = {
   imageUrl?: string;
   error?: string;
 };
-export type AdvisorBlock = UserBlock | TextBlock | SqlBlock | NoteBlock | HeatmapBlock | PlotBlock;
+export type AdvisorBlock = UserBlock | TextBlock | SqlBlock | NoteBlock | HeatmapBlock | RStatBlock | PlotBlock;
 
 // ── Pending tool call (exposed so UI can show "Run" button) ─────────
 
 export interface PendingToolCall {
   toolUseId: string;
-  sql: string;
-  reasoning: string;
+  toolName: string;
 }
 
 // ── Anthropic API types (subset we need) ────────────────────────────

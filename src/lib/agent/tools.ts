@@ -85,4 +85,28 @@ export const REQUEST_FIGURE_TOOL = {
   },
 };
 
-export const ALL_TOOLS = [RUN_SQL_TOOL, SHOW_HEATMAP_TOOL, REQUEST_FIGURE_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL];
+export const RUN_R_TOOL = {
+  name: "run_r",
+  description:
+    "Run R code for statistical analysis. The SQL query is executed first and loaded as `df` (a data frame from parquet — no row limit). Use this for t-tests, correlations, PCA, enrichment tests, model fitting, or any stats that SQL can't do. Returns text output (print/cat/summary). tidyverse and arrow are pre-loaded. This is NOT for plots — use request_figure for visualization.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      sql: {
+        type: "string" as const,
+        description: "DuckDB SQL query that produces the data frame (loaded as `df`)",
+      },
+      code: {
+        type: "string" as const,
+        description: "R code to run on the data frame. Use print() or cat() for output.",
+      },
+      reasoning: {
+        type: "string" as const,
+        description: "Brief explanation of what statistical test or analysis you're running",
+      },
+    },
+    required: ["sql", "code", "reasoning"],
+  },
+};
+
+export const ALL_TOOLS = [RUN_SQL_TOOL, RUN_R_TOOL, SHOW_HEATMAP_TOOL, REQUEST_FIGURE_TOOL, WRITE_NOTE_TOOL, READ_NOTES_TOOL];

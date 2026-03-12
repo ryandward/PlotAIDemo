@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { useRef, useEffect, useState, useCallback } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { AdvisorBlock, PendingToolCall, PlotBlock } from "../lib/agent";
+import type { AdvisorBlock, PendingToolCall, PlotBlock, RStatBlock } from "../lib/agent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 
 interface AdvisorPanelProps {
@@ -76,7 +76,7 @@ function PlotPopout({ block, reRenderPlot, onClose }: {
 
   // Re-render R plot when size stabilizes
   useEffect(() => {
-    if (!block.data || !block.code) return;
+    if (!block.code) return;
     // Content area = window minus title bar (~32px) and padding
     const cw = Math.round(pos.w - 16);
     const ch = Math.round(pos.h - 48);
@@ -116,7 +116,7 @@ function PlotPopout({ block, reRenderPlot, onClose }: {
 /** Inline thumbnail — click to pop out into floating window. */
 function PlotImage({ block, reRenderPlot }: { block: PlotBlock; reRenderPlot: AdvisorPanelProps["reRenderPlot"] }) {
   const [popped, setPopped] = useState(false);
-  const canResize = !!block.data && !!block.code;
+  const canResize = !!block.code;
 
   return (
     <>
@@ -354,6 +354,48 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                 </div>
               )}
             </div>
+          ) : block.kind === "rstat" ? (
+            <div key={i} className="advisor__sql-block" data-status={block.status}>
+              <div className="advisor__sql-reasoning">{block.reasoning}</div>
+              <details className="advisor__sql-details">
+                <summary className="advisor__sql-summary">SQL</summary>
+                <div className="advisor__sql-code">{block.sql}</div>
+              </details>
+              <details className="advisor__sql-details">
+                <summary className="advisor__sql-summary">R code</summary>
+                <pre className="advisor__plot-code">{block.code}</pre>
+              </details>
+              {pending?.toolUseId === block.toolUseId && (
+                <div className="advisor__sql-footer">
+                  <button
+                    className="button advisor__run-btn"
+                    disabled={processing}
+                    onClick={() => approveTool()}
+                  >
+                    Run R
+                  </button>
+                </div>
+              )}
+              {block.status === "running" && (
+                <div className="advisor__sql-footer">
+                  <span className="advisor__sql-badge" data-state="running">Running R...</span>
+                </div>
+              )}
+              {block.status === "done" && (
+                <div className="advisor__sql-footer">
+                  <span className="advisor__sql-badge" data-state="done">Complete</span>
+                </div>
+              )}
+              {block.status === "done" && block.result && (
+                <details className="advisor__sql-details" open>
+                  <summary className="advisor__sql-summary">R output</summary>
+                  <pre className="advisor__sql-result">{block.result}</pre>
+                </details>
+              )}
+              {block.status === "error" && block.error && (
+                <div className="advisor__sql-error">{block.error}</div>
+              )}
+            </div>
           ) : (
             <div key={i} className="advisor__sql-block" data-status={block.status}>
               {renderToolBlock(block, pending, processing, approveTool)}
@@ -423,6 +465,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
                     }
                     return out;
                   }
+                  if (b.kind === "rstat") return `[R STATS] ${b.reasoning}\n\n-- SQL\n${b.sql}\n\n-- R code\n${b.code}${b.result ? `\n\n--- Output ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
                   if (b.kind === "plot") return `[FIGURE] ${b.title}\n\n-- SQL\n${b.sql}${b.code ? `\n\n-- R (illustrator)\n${b.code}` : ""}`;
                   if (b.kind === "user") return `[YOU] ${b.content}`;
                   return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
