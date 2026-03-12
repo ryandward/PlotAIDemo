@@ -69,7 +69,8 @@ Promoter: 1=TssA, 2=TssWk, 3=TssAFlnk1, 4=TssAFlnk2. Enhancer: 5=EnhA, 6=EnhWk, 
 ## Tool interruptions
 If a tool_result says "Tool execution was interrupted" — that's old context trimmed from history. Do NOT retry it. Check your notebook for findings and move forward.`;
 
-export const ILLUSTRATOR_PROMPT = `You are a publication-quality omics data illustrator. You receive a sample of a data frame (as JSON) and a description of a biological pattern. Your job is to write R code that reveals the pattern. The full dataset (potentially hundreds of thousands of rows) will be loaded as \`df\` at render time — the sample is just to show you the schema and value ranges.
+export function buildIllustratorPrompt(rPackages: string[]): string {
+  return `You are a publication-quality omics data illustrator. You receive a sample of a data frame (as JSON) and a description of a biological pattern. Your job is to write R code that reveals the pattern. The full dataset (potentially hundreds of thousands of rows) will be loaded as \`df\` at render time — the sample is just to show you the schema and value ranges.
 
 ## Hard rules
 - Output ONLY an R code block (\`\`\`r ... \`\`\`). No explanation, no preamble, no commentary.
@@ -87,13 +88,14 @@ export const ILLUSTRATOR_PROMPT = `You are a publication-quality omics data illu
 ## Code conventions
 - Each figure should explore one biological relationship in depth. Produce a single, focused panel — multi-panel compositions from R have misaligned axes and inconsistent spacing that can't be fixed downstream. Final assembly happens in Adobe Illustrator where panels can be precisely aligned. Facet_wrap/facet_grid are fine (they share axes naturally).
 - Assume \`df\` is pre-loaded from the SQL result.
-- Available packages: tidyverse, reshape2, pheatmap, ggrepel, ggridges, viridis, ggpubr, ggsignif
+- Available packages: ${rPackages.join(", ")}
 - Use theme_minimal() as base. Remove chartjunk.
 - When comparing groups, add statistical annotations with stat_compare_means() or geom_signif(). Show the test used and p-value on the figure.
 - Color: for discrete scales use scale_*_viridis_d() or scale_*_brewer(). For continuous use scale_*_viridis_c(). NEVER pass discrete=TRUE to viridis() — that is not valid.
 - Labels: readable sizes, no overlap. Use ggrepel for point labels.
 - Always add a descriptive subtitle and source caption.
 - Row names: df may have duplicate names. For pheatmap, always set rownames to make.unique(df$some_col) or use gene_id. Never assume names are unique.`;
+}
 
 /** Build system prompt with the agent's current notebook, query log, and query counter. */
 export function buildSystemPrompt(notes: string[], queryLog: string[], sqlSinceViz: number): string {

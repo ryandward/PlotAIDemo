@@ -9,7 +9,7 @@
  * (historySanitizer) as a pre-flight before every API call.
  */
 
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { query as dbQuery } from "../db";
 
 import type {
@@ -28,7 +28,7 @@ import { sanitizeHistory } from "./historySanitizer";
 import type { ToolContext } from "./handlers";
 import { getHandler } from "./handlers";
 import { ALL_TOOLS } from "./tools";
-import { buildSystemPrompt, ILLUSTRATOR_PROMPT } from "./prompts";
+import { buildSystemPrompt, buildIllustratorPrompt } from "./prompts";
 import {
   trimNotes,
   trimQueryLog,
@@ -81,6 +81,15 @@ export function useAnalystAgent() {
   const queryLogRef = useRef<string[]>([]);
   const apiKeyRef = useRef<string>("");
   const sqlSinceVizRef = useRef(0);
+  const rPackagesRef = useRef<string[]>([]);
+
+  // Fetch R package list from server once on mount
+  useEffect(() => {
+    fetch("/api/r-packages")
+      .then((r) => r.json())
+      .then((data) => { rPackagesRef.current = data.packages; })
+      .catch(() => { /* server unavailable — illustrator will use empty list */ });
+  }, []);
   const sqlCacheRef = useRef<Map<string, string>>(new Map());
 
   // Keep blocksRef in sync so async code sees latest value
@@ -300,7 +309,7 @@ export function useAnalystAgent() {
         body: JSON.stringify({
           model: "claude-opus-4-6",
           max_tokens: 4096,
-          system: ILLUSTRATOR_PROMPT,
+          system: buildIllustratorPrompt(rPackagesRef.current),
           messages: [
             {
               role: "user",

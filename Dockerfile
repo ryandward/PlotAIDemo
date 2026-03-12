@@ -9,11 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake pkg-config && \
     rm -rf /var/lib/apt/lists/*
 
-RUN Rscript -e "\
-  pkgs <- c('arrow','ggpubr','ggrepel','ggridges','ggsignif','pheatmap','reshape2','tidyverse','viridis'); \
-  install.packages(pkgs, repos='https://cloud.r-project.org'); \
-  missing <- pkgs[!sapply(pkgs, requireNamespace, quietly=TRUE)]; \
-  if (length(missing)) stop('Failed to install: ', paste(missing, collapse=', '))"
+COPY r-packages.txt install-r-packages.R ./
+RUN Rscript install-r-packages.R
 
 ### Stage 2: Build the frontend ────────────────────────────────────
 FROM node:22-slim AS builder
@@ -34,7 +31,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
-COPY server.js ./
+COPY server.js r-packages.txt ./
 COPY public/data ./public/data
 
 EXPOSE 3000

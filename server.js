@@ -12,6 +12,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// ── R package list (single source of truth: r-packages.txt) ─────
+import { readFileSync } from "fs";
+const R_PACKAGES = readFileSync(join(__dirname, "r-packages.txt"), "utf-8")
+  .split("\n")
+  .map((l) => l.trim())
+  .filter(Boolean);
+const R_LIBRARY_BLOCK = R_PACKAGES.map((p) => `  library(${p})`).join("\n");
+
 // ── DuckDB singleton (lifted from GenomeHub) ──────────────────────
 
 let _initPromise = null;
@@ -344,14 +352,7 @@ app.post("/api/render", async (req, res) => {
 
     // Build R script: load packages, read parquet as df, run illustrator code
     const rScript = `suppressPackageStartupMessages({
-  library(tidyverse)
-  library(reshape2)
-  library(pheatmap)
-  library(ggrepel)
-  library(ggridges)
-  library(viridis)
-  library(ggpubr)
-  library(ggsignif)
+${R_LIBRARY_BLOCK}
 })
 df <- arrow::read_parquet("${parquetPath.replace(/\\/g, "/")}")
 png("${pngPath.replace(/\\/g, "/")}", width = ${Number(width)}, height = ${Number(height)}, res = 150)
@@ -413,8 +414,7 @@ app.post("/api/rstat", async (req, res) => {
     }
 
     const rScript = `suppressPackageStartupMessages({
-  library(tidyverse)
-  library(arrow)
+${R_LIBRARY_BLOCK}
 })
 df <- read_parquet("${parquetPath.replace(/\\/g, "/")}")
 ${code}
@@ -436,6 +436,11 @@ ${code}
   } finally {
     rm(tmpdir, { recursive: true, force: true }).catch(() => {});
   }
+});
+
+// ── R package list endpoint ──────────────────────────────────────
+app.get("/api/r-packages", (_req, res) => {
+  res.json({ packages: R_PACKAGES });
 });
 
 // Claude API relay — direct fetch instead of proxy (avoids ECONNRESET on Railway)
