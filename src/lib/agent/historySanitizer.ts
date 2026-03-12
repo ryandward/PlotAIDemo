@@ -120,7 +120,7 @@ function makeSynthetic(toolUseId: string): ApiToolResultContent {
  */
 export function sanitizeHistory(
   rawMessages: ApiMessage[],
-  maxMessages = 30,
+  maxMessages = 80,
 ): ApiMessage[] {
   const result: ApiMessage[] = [];
 

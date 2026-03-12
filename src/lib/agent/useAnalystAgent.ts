@@ -95,12 +95,15 @@ export function useAnalystAgent() {
     [],
   );
 
-  // ── History helpers (sanitizer runs on every mutation) ─────────────
+  // ── History helpers (sanitizer is READ-TIME only, in callClaude) ───
 
-  /** Append one or more messages, running the sanitizer on the full history. */
+  /** Append one or more messages to raw history. No sanitization here —
+   *  intermediate states (e.g. pending tool approval) are intentionally
+   *  allowed to have trailing tool_use without tool_result. The sanitizer
+   *  runs as a pre-flight in callClaude before the payload hits the API. */
   const appendToHistory = useCallback((...newMsgs: ApiMessage[]) => {
     setMessages((prev) => {
-      const next = sanitizeHistory([...prev, ...newMsgs]);
+      const next = [...prev, ...newMsgs];
       messagesRef.current = next;
       return next;
     });
