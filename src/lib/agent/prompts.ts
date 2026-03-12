@@ -100,6 +100,8 @@ export function buildSystemPrompt(notes: string[], queryLog: string[], sqlSinceV
   let prompt = SYSTEM_PROMPT;
   if (notes.length > 0) {
     prompt += `\n\n## Your notebook (findings so far)\n${notes.map((n, i) => `${i + 1}. ${n}`).join("\n")}\nBuild on these — don't re-query what you already know.`;
+  } else {
+    prompt += `\n\n## Notebook: empty — this is a fresh session. No prior findings exist. Start investigating directly.`;
   }
   if (queryLog.length > 0) {
     prompt += `\n\n## Query log (past SQL results — do NOT re-run these)\n${queryLog.map((n, i) => `${i + 1}. ${n}`).join("\n")}`;
