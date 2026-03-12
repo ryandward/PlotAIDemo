@@ -1,13 +1,14 @@
 ### Stage 1: R environment (only rebuilds when package list changes) ─
-FROM node:22-slim AS r-env
+FROM rocker/r-ver:4.4.0 AS r-env
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    r-base r-base-dev \
     libcurl4-openssl-dev libssl-dev libxml2-dev \
     libfontconfig1-dev libharfbuzz-dev libfribidi-dev \
     libtiff-dev libpng-dev libjpeg-dev \
     cmake pkg-config && \
     rm -rf /var/lib/apt/lists/*
+
+ENV NOT_CRAN=true
 
 COPY r-packages.txt install-r-packages.R ./
 RUN Rscript install-r-packages.R
@@ -24,6 +25,12 @@ RUN npm run build
 
 ### Stage 3: Production image ─────────────────────────────────────
 FROM r-env
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates && \
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
+    apt-get install -y --no-install-recommends nodejs && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
