@@ -6,7 +6,7 @@
  * tool is a self-contained file in ./handlers/.
  *
  * Message history is sanitized by a pure functional pipeline
- * (historySanitizer) on every mutation and before every API call.
+ * (historySanitizer) as a pre-flight before every API call.
  */
 
 import { useRef, useState, useCallback } from "react";
