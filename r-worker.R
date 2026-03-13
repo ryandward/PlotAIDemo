@@ -35,7 +35,7 @@ suppressPackageStartupMessages({
   # Device still alive?
   alive <- !is.null(.httpgd_dev) &&
     (.httpgd_dev %in% dev.list()) &&
-    !is.null(tryCatch(httpgd::hgd_details(), error = function(e) NULL))
+    !is.null(tryCatch(unigd::ugd_state(), error = function(e) NULL))
   if (alive) return(TRUE)
   # Dead or never started — (re)start
   if (!is.null(.httpgd_dev)) {
@@ -144,7 +144,7 @@ repeat {
 
         if (!is.null(.plot_error)) stop(.plot_error)
 
-        plot_index <- httpgd::hgd_details()$hsize - 1L
+        plot_index <- unigd::ugd_state()$hsize - 1L
         list(ok = TRUE, plot_index = plot_index)
       } else {
         # Stats mode — capture text output, no graphics
