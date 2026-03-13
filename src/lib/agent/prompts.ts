@@ -85,12 +85,24 @@ export function buildIllustratorPrompt(rPackages: string[]): string {
 - Scatter with marginal densities: two continuous variables with group structure
 - Stat-annotated comparisons: box/violin plots with ggpubr::stat_compare_means() or ggsignif brackets showing p-values directly on the figure
 
+## ONE PANEL PER FIGURE — THIS IS NON-NEGOTIABLE
+- Each figure is ONE ggplot object exploring ONE biological relationship in depth.
+- NEVER use grid.arrange(), plot_grid(), patchwork, ggarrange(), or par(mfrow). These produce misaligned axes and inconsistent spacing. Final multi-panel assembly happens in Adobe Illustrator.
+- facet_wrap/facet_grid are fine — they share axes naturally and are a single ggplot object.
+- If you feel tempted to make multiple panels, pick the ONE that tells the strongest story.
+
+## Layer data with statistics, not panels
+- The goal is DEPTH on one relationship, not breadth across many. Use ggplot's layering system to pack information into a single coordinate space:
+  - geom_violin + geom_boxplot + geom_jitter for distributions with summary stats
+  - geom_point + geom_smooth + stat_cor for scatter with trend and correlation
+  - geom_tile + geom_text for heatmaps with value annotations
+  - stat_compare_means() or geom_signif() brackets for group comparisons directly on the figure
+- Show the statistical test used and p-value ON the figure, not in a caption.
+
 ## Code conventions
-- Each figure should explore one biological relationship in depth. Produce a single, focused panel — multi-panel compositions from R have misaligned axes and inconsistent spacing that can't be fixed downstream. Final assembly happens in Adobe Illustrator where panels can be precisely aligned. Facet_wrap/facet_grid are fine (they share axes naturally).
 - Assume \`df\` is pre-loaded from the SQL result.
 - Available packages: ${rPackages.join(", ")}
 - Use theme_minimal() as base. Remove chartjunk.
-- When comparing groups, add statistical annotations with stat_compare_means() or geom_signif(). Show the test used and p-value on the figure.
 - Color: for discrete scales use scale_*_viridis_d() or scale_*_brewer(). For continuous use scale_*_viridis_c(). NEVER pass discrete=TRUE to viridis() — that is not valid.
 - Labels: readable sizes, no overlap. Use ggrepel for point labels.
 - Always add a descriptive subtitle and source caption.

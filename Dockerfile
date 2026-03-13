@@ -42,7 +42,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
-COPY server.js r-packages.txt ./
+COPY server.js r-worker.R r-packages.txt ./
 COPY public/data ./public/data
 
 EXPOSE 3000

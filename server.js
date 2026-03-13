@@ -2,11 +2,8 @@ import express from "express";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { randomUUID } from "crypto";
-import { execFile } from "child_process";
-import { promisify } from "util";
+import { spawn } from "child_process";
 import { mkdir, writeFile, readFile, rm } from "fs/promises";
-
-const execFileAsync = promisify(execFile);
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -18,7 +15,105 @@ const R_PACKAGES = readFileSync(join(__dirname, "r-packages.txt"), "utf-8")
   .split("\n")
   .map((l) => l.trim())
   .filter(Boolean);
-const R_LIBRARY_BLOCK = R_PACKAGES.map((p) => `  library(${p})`).join("\n");
+
+// ── Persistent R worker ──────────────────────────────────────────
+
+let _rWorker = null;
+let _rReady = null;
+const _rQueue = []; // { job, resolve, reject }
+let _rBusy = false;
+
+function spawnRWorker() {
+  const proc = spawn("Rscript", [join(__dirname, "r-worker.R")], {
+    cwd: __dirname,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+
+  let lineBuf = "";
+  proc.stdout.on("data", (chunk) => {
+    lineBuf += chunk.toString();
+    let nl;
+    while ((nl = lineBuf.indexOf("\n")) !== -1) {
+      const line = lineBuf.slice(0, nl).trim();
+      lineBuf = lineBuf.slice(nl + 1);
+      if (line) _onRResponse(line);
+    }
+  });
+
+  proc.stderr.on("data", (chunk) => {
+    const msg = chunk.toString().trim();
+    if (msg === "READY") {
+      console.log("R worker: ready (libraries loaded)");
+      return;
+    }
+    if (msg) console.error("R worker stderr:", msg);
+  });
+
+  proc.on("exit", (code) => {
+    console.error(`R worker exited with code ${code}, restarting...`);
+    // Reject any pending job
+    if (_rQueue.length > 0 && _rBusy) {
+      const { reject } = _rQueue.shift();
+      reject(new Error(`R worker crashed (exit ${code})`));
+      _rBusy = false;
+    }
+    _rWorker = null;
+    // Respawn after brief delay
+    setTimeout(() => { getRWorker(); }, 500);
+  });
+
+  return proc;
+}
+
+function getRWorker() {
+  if (_rWorker && !_rWorker.killed) return _rWorker;
+  _rWorker = spawnRWorker();
+  return _rWorker;
+}
+
+function _onRResponse(line) {
+  if (_rQueue.length === 0) {
+    console.error("R worker: unexpected response (no pending job):", line);
+    return;
+  }
+  const { resolve, reject } = _rQueue.shift();
+  _rBusy = false;
+  try {
+    const result = JSON.parse(line);
+    resolve(result);
+  } catch (e) {
+    reject(new Error(`R worker returned invalid JSON: ${line}`));
+  }
+  _drainRQueue();
+}
+
+function _drainRQueue() {
+  if (_rBusy || _rQueue.length === 0) return;
+  _rBusy = true;
+  const { job } = _rQueue[0];
+  const worker = getRWorker();
+  worker.stdin.write(JSON.stringify(job) + "\n");
+}
+
+function runR(job, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("R worker timeout — killing and restarting"));
+      // Kill the worker so it respawns clean
+      if (_rWorker) { _rWorker.kill(); _rWorker = null; }
+    }, timeout);
+
+    _rQueue.push({
+      job,
+      resolve: (result) => { clearTimeout(timer); resolve(result); },
+      reject: (err) => { clearTimeout(timer); reject(err); },
+    });
+    _drainRQueue();
+  });
+}
+
+// Start R worker eagerly so libraries load during server boot
+getRWorker();
 
 // ── DuckDB singleton (lifted from GenomeHub) ──────────────────────
 
@@ -335,7 +430,6 @@ app.post("/api/render", async (req, res) => {
 
   const tmpdir = join("/tmp", `render-${randomUUID()}`);
   const parquetPath = join(tmpdir, "data.parquet");
-  const scriptPath = join(tmpdir, "plot.R");
   const pngPath = join(tmpdir, "plot.png");
 
   try {
@@ -350,26 +444,17 @@ app.post("/api/render", async (req, res) => {
       conn.closeSync();
     }
 
-    // Build R script: load packages, read parquet as df, run illustrator code
-    const rScript = `suppressPackageStartupMessages({
-${R_LIBRARY_BLOCK}
-})
-df <- arrow::read_parquet("${parquetPath.replace(/\\/g, "/")}")
-png("${pngPath.replace(/\\/g, "/")}", width = ${Number(width)}, height = ${Number(height)}, res = 150)
-.result <- tryCatch((function() {
-${code}
-})(), error = function(e) { message(e$message); NULL })
-if (inherits(.result, "gg") || inherits(.result, "patchwork")) print(.result)
-dev.off()
-`;
-    await writeFile(scriptPath, rScript);
+    // Send job to persistent R worker
+    const result = await runR({
+      parquet_path: parquetPath,
+      code,
+      png_path: pngPath,
+      width: Number(width),
+      height: Number(height),
+    });
 
-    // Run Rscript with 30s timeout
-    try {
-      await execFileAsync("Rscript", [scriptPath], { timeout: 30000 });
-    } catch (rErr) {
-      const stderr = rErr.stderr?.trim() || rErr.message;
-      return res.status(400).json({ error: `R error: ${stderr}` });
+    if (!result.ok) {
+      return res.status(400).json({ error: `R error: ${result.error}` });
     }
 
     // Return the PNG
@@ -400,7 +485,6 @@ app.post("/api/rstat", async (req, res) => {
 
   const tmpdir = join("/tmp", `rstat-${randomUUID()}`);
   const parquetPath = join(tmpdir, "data.parquet");
-  const scriptPath = join(tmpdir, "stat.R");
 
   try {
     await mkdir(tmpdir, { recursive: true });
@@ -413,23 +497,13 @@ app.post("/api/rstat", async (req, res) => {
       conn.closeSync();
     }
 
-    const rScript = `suppressPackageStartupMessages({
-${R_LIBRARY_BLOCK}
-})
-df <- read_parquet("${parquetPath.replace(/\\/g, "/")}")
-${code}
-`;
-    await writeFile(scriptPath, rScript);
+    const result = await runR({ parquet_path: parquetPath, code });
 
-    try {
-      const { stdout, stderr } = await execFileAsync("Rscript", [scriptPath], { timeout: 30000 });
-      const output = (stdout || "").trim();
-      const warnings = (stderr || "").trim();
-      res.json({ output, warnings: warnings || undefined });
-    } catch (rErr) {
-      const stderr = rErr.stderr?.trim() || rErr.message;
-      return res.status(400).json({ error: `R error: ${stderr}` });
+    if (!result.ok) {
+      return res.status(400).json({ error: `R error: ${result.error}` });
     }
+
+    res.json({ output: result.output || "", warnings: result.warnings || undefined });
   } catch (err) {
     console.error("Rstat error:", err.message);
     res.status(500).json({ error: err.message });
