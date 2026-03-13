@@ -614,14 +614,20 @@ app.get("/api/httpgd/{*splat}", async (req, res) => {
     return res.status(503).json({ error: "httpgd not available" });
   }
   // Strip /api/httpgd prefix → forward to httpgd server
-  const path = req.url.replace(/^\/api\/httpgd/, "");
+  const rawPath = req.url.replace(/^\/api\/httpgd/, "");
+  // Strip &download=filename before forwarding to httpgd
+  const downloadMatch = rawPath.match(/[&?]download=([^&]+)/);
+  const upstreamPath = rawPath.replace(/[&?]download=[^&]+/, "");
   try {
-    const upstream = await fetch(`http://127.0.0.1:${_httpgdPort}${path}`);
+    const upstream = await fetch(`http://127.0.0.1:${_httpgdPort}${upstreamPath}`);
     res.status(upstream.status);
     for (const [key, value] of upstream.headers) {
       if (!["content-encoding", "transfer-encoding", "connection"].includes(key.toLowerCase())) {
         res.setHeader(key, value);
       }
+    }
+    if (downloadMatch) {
+      res.setHeader("Content-Disposition", `attachment; filename="${decodeURIComponent(downloadMatch[1])}"`);
     }
     const buf = Buffer.from(await upstream.arrayBuffer());
     res.send(buf);

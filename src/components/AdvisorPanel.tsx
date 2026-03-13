@@ -69,32 +69,23 @@ function ExportMenu({ block }: { block: PlotBlock }) {
 const PLOT_MIN_W = 360;
 const PLOT_MIN_H = 280;
 
-function downloadBlob(blob: Blob, filename: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
+const FORMAT_EXT: Record<string, string> = { png: "png", svg: "svg", pdf: "pdf" };
 
-const RENDERERS: Record<string, { mime: string; ext: string }> = {
-  png: { mime: "image/png", ext: "png" },
-  svg: { mime: "image/svg+xml", ext: "svg" },
-  pdf: { mime: "application/pdf", ext: "pdf" },
-};
-
-async function exportPlot(block: PlotBlock, format: "png" | "svg" | "pdf") {
+function exportPlot(block: PlotBlock, format: "png" | "svg" | "pdf") {
   if (!block.imageUrl) return;
   const slug = block.title.replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
-  const { mime, ext } = RENDERERS[format];
+  const ext = FORMAT_EXT[format];
   const isHttpgd = block.imageUrl.startsWith("/api/httpgd/");
 
   if (isHttpgd) {
-    // httpgd serves all formats from the same /plot endpoint via ?renderer=
+    // Stream download directly from server — no JS blob buffering.
+    // &download=<filename> tells the Express proxy to add Content-Disposition.
     const url = block.imageUrl.replace(/renderer=\w+/, "").replace(/&$/, "")
-      + `&renderer=${format}`;
-    const blob = await fetch(url).then((r) => r.blob());
-    downloadBlob(new Blob([blob], { type: mime }), `${slug}.${ext}`);
+      + `&renderer=${format}&download=${slug}.${ext}`;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug}.${ext}`;
+    a.click();
   } else {
     // PNG fallback (no httpgd) — blob URL is already a PNG
     const a = document.createElement("a");
