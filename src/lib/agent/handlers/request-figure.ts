@@ -46,8 +46,8 @@ export const requestFigureHandler: VoteToolHandler = {
     ctx.updateBlock(toolUseId, { code, data: rows });
 
     try {
-      const imageUrl = await ctx.renderGgplot(block.sql, code);
-      ctx.updateBlock(toolUseId, { status: "done", imageUrl });
+      const { imageUrl, plotIndex } = await ctx.renderGgplot(block.sql, code);
+      ctx.updateBlock(toolUseId, { status: "done", imageUrl, plotIndex });
       return "Figure rendered successfully. Move on to a NEW biological question.";
     } catch (renderErr) {
       const errMsg =

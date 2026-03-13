@@ -68,7 +68,7 @@ export const SHOW_HEATMAP_TOOL = {
 export const REQUEST_FIGURE_TOOL = {
   name: "request_figure",
   description:
-    "Request a publication-quality omics figure from your illustrator colleague. Describe the biological PATTERN you want to show and provide the SQL for the data. The illustrator writes the R code — you don't. They specialize in multi-dimensional patterns (clustered heatmaps with dendrograms, volcano/MA plots, ridge distributions, enrichment dot plots, multi-panel patchwork). They will REFUSE trivial requests (bar charts of single metrics, ranked gene lists) — use show_heatmap or write_note instead.",
+    "Request a publication-quality single-panel figure from your illustrator colleague. ONE figure = ONE biological relationship explored in depth. Describe the pattern you want to reveal and provide the SQL. The illustrator writes the R code — you don't. They specialize in layered single-panel plots (clustered heatmaps, volcano/MA plots, ridge distributions, enrichment dot plots, stat-annotated comparisons). They will REFUSE trivial requests and multi-panel compositions — if you want multiple angles, make separate request_figure calls.",
   input_schema: {
     type: "object" as const,
     properties: {

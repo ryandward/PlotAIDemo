@@ -16,34 +16,147 @@ interface AdvisorPanelProps {
   reRenderPlot: (toolUseId: string, width: number, height: number) => Promise<void>;
   send: (text: string) => void;
   setApiKey: (key: string) => void;
+  testPlot: (sql: string, code: string) => Promise<void>;
 }
 
-// ── Floating plot window (portaled to body, draggable + resizable) ──
+function ExportMenu({ block }: { block: PlotBlock }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
-const PLOT_MIN_W = 300;
-const PLOT_MIN_H = 225;
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  const isHttpgd = block.imageUrl?.startsWith("/api/httpgd/");
+
+  return (
+    <div className="plot-popout__export" ref={ref}>
+      <button
+        className="plot-popout__action"
+        title="Save as..."
+        onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M8 2v8M5 7l3 3 3-3" /><path d="M3 11v2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-2" />
+        </svg>
+      </button>
+      {open && (
+        <div className="plot-popout__export-menu">
+          <button onClick={() => { setOpen(false); exportPlot(block, "png"); }}>
+            PNG <span className="plot-popout__menu-hint">raster</span>
+          </button>
+          {isHttpgd && (<>
+            <button onClick={() => { setOpen(false); exportPlot(block, "svg"); }}>
+              SVG <span className="plot-popout__menu-hint">vector</span>
+            </button>
+            <button onClick={() => { setOpen(false); exportPlot(block, "pdf"); }}>
+              PDF <span className="plot-popout__menu-hint">vector</span>
+            </button>
+          </>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Floating plot viewer (portaled to body, draggable + resizable) ──
+
+const PLOT_MIN_W = 360;
+const PLOT_MIN_H = 280;
+
+function downloadBlob(blob: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+const RENDERERS: Record<string, { mime: string; ext: string }> = {
+  png: { mime: "image/png", ext: "png" },
+  svg: { mime: "image/svg+xml", ext: "svg" },
+  pdf: { mime: "application/pdf", ext: "pdf" },
+};
+
+async function exportPlot(block: PlotBlock, format: "png" | "svg" | "pdf") {
+  if (!block.imageUrl) return;
+  const slug = block.title.replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
+  const { mime, ext } = RENDERERS[format];
+  const isHttpgd = block.imageUrl.startsWith("/api/httpgd/");
+
+  if (isHttpgd) {
+    // httpgd serves all formats from the same /plot endpoint via ?renderer=
+    const url = block.imageUrl.replace(/renderer=\w+/, "").replace(/&$/, "")
+      + `&renderer=${format}`;
+    const blob = await fetch(url).then((r) => r.blob());
+    downloadBlob(new Blob([blob], { type: mime }), `${slug}.${ext}`);
+  } else {
+    // PNG fallback (no httpgd) — blob URL is already a PNG
+    const a = document.createElement("a");
+    a.href = block.imageUrl;
+    a.download = `${slug}.png`;
+    a.click();
+  }
+}
 
 function PlotPopout({ block, reRenderPlot, onClose }: {
   block: PlotBlock;
   reRenderPlot: AdvisorPanelProps["reRenderPlot"];
   onClose: () => void;
 }) {
-  const [pos, setPos] = useState(() => ({
-    x: Math.max(40, (window.innerWidth - 640) / 2),
-    y: Math.max(40, (window.innerHeight - 520) / 2),
-    w: 640, h: 480,
-  }));
-  const [rendering, setRendering] = useState(false);
+  const [pos, setPos] = useState(() => {
+    const w = Math.min(720, window.innerWidth);
+    const h = Math.min(540, window.innerHeight);
+    return {
+      x: Math.max(0, (window.innerWidth - w) / 2),
+      y: Math.max(0, (window.innerHeight - h) / 2),
+      w, h,
+    };
+  });
+  const [stale, setStale] = useState(false);
+  const [readyUrl, setReadyUrl] = useState(block.imageUrl);
+  const [maximized, setMaximized] = useState(false);
+  const restoreRef = useRef({ x: 0, y: 0, w: 720, h: 540 });
   const renderedSizeRef = useRef({ w: 600, h: 450 });
   const debounceRef = useRef(0);
 
-  // Drag the title bar to move
+  // When block.imageUrl changes, preload offscreen then swap
+  useEffect(() => {
+    if (!block.imageUrl || block.imageUrl === readyUrl) return;
+    setStale(true);
+    const img = new Image();
+    img.onload = () => { setReadyUrl(block.imageUrl!); setStale(false); };
+    img.onerror = () => { setReadyUrl(block.imageUrl!); setStale(false); };
+    img.src = block.imageUrl;
+  }, [block.imageUrl, readyUrl]);
+
+  const toggleMaximize = useCallback(() => {
+    if (maximized) {
+      setPos(restoreRef.current);
+      setMaximized(false);
+    } else {
+      restoreRef.current = pos;
+      setPos({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
+      setMaximized(true);
+    }
+  }, [maximized, pos]);
+
+  // Drag the title bar to move — clamped so titlebar is always reachable
   const onDragStart = useCallback((e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX - pos.x;
     const startY = e.clientY - pos.y;
     const onMove = (ev: PointerEvent) =>
-      setPos((p) => ({ ...p, x: ev.clientX - startX, y: ev.clientY - startY }));
+      setPos((p) => ({
+        ...p,
+        x: Math.max(0, Math.min(window.innerWidth - p.w, ev.clientX - startX)),
+        y: Math.max(0, Math.min(window.innerHeight - p.h, ev.clientY - startY)),
+      }));
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -63,8 +176,8 @@ function PlotPopout({ block, reRenderPlot, onClose }: {
     const onMove = (ev: PointerEvent) =>
       setPos((p) => ({
         ...p,
-        w: Math.max(PLOT_MIN_W, startW + ev.clientX - startX),
-        h: Math.max(PLOT_MIN_H, startH + ev.clientY - startY),
+        w: Math.min(window.innerWidth - p.x, Math.max(PLOT_MIN_W, startW + ev.clientX - startX)),
+        h: Math.min(window.innerHeight - p.y, Math.max(PLOT_MIN_H, startH + ev.clientY - startY)),
       }));
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -74,21 +187,20 @@ function PlotPopout({ block, reRenderPlot, onClose }: {
     window.addEventListener("pointerup", onUp);
   }, [pos.w, pos.h]);
 
-  // Re-render R plot when size stabilizes
+  // Re-render when size stabilizes (httpgd: instant URL swap; PNG: re-execute)
   useEffect(() => {
     if (!block.code) return;
-    // Content area = window minus title bar (~32px) and padding
-    const cw = Math.round(pos.w - 16);
-    const ch = Math.round(pos.h - 48);
+    const cw = Math.round(pos.w - 24);
+    const ch = Math.round(pos.h - 56);
     if (cw < PLOT_MIN_W || ch < PLOT_MIN_H) return;
     if (Math.abs(cw - renderedSizeRef.current.w) < 20 && Math.abs(ch - renderedSizeRef.current.h) < 20) return;
 
+    setStale(true);
     clearTimeout(debounceRef.current);
     debounceRef.current = window.setTimeout(async () => {
       renderedSizeRef.current = { w: cw, h: ch };
-      setRendering(true);
-      try { await reRenderPlot(block.toolUseId, cw, ch); }
-      finally { setRendering(false); }
+      await reRenderPlot(block.toolUseId, cw, ch);
+      // stale clears when the preloader finishes in the imageUrl effect
     }, 400);
 
     return () => clearTimeout(debounceRef.current);
@@ -97,15 +209,31 @@ function PlotPopout({ block, reRenderPlot, onClose }: {
   return createPortal(
     <div
       className="plot-popout"
+      data-maximized={maximized || undefined}
       style={{ left: pos.x, top: pos.y, width: pos.w, height: pos.h }}
     >
       <div className="plot-popout__titlebar" onPointerDown={onDragStart}>
+        <div className="plot-popout__dots">
+          <button
+            className="plot-popout__dot plot-popout__dot--close"
+            title="Close"
+            onClick={onClose}
+          />
+          <button
+            className="plot-popout__dot plot-popout__dot--maximize"
+            title={maximized ? "Restore" : "Maximize"}
+            onClick={toggleMaximize}
+          />
+        </div>
         <span className="plot-popout__title">{block.title}</span>
-        <button className="plot-popout__close" onClick={onClose}>&times;</button>
+        <ExportMenu block={block} />
       </div>
       <div className="plot-popout__body">
-        <img src={block.imageUrl} alt={block.title} />
-        {rendering && <div className="plot-popout__rerender">Re-rendering…</div>}
+        <img
+          src={readyUrl}
+          alt={block.title}
+          className={stale ? "plot-popout__img--stale" : undefined}
+        />
       </div>
       <div className="plot-popout__grip" onPointerDown={onResizeStart} />
     </div>,
@@ -113,21 +241,18 @@ function PlotPopout({ block, reRenderPlot, onClose }: {
   );
 }
 
-/** Inline thumbnail — click to pop out into floating window. */
+/** Inline trigger — opens the plot in the floating viewer. */
 function PlotImage({ block, reRenderPlot }: { block: PlotBlock; reRenderPlot: AdvisorPanelProps["reRenderPlot"] }) {
   const [popped, setPopped] = useState(false);
-  const canResize = !!block.code;
 
   return (
     <>
-      <div
-        className="advisor__plot-image"
-        data-can-pop={canResize || undefined}
-        onClick={() => canResize && setPopped(true)}
+      <button
+        className="button plot-popout__open-btn"
+        onClick={() => setPopped(true)}
       >
-        <img src={block.imageUrl} alt={block.title} />
-        {canResize && <span className="advisor__plot-expand-hint">Click to expand</span>}
-      </div>
+        View Plot
+      </button>
       {popped && (
         <PlotPopout block={block} reRenderPlot={reRenderPlot} onClose={() => setPopped(false)} />
       )}
@@ -196,10 +321,24 @@ function renderToolBlock(
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey }: AdvisorPanelProps) {
+export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey, testPlot }: AdvisorPanelProps) {
   const advisorRef = useRef<HTMLDivElement>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const [chatDraft, setChatDraft] = useState("");
+
+  const runTestPlot = useCallback(() => {
+    testPlot(
+      "SELECT tissue_code, fpkm FROM expression_long WHERE gene_id = (SELECT gene_id FROM expression_wide ORDER BY GREATEST(CL,CR,CO,KI,LI,LU,MG,OV,PA,SP,ST) DESC LIMIT 1) ORDER BY tissue_code",
+      `ggplot(df, aes(x = reorder(tissue_code, -fpkm), y = fpkm, fill = tissue_code)) +
+  geom_col(show.legend = FALSE) +
+  scale_fill_viridis_d() +
+  theme_minimal(base_size = 14) +
+  labs(title = "Test Plot: Top Gene Expression by Tissue",
+       subtitle = "R worker pipeline test",
+       x = "Tissue", y = "FPKM") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))`,
+    );
+  }, [testPlot]);
 
   // Keep scrolled to bottom
   useEffect(() => {
@@ -214,7 +353,9 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
 
   return (
     <div className="advisor" ref={advisorRef}>
-      <div className="advisor__header">Advisor</div>
+      <div className="advisor__header">
+        Advisor
+      </div>
       {needsKey && (
         <div className="advisor__key-prompt">
           <p className="text-caption">
@@ -403,9 +544,15 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
           </div>
         )}
         {blocks.length === 0 && !processing && (
-          <p className="advisor__placeholder">
-            Adjust the parameters to begin exploration.
-          </p>
+          <div className="advisor__placeholder">
+            <p>Adjust the parameters to begin exploration.</p>
+            <button
+              className="button advisor__test-plot-btn"
+              onClick={runTestPlot}
+            >
+              Render Test Plot
+            </button>
+          </div>
         )}
       </div>
       <div className="advisor__chat-bar">

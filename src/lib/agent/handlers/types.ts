@@ -15,7 +15,7 @@ export interface ToolContext {
     data: Record<string, unknown>[],
     description: string,
   ): Promise<{ rejected: boolean; reason?: string; code?: string }>;
-  renderGgplot(sql: string, code: string, width?: number, height?: number): Promise<string>;
+  renderGgplot(sql: string, code: string, width?: number, height?: number): Promise<{ imageUrl: string; plotIndex?: number }>;
 }
 
 // ── Intercept result (e.g. duplicate SQL rejection) ──

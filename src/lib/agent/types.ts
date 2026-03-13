@@ -44,6 +44,7 @@ export type PlotBlock = {
   status: "pending" | "rendering" | "done" | "error";
   feedback?: "up" | "down";
   imageUrl?: string;
+  plotIndex?: number;      // httpgd plot index — resize = URL swap, no R re-execution
   error?: string;
 };
 export type AdvisorBlock = UserBlock | TextBlock | SqlBlock | NoteBlock | HeatmapBlock | RStatBlock | PlotBlock;

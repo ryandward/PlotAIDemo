@@ -191,6 +191,7 @@ export function Walkthrough() {
           reRenderPlot={agent.reRenderPlot}
           send={agent.send}
           setApiKey={agent.setApiKey}
+          testPlot={agent.testPlot}
         />
       </div>
     </>

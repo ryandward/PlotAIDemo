@@ -296,9 +296,10 @@ export function useAnalystAgent() {
       data: Record<string, unknown>[],
       description: string,
     ): Promise<{ rejected: boolean; reason?: string; code?: string }> => {
-      const sample = data.slice(0, 80);
       const cols = Object.keys(data[0] || {});
-      const dataJson = JSON.stringify(sample, null, 2);
+      // Send schema only — illustrator never explores raw data.
+      // A handful of rows for type inference, not for understanding distributions.
+      const schemaRows = JSON.stringify(data.slice(0, 3), null, 2);
 
       const hdrs: Record<string, string> = { "Content-Type": "application/json" };
       if (apiKeyRef.current) hdrs["x-anthropic-key"] = apiKeyRef.current;
@@ -313,7 +314,7 @@ export function useAnalystAgent() {
           messages: [
             {
               role: "user",
-              content: `Data frame (${data.length} rows, columns: ${cols.join(", ")}):\n\`\`\`json\n${dataJson}\n\`\`\`\n\nFigure request: ${description}`,
+              content: `Data frame: ${data.length} rows, columns: ${cols.join(", ")}\n\nSchema sample (3 rows for column types only — do NOT use these values):\n\`\`\`json\n${schemaRows}\n\`\`\`\n\nFigure request: ${description}`,
             },
           ],
         }),
@@ -378,7 +379,7 @@ export function useAnalystAgent() {
       callIllustrator,
       renderGgplot: async (sql, code, w, h) => {
         const { renderGgplot: render } = await import("../webr");
-        return render(sql, code, undefined, w, h);
+        return await render(sql, code, undefined, w, h);
       },
     }),
     [updateBlocks, callIllustrator],
@@ -694,9 +695,22 @@ export function useAnalystAgent() {
       );
       if (!block?.code) return;
 
+      // httpgd mode: resize is just a URL swap — no R re-execution
+      if (block.plotIndex != null) {
+        const { httpgdUrl } = await import("../webr");
+        const imageUrl = httpgdUrl(block.plotIndex, width, height);
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "plot" && b.toolUseId === toolUseId ? { ...b, imageUrl } : b,
+          ),
+        );
+        return;
+      }
+
+      // PNG fallback: full re-render
       try {
         const { renderGgplot } = await import("../webr");
-        const imageUrl = await renderGgplot(block.sql, block.code, undefined, width, height);
+        const { imageUrl } = await renderGgplot(block.sql, block.code, undefined, width, height);
 
         if (block.imageUrl) URL.revokeObjectURL(block.imageUrl);
 
@@ -711,6 +725,46 @@ export function useAnalystAgent() {
           prev.map((b) =>
             b.kind === "plot" && b.toolUseId === toolUseId
               ? { ...b, status: "error" as const, error: `Re-render failed: ${errMsg}` }
+              : b,
+          ),
+        );
+      }
+    },
+    [updateBlocks],
+  );
+
+  // ── Test plot (exercises full render pipeline without Claude) ────────
+
+  const testPlot = useCallback(
+    async (sql: string, code: string) => {
+      const toolUseId = `test-plot-${Date.now()}`;
+      const block: PlotBlock = {
+        kind: "plot",
+        toolUseId,
+        title: "Test Plot",
+        sql,
+        code,
+        status: "rendering",
+        feedback: "up",
+      };
+      updateBlocks((prev) => [...prev, block]);
+
+      try {
+        const { renderGgplot } = await import("../webr");
+        const { imageUrl, plotIndex } = await renderGgplot(sql, code);
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "plot" && b.toolUseId === toolUseId
+              ? { ...b, status: "done" as const, imageUrl, plotIndex }
+              : b,
+          ),
+        );
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        updateBlocks((prev) =>
+          prev.map((b) =>
+            b.kind === "plot" && b.toolUseId === toolUseId
+              ? { ...b, status: "error" as const, error: errMsg }
               : b,
           ),
         );
@@ -750,5 +804,6 @@ export function useAnalystAgent() {
     plotAction,
     reRenderPlot,
     setApiKey,
+    testPlot,
   };
 }

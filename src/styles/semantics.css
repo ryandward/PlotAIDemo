@@ -160,6 +160,7 @@
   justify-content: center;
   gap: var(--space-element);
   padding: var(--space-element) var(--space-inline);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   font-family: var(--font-code);
   font-size: var(--text-label);
@@ -176,7 +177,7 @@
 .button--secondary {
   background-color: var(--color-surface);
   color: var(--color-text-muted);
-  border: 1px solid var(--color-border);
+  border-color: var(--color-border);
 }
 
 .button--secondary:hover {
@@ -217,6 +218,7 @@
 
 .tab-btn {
   color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
   transition: color var(--transition-interact);
 }
 
@@ -605,7 +607,10 @@
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: var(--space-inline);
+  height: var(--nav-height);
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-inline);
   font-size: var(--text-label);
   font-weight: var(--weight-bold);
   text-transform: uppercase;
@@ -681,6 +686,29 @@
   color: var(--color-text-muted);
   font-style: italic;
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-block);
+  padding: var(--space-block);
+}
+
+.advisor__test-plot-btn {
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  padding: var(--space-element) var(--space-block);
+  background: var(--color-interactive);
+  color: var(--color-text-inverse);
+  border: none;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--transition-interact);
+}
+.advisor__test-plot-btn:hover {
+  background-color: var(--color-interactive-hover);
 }
 
 .advisor__thinking {
@@ -980,101 +1008,171 @@
   border-left: 1px solid var(--color-border-frosted);
 }
 
-/* Inline plot thumbnail — click to pop out */
-.advisor__plot-image {
-  position: relative;
-  padding: var(--space-element);
-  background: white;
-}
-
-.advisor__plot-image[data-can-pop] {
-  cursor: pointer;
-}
-
-.advisor__plot-image img {
-  display: block;
+/* ── "View Plot" inline trigger ── */
+.plot-popout__open-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  height: auto;
-  border-radius: var(--radius-sm);
-}
-
-.advisor__plot-expand-hint {
-  position: absolute;
-  inset-block-end: var(--space-inline);
-  inset-inline-end: var(--space-inline);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: hsl(0 0% 0% / 0.55);
-  color: white;
+  padding: var(--space-element) var(--space-inline);
   font-family: var(--font-code);
   font-size: var(--text-label);
-  opacity: 0;
-  transition: opacity 0.15s;
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  background-color: var(--color-interactive);
+  color: var(--color-text-inverse);
+  border: none;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--transition-interact);
+}
+.plot-popout__open-btn:hover {
+  background-color: var(--color-interactive-hover);
 }
 
-.advisor__plot-image[data-can-pop]:hover .advisor__plot-expand-hint {
-  opacity: 1;
-}
-
-/* ── Floating plot popout (portaled to body) ── */
+/* ── Floating plot viewer (portaled to body) ── */
 .plot-popout {
   position: fixed;
   z-index: 9000;
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-control);
-  box-shadow: 0 8px 32px hsl(0 0% 0% / 0.3), 0 0 0 1px hsl(0 0% 0% / 0.08);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border-frosted);
+  box-shadow:
+    0 8px 40px -8px rgba(0, 0, 0, 0.18),
+    0 2px 8px -2px rgba(0, 0, 0, 0.08),
+    0 0 0 1px var(--color-border-frosted);
   background: var(--color-surface);
-  overflow: hidden;
 }
 
+/* ── Titlebar — frosted glass, traffic-light close, centered title ── */
 .plot-popout__titlebar {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  gap: var(--space-element);
-  padding: 4px 8px;
-  background: var(--color-surface-raised);
+  gap: var(--space-inline);
+  padding: var(--space-1) var(--space-3);
+  background: var(--color-surface-frosted);
+  backdrop-filter: var(--backdrop-frosted);
+  border-bottom: 1px solid var(--color-border-frosted);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   cursor: grab;
   user-select: none;
   touch-action: none;
 }
-
 .plot-popout__titlebar:active { cursor: grabbing; }
+
+/* Traffic-light dots */
+.plot-popout__dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.plot-popout__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  border: none;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+.plot-popout__dot:hover { transform: scale(1.2); filter: brightness(1.15); }
+.plot-popout__dot:active { transform: scale(0.9); filter: brightness(0.9); }
+.plot-popout__dot--close { background: var(--color-danger); }
+.plot-popout__dot--maximize { background: oklch(0.72 0.19 145); }
 
 .plot-popout__title {
   flex: 1;
   font-family: var(--font-code);
   font-size: var(--text-label);
-  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-snug);
+  color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: center;
 }
 
-.plot-popout__close {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+/* Icon action button (export icon) */
+.plot-popout__action {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-muted);
-  font-size: 18px;
-  line-height: 1;
   cursor: pointer;
+  transition: background-color var(--transition-interact), color var(--transition-interact);
 }
-
-.plot-popout__close:hover {
-  background: hsl(0 0% 50% / 0.15);
+.plot-popout__action:hover {
+  background: var(--color-surface-sunken);
   color: var(--color-text);
 }
 
+/* Export dropdown */
+.plot-popout__export {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.plot-popout__export-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 150px;
+  background: var(--color-surface-frosted);
+  backdrop-filter: var(--backdrop-frosted);
+  border: 1px solid var(--color-border-frosted);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-floating);
+  padding: 4px;
+  z-index: 1;
+}
+
+.plot-popout__export-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-code);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--transition-interact);
+}
+
+.plot-popout__export-menu button:hover {
+  background: var(--color-surface-sunken);
+}
+
+.plot-popout__menu-hint {
+  font-size: 10px;
+  font-weight: var(--weight-normal);
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+
+/* ── Plot body ── */
 .plot-popout__body {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: white;
-  padding: 8px;
+  background: var(--white);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  overflow: hidden;
 }
 
 .plot-popout__body img {
@@ -1082,32 +1180,42 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  transition: opacity 150ms ease;
 }
 
-.plot-popout__rerender {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: hsl(0 0% 100% / 0.75);
-  font-family: var(--font-code);
-  font-size: var(--text-label);
-  color: var(--color-text-muted);
+.plot-popout__img--stale {
+  opacity: 0.4;
 }
 
+/* ── Resize grip — dot grid ── */
 .plot-popout__grip {
   position: absolute;
-  inset-block-end: 0;
-  inset-inline-end: 0;
-  width: 16px;
-  height: 16px;
+  inset-block-end: 4px;
+  inset-inline-end: 4px;
+  width: 14px;
+  height: 14px;
   cursor: nwse-resize;
   touch-action: none;
-  background:
-    linear-gradient(135deg, transparent 50%, var(--color-text-muted) 50%, var(--color-text-muted) 55%, transparent 55%),
-    linear-gradient(135deg, transparent 65%, var(--color-text-muted) 65%, var(--color-text-muted) 70%, transparent 70%),
-    linear-gradient(135deg, transparent 80%, var(--color-text-muted) 80%, var(--color-text-muted) 85%, transparent 85%);
+  opacity: 0;
+  transition: opacity var(--transition-interact);
+  background-image: radial-gradient(circle, var(--color-text-muted) 1px, transparent 1px);
+  background-size: 4px 4px;
+  background-position: 1px 1px;
 }
+
+.plot-popout:hover .plot-popout__grip {
+  opacity: 0.45;
+}
+
+/* Maximized state — no rounded corners, no grip */
+.plot-popout[data-maximized] {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+.plot-popout[data-maximized] .plot-popout__titlebar { border-radius: 0; }
+.plot-popout[data-maximized] .plot-popout__body { border-radius: 0; }
+.plot-popout[data-maximized] .plot-popout__grip { display: none; }
 
 .advisor__plot-verdict {
   padding: var(--space-element) var(--space-inline);

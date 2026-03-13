@@ -22,6 +22,7 @@ let _rWorker = null;
 let _rReady = null;
 const _rQueue = []; // { job, resolve, reject }
 let _rBusy = false;
+let _httpgdPort = null; // Set when R worker reports HTTPGD_PORT:XXXX
 
 function spawnRWorker() {
   const proc = spawn("Rscript", [join(__dirname, "r-worker.R")], {
@@ -46,6 +47,13 @@ function spawnRWorker() {
       console.log("R worker: ready (libraries loaded)");
       return;
     }
+    // Parse httpgd port announcement
+    const portMatch = msg.match(/HTTPGD_PORT:(\d+)/);
+    if (portMatch) {
+      _httpgdPort = parseInt(portMatch[1], 10);
+      console.log(`R worker: httpgd running on port ${_httpgdPort}`);
+      return;
+    }
     if (msg) console.error("R worker stderr:", msg);
   });
 
@@ -58,6 +66,7 @@ function spawnRWorker() {
       _rBusy = false;
     }
     _rWorker = null;
+    _httpgdPort = null; // httpgd dies with the worker
     // Respawn after brief delay
     setTimeout(() => { getRWorker(); }, 500);
   });
@@ -429,35 +438,37 @@ app.post("/api/render", async (req, res) => {
   }
 
   const tmpdir = join("/tmp", `render-${randomUUID()}`);
-  const parquetPath = join(tmpdir, "data.parquet");
+  const dataPath = join(tmpdir, "data.csv");
   const pngPath = join(tmpdir, "plot.png");
 
   try {
     await mkdir(tmpdir, { recursive: true });
 
-    // Export SQL result to parquet via DuckDB
     const db = await getDuckDB();
     const conn = await db.connect();
     try {
-      await conn.run(`COPY (${sql}) TO '${parquetPath.replace(/'/g, "''")}' (FORMAT PARQUET)`);
+      await conn.run(`COPY (${sql}) TO '${dataPath.replace(/'/g, "''")}' (FORMAT CSV, HEADER)`);
     } finally {
       conn.closeSync();
     }
 
-    // Send job to persistent R worker
-    const result = await runR({
-      parquet_path: parquetPath,
-      code,
-      png_path: pngPath,
-      width: Number(width),
-      height: Number(height),
-    });
+    // httpgd mode: no png_path needed, R worker returns plot index
+    const job = _httpgdPort
+      ? { data_path: dataPath, code }
+      : { data_path: dataPath, code, png_path: pngPath, width: Number(width), height: Number(height) };
+
+    const result = await runR(job);
 
     if (!result.ok) {
       return res.status(400).json({ error: `R error: ${result.error}` });
     }
 
-    // Return the PNG
+    // httpgd mode — return plot index, frontend fetches image from httpgd proxy
+    if (result.plot_index != null) {
+      return res.json({ plotIndex: result.plot_index });
+    }
+
+    // PNG fallback
     let png;
     try {
       png = await readFile(pngPath);
@@ -484,7 +495,7 @@ app.post("/api/rstat", async (req, res) => {
   }
 
   const tmpdir = join("/tmp", `rstat-${randomUUID()}`);
-  const parquetPath = join(tmpdir, "data.parquet");
+  const dataPath = join(tmpdir, "data.csv");
 
   try {
     await mkdir(tmpdir, { recursive: true });
@@ -492,12 +503,12 @@ app.post("/api/rstat", async (req, res) => {
     const db = await getDuckDB();
     const conn = await db.connect();
     try {
-      await conn.run(`COPY (${sql}) TO '${parquetPath.replace(/'/g, "''")}' (FORMAT PARQUET)`);
+      await conn.run(`COPY (${sql}) TO '${dataPath.replace(/'/g, "''")}' (FORMAT CSV, HEADER)`);
     } finally {
       conn.closeSync();
     }
 
-    const result = await runR({ parquet_path: parquetPath, code });
+    const result = await runR({ data_path: dataPath, code });
 
     if (!result.ok) {
       return res.status(400).json({ error: `R error: ${result.error}` });
@@ -557,6 +568,29 @@ app.post("/api/claude/v1/messages", async (req, res) => {
   } catch (err) {
     console.error("Claude relay error:", err.message);
     res.status(502).json({ error: `Relay error: ${err.message}` });
+  }
+});
+
+// ── httpgd proxy — forward /api/httpgd/* to R worker's httpgd server ──
+app.get("/api/httpgd/{*splat}", async (req, res) => {
+  if (!_httpgdPort) {
+    return res.status(503).json({ error: "httpgd not available" });
+  }
+  // Strip /api/httpgd prefix → forward to httpgd server
+  const path = req.url.replace(/^\/api\/httpgd/, "");
+  try {
+    const upstream = await fetch(`http://127.0.0.1:${_httpgdPort}${path}`);
+    res.status(upstream.status);
+    for (const [key, value] of upstream.headers) {
+      if (!["content-encoding", "transfer-encoding", "connection"].includes(key.toLowerCase())) {
+        res.setHeader(key, value);
+      }
+    }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.send(buf);
+  } catch (err) {
+    console.error("httpgd proxy error:", err.message);
+    res.status(502).json({ error: `httpgd proxy error: ${err.message}` });
   }
 });
 
