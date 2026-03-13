@@ -486,6 +486,43 @@ app.post("/api/render", async (req, res) => {
   }
 });
 
+// ── Sandbox render endpoint (JSON-only, for manual R iteration) ──
+
+app.post("/api/sandbox/render", async (req, res) => {
+  const { sql, code } = req.body ?? {};
+  if (!sql || typeof sql !== "string" || !code || typeof code !== "string") {
+    return res.status(400).json({ error: "Missing sql or code" });
+  }
+
+  const tmpdir = join("/tmp", `sandbox-${randomUUID()}`);
+  const dataPath = join(tmpdir, "data.csv");
+
+  try {
+    await mkdir(tmpdir, { recursive: true });
+
+    const db = await getDuckDB();
+    const conn = await db.connect();
+    try {
+      await conn.run(`COPY (${sql}) TO '${dataPath.replace(/'/g, "''")}' (FORMAT CSV, HEADER)`);
+    } finally {
+      conn.closeSync();
+    }
+
+    const result = await runR({ data_path: dataPath, code });
+
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    res.json({ plotIndex: result.plot_index ?? null, warnings: result.warnings ?? null });
+  } catch (err) {
+    console.error("Sandbox render error:", err.message);
+    res.status(500).json({ error: err.message });
+  } finally {
+    rm(tmpdir, { recursive: true, force: true }).catch(() => {});
+  }
+});
+
 // ── R stats endpoint (text output, no plot) ─────────────────────
 
 app.post("/api/rstat", async (req, res) => {

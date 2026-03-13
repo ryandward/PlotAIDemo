@@ -96,6 +96,10 @@ export interface HeatmapProps {
   panels: HeatmapPanel[];
   controls: HeatmapControl[];
   hint?: string;
+  /** Called when a range slider drag begins. */
+  onRangeStart?: () => void;
+  /** Called when a range slider drag ends (pointer up). */
+  onRangeEnd?: () => void;
 }
 
 // ── Heatmap component ──
@@ -109,6 +113,8 @@ export function Heatmap({
   panels,
   controls,
   hint,
+  onRangeStart,
+  onRangeEnd,
 }: HeatmapProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const tabGroupRef = useRef<HTMLDivElement>(null);
@@ -244,7 +250,7 @@ export function Heatmap({
         </div>
 
         {controls.map((ctrl) => (
-          <CanopyControl key={ctrl.label} control={ctrl} onCommit={requestSnap} />
+          <CanopyControl key={ctrl.label} control={ctrl} onCommit={requestSnap} onRangeStart={onRangeStart} onRangeEnd={onRangeEnd} />
         ))}
 
         {hint && (
@@ -364,7 +370,7 @@ function HeatmapPanelView({ panel, cellsW, cols }: { panel: HeatmapPanel; cellsW
 
 // ── Canopy control renderer ──
 
-function CanopyControl({ control, onCommit }: { control: HeatmapControl; onCommit: () => void }) {
+function CanopyControl({ control, onCommit, onRangeStart, onRangeEnd }: { control: HeatmapControl; onCommit: () => void; onRangeStart?: () => void; onRangeEnd?: () => void }) {
   if (control.type === "select") {
     return (
       <div className="canopy__section">
@@ -394,7 +400,8 @@ function CanopyControl({ control, onCommit }: { control: HeatmapControl; onCommi
             step={control.step}
             value={control.value}
             onChange={(e) => control.onChange(Number(e.target.value))}
-            onPointerUp={onCommit}
+            onPointerDown={() => onRangeStart?.()}
+            onPointerUp={() => { onCommit(); onRangeEnd?.(); }}
           />
           <StableCounter className="canopy__param-value" value={control.display} reserve={control.reserve} />
         </div>

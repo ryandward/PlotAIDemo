@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useMemo } from "react";
+import { useRef, useEffect, useState, useMemo, useCallback } from "react";
 import { StableCounter, TextSkeleton } from "stablekit.ts";
 import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
 import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS, COL_LABEL_HEIGHT } from "../data/study";
@@ -277,6 +277,18 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
 
   const exprFloor = Math.round(Math.pow(10, exprFloorLog));
 
+  // Track whether any range slider is being dragged; gate advisor until idle 100ms after release
+  const [sliderIdle, setSliderIdle] = useState(true);
+  const idleTimerRef = useRef(0);
+  const handleRangeStart = useCallback(() => {
+    clearTimeout(idleTimerRef.current);
+    setSliderIdle(false);
+  }, []);
+  const handleRangeEnd = useCallback(() => {
+    clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = window.setTimeout(() => setSliderIdle(true), 100);
+  }, []);
+
   const heatmap = ExpressionHeatmap();
   const corGrid = AnimatedGrid({
     maxSlots: COLS * COLS,
@@ -374,6 +386,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
   }, [queryDiff]);
 
   useEffect(() => {
+    if (!sliderIdle) return; // wait until slider is released + 100ms
     if (!hasInteractedRef.current) return;
     if (!genes || genes.length === 0 || genesLoading) return;
 
@@ -416,7 +429,7 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     const diff = pendingDiffRef.current;
     pendingDiffRef.current = "";
     onAdvisorMessage(diff ? `${diff}\n\n${results}` : results);
-  }, [genes, genesLoading, corData]);
+  }, [genes, genesLoading, corData, sliderIdle]);
 
   const expectedRows = totalGenes;
   const loading = genesLoading || !genes;
@@ -633,6 +646,8 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
         panels={[correlationPanel, rawPanel]}
         controls={controls}
         hint="Hover any cell for expression details. Click a cell to ask the advisor about it."
+        onRangeStart={handleRangeStart}
+        onRangeEnd={handleRangeEnd}
       />
   );
 }

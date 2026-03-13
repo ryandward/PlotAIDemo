@@ -19,12 +19,59 @@ suppressPackageStartupMessages({
 
 # Start httpgd graphics device
 .httpgd_port <- NULL
+.httpgd_dev <- NULL
 if (requireNamespace("httpgd", quietly = TRUE)) {
   httpgd::hgd(port = 0, token = FALSE, silent = TRUE)
   .httpgd_port <- httpgd::hgd_details()$port
+  .httpgd_dev <- dev.cur()  # remember the device number
   message(paste0("HTTPGD_PORT:", .httpgd_port))
 } else {
   message("R worker: httpgd not available, falling back to PNG")
+}
+
+# ── Sandboxed eval: run LLM code in an isolated environment ───────
+# The sandbox gets `df` and all loaded packages, but variable mutations
+# cannot leak into the global environment between jobs.
+.safe_eval <- function(code_text, df) {
+  sandbox <- new.env(parent = globalenv())
+  sandbox$df <- df
+  eval(parse(text = code_text), envir = sandbox)
+}
+
+# ── Graphics state reset: nuke every device except httpgd ─────────
+# After an error mid-draw, stale devices can corrupt subsequent plots.
+# This closes anything the LLM code may have opened (png, pdf, etc.)
+# and ensures httpgd is the active device for the next job.
+.reset_graphics <- function() {
+  open_devs <- dev.list()
+  if (length(open_devs) > 0 && !is.null(.httpgd_dev)) {
+    for (d in open_devs) {
+      if (d != .httpgd_dev) tryCatch(dev.off(d), error = function(e) NULL)
+    }
+    # Restore httpgd as active device
+    if (.httpgd_dev %in% dev.list()) {
+      dev.set(.httpgd_dev)
+    }
+  } else if (length(open_devs) > 0 && is.null(.httpgd_dev)) {
+    # PNG fallback mode — close everything
+    for (d in open_devs) tryCatch(dev.off(d), error = function(e) NULL)
+  }
+}
+
+# ── Query httpgd /state with retries ─────────────────────────────
+# httpgd's Crow thread can be momentarily busy after a plot render.
+# Retry a few times before giving up, so a transient hiccup doesn't
+# become the reported error.
+.httpgd_state <- function(max_retries = 3) {
+  for (i in seq_len(max_retries)) {
+    res <- tryCatch(
+      jsonlite::fromJSON(paste0("http://127.0.0.1:", .httpgd_port, "/state")),
+      error = function(e) NULL
+    )
+    if (!is.null(res)) return(res)
+    Sys.sleep(0.05 * i)
+  }
+  stop("httpgd /state unreachable after retries — device may be dead")
 }
 
 input <- file("stdin", open = "r", blocking = FALSE)
@@ -54,6 +101,7 @@ repeat {
   }
 
   warn_msgs <- character(0)
+  root_error <- NULL
 
   result <- tryCatch({
     df <- readr::read_csv(job$data_path, show_col_types = FALSE)
@@ -63,24 +111,33 @@ repeat {
         # PNG fallback when httpgd not available
         png(job$png_path, width = as.integer(job$width %||% 600),
             height = as.integer(job$height %||% 450), res = 150)
-        .result <- eval(parse(text = job$code))
+        .result <- .safe_eval(job$code, df)
         if (inherits(.result, "gg") || inherits(.result, "patchwork")) print(.result)
         dev.off()
         list(ok = TRUE)
       } else if (!is.null(.httpgd_port)) {
-        # httpgd mode — execute code, plot goes to httpgd device
-        .result <- eval(parse(text = job$code))
-        if (inherits(.result, "gg") || inherits(.result, "patchwork")) print(.result)
-        # dev.cur() is the httpgd device — use hgd_details for authoritative state
-        # Small yield so httpgd's Crow thread registers the plot
+        # httpgd mode — eval + print are separate tryCatch blocks so we
+        # always know whether the error was from user code or from httpgd.
+        .plot_error <- NULL
+        .result <- tryCatch({
+          .r <- .safe_eval(job$code, df)
+          if (inherits(.r, "gg") || inherits(.r, "patchwork")) print(.r)
+          .r
+        }, error = function(e) {
+          .plot_error <<- conditionMessage(e)
+          NULL
+        })
+
+        if (!is.null(.plot_error)) stop(.plot_error)
+
+        # Plot succeeded — query httpgd for the index (with retries)
         Sys.sleep(0.05)
-        .hsize <- jsonlite::fromJSON(
-          paste0("http://127.0.0.1:", .httpgd_port, "/state"))$hsize
-        plot_index <- .hsize - 1L
+        .hstate <- .httpgd_state()
+        plot_index <- .hstate$hsize - 1L
         list(ok = TRUE, plot_index = plot_index)
       } else {
         # Stats mode — capture text output
-        .output <- capture.output(eval(parse(text = job$code)))
+        .output <- capture.output(.safe_eval(job$code, df))
         list(ok = TRUE, output = paste(.output, collapse = "\n"))
       }
     }, warning = function(w) {
@@ -88,14 +145,25 @@ repeat {
       invokeRestart("muffleWarning")
     })
   }, error = function(e) {
-    tryCatch(dev.off(), error = function(x) NULL)
-    list(ok = FALSE, error = conditionMessage(e))
+    root_error <<- conditionMessage(e)
+    NULL
   })
+
+  # ── Post-job cleanup: always reset graphics state ───────────────
+  .reset_graphics()
+
+  if (is.null(result)) {
+    result <- list(ok = FALSE, error = root_error %||% "Unknown R error")
+  }
 
   if (length(warn_msgs) > 0) result$warnings <- paste(warn_msgs, collapse = "\n")
   cat(jsonlite::toJSON(result, auto_unbox = TRUE), "\n", sep = "")
   flush(stdout())
 
-  rm(df, job, result, warn_msgs, envir = environment())
+  suppressWarnings(rm(
+    df, job, result, warn_msgs, root_error,
+    .result, .r, .plot_error, .hstate, plot_index, .output,
+    envir = environment()
+  ))
   gc()
 }

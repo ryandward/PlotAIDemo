@@ -45,6 +45,10 @@ export default defineConfig(({ mode }) => {
           target: "http://localhost:3000",
           changeOrigin: true,
         },
+        "/api/sandbox": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
       },
     },
   };

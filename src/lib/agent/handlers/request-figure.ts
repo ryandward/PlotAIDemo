@@ -41,20 +41,40 @@ export const requestFigureHandler: VoteToolHandler = {
       return `Illustrator REJECTED your figure request: ${result.reason}. This observation belongs in a note or show_heatmap, not a complex figure. Move on to deeper analysis.`;
     }
 
-    // Step 3: Render the figure
-    const code = result.code!;
+    // Step 3: Render the figure (with one retry on R errors)
+    let code = result.code!;
     ctx.updateBlock(toolUseId, { code, data: rows });
 
-    try {
-      const { imageUrl, plotIndex } = await ctx.renderGgplot(block.sql, code);
-      ctx.updateBlock(toolUseId, { status: "done", imageUrl, plotIndex });
-      return "Figure rendered successfully. Move on to a NEW biological question.";
-    } catch (renderErr) {
-      const errMsg =
-        renderErr instanceof Error ? renderErr.message : String(renderErr);
-      ctx.updateBlock(toolUseId, { status: "error", error: errMsg });
-      return `Figure failed to render: ${errMsg}. Move on — do not retry.`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { imageUrl, plotIndex } = await ctx.renderGgplot(block.sql, code);
+        ctx.updateBlock(toolUseId, { status: "done", imageUrl, plotIndex, code });
+        return "Figure rendered successfully. Move on to a NEW biological question.";
+      } catch (renderErr) {
+        const errMsg =
+          renderErr instanceof Error ? renderErr.message : String(renderErr);
+
+        if (attempt === 0) {
+          // Feed the R error back to the illustrator so it can fix its code
+          ctx.updateBlock(toolUseId, { status: "rendering", error: undefined });
+          const retry = await ctx.callIllustrator(
+            rows,
+            `${block.title}\n\nPREVIOUS CODE FAILED with this R error:\n${errMsg}\n\nFix the code. Do not repeat the same mistake.`,
+          );
+          if (!retry.rejected && retry.code) {
+            code = retry.code;
+            ctx.updateBlock(toolUseId, { code });
+            continue;
+          }
+        }
+
+        ctx.updateBlock(toolUseId, { status: "error", error: errMsg });
+        return `Figure failed to render after retry: ${errMsg}. Move on — do not retry.`;
+      }
     }
+
+    // Unreachable, but satisfies TS
+    return "Figure processing complete.";
   },
 
   async executeDown(toolUseId, ctx) {
