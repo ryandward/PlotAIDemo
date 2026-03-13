@@ -54,4 +54,7 @@ repeat {
   if (length(warn_msgs) > 0) result$warnings <- paste(warn_msgs, collapse = "\n")
   cat(jsonlite::toJSON(result, auto_unbox = TRUE), "\n", sep = "")
   flush(stdout())
+
+  rm(df, job, result, warn_msgs, envir = environment())
+  gc()
 }
