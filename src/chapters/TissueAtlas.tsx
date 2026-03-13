@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useMemo, useCallback } from "react";
+import { useRef, useEffect, useState, useMemo, useCallback, useReducer } from "react";
 import { StableCounter, TextSkeleton } from "stablekit.ts";
 import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
 import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS, COL_LABEL_HEIGHT } from "../data/study";
@@ -321,7 +321,9 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     return () => { corGrid.stopPulse(); };
   }, [corData.normalized, genesLoading, genes]);
 
-  // ── Parameter diff tracking (for Claude narration) ──
+  // ── Advisor signal reducer ──
+  // All narrator signals (param diffs, gene results, slider idle) funnel through
+  // one reducer. A single effect reads accumulated state and fires onAdvisorMessage.
 
   interface ParamSnapshot {
     sortTissue: TissueCode | null;
@@ -331,77 +333,75 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     resultCount: number;
   }
 
-  const prevParamsRef = useRef<ParamSnapshot | null>(null);
-  const [queryDiff, setQueryDiff] = useState<string>("");
+  interface NarratorState {
+    prevParams: ParamSnapshot | null;
+    pendingDiff: string;
+    hasInteracted: boolean;
+    lastNarrated: string;
+  }
 
+  type NarratorAction =
+    | { type: "PARAMS"; params: ParamSnapshot }
+    | { type: "NARRATED"; results: string };
+
+  const [narrator, dispatchNarrator] = useReducer(
+    (state: NarratorState, action: NarratorAction): NarratorState => {
+      switch (action.type) {
+        case "PARAMS": {
+          const curr = action.params;
+          const prev = state.prevParams;
+          if (!prev) return { ...state, prevParams: curr };
+
+          const changes: string[] = [];
+          if (prev.sortTissue !== curr.sortTissue) {
+            changes.push(`Switched focus to ${curr.sortTissue ? TISSUE_NAMES[curr.sortTissue] : "All Tissues"}`);
+          }
+          if (prev.totalGenes !== curr.totalGenes) {
+            changes.push(curr.totalGenes > prev.totalGenes ? "Showing more genes" : "Showing fewer genes");
+          }
+          if (prev.exprFloor !== curr.exprFloor) {
+            changes.push(curr.exprFloor > prev.exprFloor ? "Raised expression floor" : "Lowered expression floor");
+          }
+          if (prev.percentileMin !== curr.percentileMin) {
+            changes.push(curr.percentileMin > prev.percentileMin ? "Tightened tissue specificity" : "Relaxed tissue specificity");
+          }
+          if (prev.resultCount !== curr.resultCount && prev.resultCount > 0) {
+            changes.push(`Now ${curr.resultCount} genes visible`);
+          }
+
+          return {
+            ...state,
+            prevParams: curr,
+            pendingDiff: changes.length > 0 ? changes.join("\n") : state.pendingDiff,
+            hasInteracted: state.hasInteracted || changes.length > 0,
+          };
+        }
+        case "NARRATED":
+          return { ...state, pendingDiff: "", lastNarrated: action.results };
+      }
+    },
+    { prevParams: null, pendingDiff: "", hasInteracted: false, lastNarrated: "" },
+  );
+
+  // Feed param changes into the reducer
   const resultCount = genes?.length ?? 0;
-
   useEffect(() => {
-    const prev = prevParamsRef.current;
-    const curr: ParamSnapshot = { sortTissue, exprFloor, percentileMin, totalGenes, resultCount };
-    prevParamsRef.current = curr;
-
-    if (!prev) return;
-
-    const changes: string[] = [];
-
-    if (prev.sortTissue !== curr.sortTissue) {
-      const from = prev.sortTissue ? TISSUE_NAMES[prev.sortTissue] : "All Tissues";
-      const to = curr.sortTissue ? TISSUE_NAMES[curr.sortTissue] : "All Tissues";
-      changes.push(`Target tissue: ${from} → ${to}`);
-    }
-    if (prev.totalGenes !== curr.totalGenes) {
-      const dir = curr.totalGenes > prev.totalGenes ? "increased" : "decreased";
-      changes.push(`Gene count: ${prev.totalGenes} → ${curr.totalGenes} (${dir})`);
-    }
-    if (prev.exprFloor !== curr.exprFloor) {
-      const dir = curr.exprFloor > prev.exprFloor ? "raised" : "lowered";
-      changes.push(`Expression floor: ${prev.exprFloor.toLocaleString()} → ${curr.exprFloor.toLocaleString()} FPKM (${dir})`);
-    }
-    if (prev.percentileMin !== curr.percentileMin) {
-      const dir = curr.percentileMin > prev.percentileMin ? "tightened" : "relaxed";
-      changes.push(`Tissue percentile: p${prev.percentileMin} → p${curr.percentileMin} (${dir})`);
-    }
-    if (prev.resultCount !== curr.resultCount && prev.resultCount > 0) {
-      const delta = curr.resultCount - prev.resultCount;
-      const sign = delta > 0 ? "+" : "";
-      changes.push(`Result set: ${prev.resultCount} → ${curr.resultCount} genes (${sign}${delta})`);
-    }
-
-    if (changes.length > 0) setQueryDiff(changes.join("\n"));
+    dispatchNarrator({ type: "PARAMS", params: { sortTissue, exprFloor, percentileMin, totalGenes, resultCount } });
   }, [sortTissue, exprFloor, percentileMin, totalGenes, resultCount]);
 
-  // ── Claude narrator ──
-
-  const lastNarratedGenesRef = useRef<string>("");
-  const hasInteractedRef = useRef(false);
-
-  // Track deltas silently, fire to advisor only when results settle
-  const pendingDiffRef = useRef<string>("");
-
+  // Single drain: fires advisor message when slider is idle + genes are ready
   useEffect(() => {
-    if (!queryDiff) return;
-    hasInteractedRef.current = true;
-    pendingDiffRef.current = queryDiff;
-  }, [queryDiff]);
+    if (!sliderIdle || !narrator.hasInteracted || !genes || genes.length === 0 || genesLoading) return;
 
-  useEffect(() => {
-    if (!sliderIdle) return; // wait until slider is released + 100ms
-    if (!hasInteractedRef.current) return;
-    if (!genes || genes.length === 0 || genesLoading) return;
-
-    // Distribution: how many genes are tissue-specific for each tissue
     const tissueCounts: Record<string, number> = {};
     for (const g of genes) {
-      const t = g.top_tissue as string;
-      tissueCounts[t] = (tissueCounts[t] || 0) + 1;
+      tissueCounts[g.top_tissue as string] = (tissueCounts[g.top_tissue as string] || 0) + 1;
     }
     const distribution = Object.entries(tissueCounts)
       .sort((a, b) => b[1] - a[1])
       .map(([tc, n]) => `${TISSUE_NAMES[tc as TissueCode] || tc}: ${n}`)
       .join(", ");
 
-    // Most specific genes (sorted by max_z descending from the original query order)
     const bySpecificity = [...genes].sort((a, b) => Number(b.max_z) - Number(a.max_z));
     const topSpecific = bySpecificity.slice(0, 5).map((g) => {
       const tissue = TISSUE_NAMES[g.top_tissue as TissueCode] || g.top_tissue;
@@ -409,7 +409,6 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       return `${name} (${tissue}, z=${Number(g.max_z).toFixed(1)})`;
     });
 
-    // Tissue correlations
     const pairFmt = (p: { a: string; b: string; r: number }) =>
       `${TISSUE_NAMES[p.a as TissueCode]}–${TISSUE_NAMES[p.b as TissueCode]}: r=${p.r.toFixed(2)}`;
     const corSummary = corData.topPairs.length > 0
@@ -417,19 +416,19 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       : "";
 
     const results = [
-      `${genes.length} genes after filtering (expression floor ${exprFloor} FPKM, tissue percentile ≥p${percentileMin}).`,
+      `Heatmap: ${genes.length} genes (FPKM ≥${exprFloor.toLocaleString()}, ≥p${percentileMin}).`,
       `Tissue distribution: ${distribution}.`,
       `Most tissue-specific genes (by z-score): ${topSpecific.join(", ")}.`,
       corSummary,
     ].filter(Boolean).join("\n");
 
-    if (results === lastNarratedGenesRef.current) return;
-    lastNarratedGenesRef.current = results;
+    if (results === narrator.lastNarrated) return;
 
-    const diff = pendingDiffRef.current;
-    pendingDiffRef.current = "";
-    onAdvisorMessage(diff ? `${diff}\n\n${results}` : results);
-  }, [genes, genesLoading, corData, sliderIdle]);
+    onAdvisorMessage(narrator.pendingDiff ? `${narrator.pendingDiff}\n\n${results}` : results);
+    dispatchNarrator({ type: "NARRATED", results });
+    // ^ clears pendingDiff + updates lastNarrated atomically.
+    // Next render: effect re-fires, but results === lastNarrated → bails.
+  }, [sliderIdle, narrator, genes, genesLoading, corData, exprFloor, percentileMin, onAdvisorMessage]);
 
   const expectedRows = totalGenes;
   const loading = genesLoading || !genes;
@@ -494,11 +493,11 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
       const corr = corData.normalized[row * COLS + col] * 2 - 1;
       const tRow = TISSUE_NAMES[TC[corData.rowOrder[row]]];
       const tCol = TISSUE_NAMES[TC[colOrder[col]]];
+      const tone = corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated";
       onAdvisorMessage(
-        `${tRow} × ${tCol} expression correlation is r=${corr.toFixed(2)} ` +
-        `(computed across ${genes?.length ?? "?"} genes with FPKM ≥ ${exprFloor.toLocaleString()} and tissue percentile ≥ ${percentileMin/100}).\n` +
-        `Why are these tissues ${corr > 0.5 ? "so similar" : corr < 0 ? "anti-correlated" : "weakly correlated"} in their gene expression? ` +
-        `What shared or divergent biology (chromatin states, super-enhancers, methylation) explains this?`
+        `${tRow} × ${tCol} shows r=${corr.toFixed(2)}. ` +
+        `(Context: viewing a strict slice of ~${genes?.length ?? "?"} highly tissue-specific markers, FPKM ≥${exprFloor.toLocaleString()}, ≥p${percentileMin}.) ` +
+        `Broadly, why are these tissues ${tone}? Dig into shared or divergent biology — chromatin states, super-enhancers, methylation.`
       );
     },
     legend: { low: "-1", high: "+1", caption: "Pearson correlation", gradientClass: "heatmap-legend__gradient--div" },

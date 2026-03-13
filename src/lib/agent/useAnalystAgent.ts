@@ -9,7 +9,7 @@
  * (historySanitizer) as a pre-flight before every API call.
  */
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useEffect, useReducer } from "react";
 import { query as dbQuery } from "../db";
 
 import type {
@@ -63,20 +63,62 @@ function toolResultMsg(
 
 // ── The hook ────────────────────────────────────────────────────────
 
+// ── Loop reducer: queue, processing, and pending in one place ─────────
+
+interface LoopState {
+  queue: string[];
+  processing: boolean;
+  pending: PendingToolCall | null;
+}
+
+type LoopAction =
+  | { type: "ENQUEUE"; text: string }
+  | { type: "DRAIN_START" }
+  | { type: "DRAIN_DONE" }
+  | { type: "SET_PENDING"; pending: PendingToolCall }
+  | { type: "CANCEL_PENDING" }
+  | { type: "RESOLVE_PENDING" };
+
+function loopReducer(state: LoopState, action: LoopAction): LoopState {
+  switch (action.type) {
+    case "ENQUEUE":
+      return { ...state, queue: [...state.queue, action.text] };
+    case "DRAIN_START":
+      return { ...state, queue: [], processing: true };
+    case "DRAIN_DONE":
+      return { ...state, processing: false };
+    case "SET_PENDING":
+      return { ...state, pending: action.pending, processing: false };
+    case "CANCEL_PENDING":
+      return { ...state, pending: null };
+    case "RESOLVE_PENDING":
+      return { ...state, pending: null, processing: true };
+  }
+}
+
 export function useAnalystAgent() {
   const [blocks, setBlocks] = useState<AdvisorBlock[]>([]);
   const [messages, setMessages] = useState<ApiMessage[]>([]);
-  const [pending, setPending] = useState<PendingToolCall | null>(null);
-  const [processing, setProcessing] = useState(false);
   const [needsKey, setNeedsKey] = useState(false);
+
+  const [loop, _rawDispatchLoop] = useReducer(loopReducer, {
+    queue: [],
+    processing: false,
+    pending: null,
+  });
+
+  // Synchronous dispatch: updates the ref instantly so async code never
+  // reads stale state, then tells React to render.
+  const loopRef = useRef(loop);
+  const dispatchLoop = useCallback((action: LoopAction) => {
+    loopRef.current = loopReducer(loopRef.current, action);
+    _rawDispatchLoop(action);
+  }, []);
 
   // messagesRef mirrors useState for async reads (avoids stale closures).
   // Source of truth is `messages` state; this ref is a read cache only.
   const messagesRef = useRef<ApiMessage[]>([]);
-  const queueRef = useRef<string[]>([]);
-  const processingRef = useRef(false);
   const blocksRef = useRef<AdvisorBlock[]>([]);
-  const pendingRef = useRef<PendingToolCall | null>(null);
   const notesRef = useRef<string[]>([]);
   const queryLogRef = useRef<string[]>([]);
   const apiKeyRef = useRef<string>("");
@@ -461,8 +503,7 @@ export function useAnalystAgent() {
       updateBlocks((prev) => [...prev, block]);
 
       const pendingCall: PendingToolCall = { toolUseId: toolUse.id, toolName: toolUse.name };
-      pendingRef.current = pendingCall;
-      setPending(pendingCall);
+      dispatchLoop({ type: "SET_PENDING", pending: pendingCall });
 
       // Push assistant message but NOT the tool_result — that comes after approval
       appendToHistory({ role: "assistant", content: response.content });
@@ -487,39 +528,53 @@ export function useAnalystAgent() {
     }
   }, [callClaude, processResponse, updateBlocks]);
 
-  // ── Queue management ────────────────────────────────────────────────
+  // ── Queue drain effect ──────────────────────────────────────────────
+  // Replaces manual drainQueue() calls. Fires whenever the reducer state
+  // settles to: not processing, no pending tool, queue non-empty.
 
-  const drainQueue = useCallback(async () => {
-    if (processingRef.current || pendingRef.current || queueRef.current.length === 0) return;
-    processingRef.current = true;
-    setProcessing(true);
+  const drainingRef = useRef(false);
 
-    while (queueRef.current.length > 0) {
-      const text = queueRef.current.shift()!;
-      updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
+  useEffect(() => {
+    if (loop.processing || loop.pending || loop.queue.length === 0) return;
+    if (drainingRef.current) return; // async drain already in flight
 
-      // First message of session: prepend context to the user's message
-      if (messagesRef.current.length === 0) {
-        const notes = notesRef.current;
-        const prefix = notes.length > 0
-          ? `Session resumed. Prior findings:\n${notes.join("\n")}\n\n`
-          : "Session initialized. No prior data exists.\n\n";
-        appendToHistory({ role: "user", content: prefix + text });
-      } else {
-        appendToHistory({ role: "user", content: text });
+    drainingRef.current = true;
+    const items = [...loop.queue];
+    dispatchLoop({ type: "DRAIN_START" });
+
+    (async () => {
+      for (const text of items) {
+        updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
+
+        if (messagesRef.current.length === 0) {
+          const notes = notesRef.current;
+          const prefix = notes.length > 0
+            ? `Session resumed. Prior findings:\n${notes.join("\n")}\n\n`
+            : "Session initialized. No prior data exists.\n\n";
+          appendToHistory({ role: "user", content: prefix + text });
+        } else {
+          appendToHistory({ role: "user", content: text });
+        }
+
+        await runLoop();
+
+        // Tool needs approval — stop draining, let the pending state take over
+        if (loopRef.current.pending != null) break;
       }
 
-      await runLoop();
-
-      if (pendingRef.current != null) break;
-    }
-
-    processingRef.current = false;
-    setProcessing(false);
-  }, [runLoop, updateBlocks, appendToHistory]);
+      drainingRef.current = false;
+      // If processResponse set pending, reducer already transitioned to
+      // { processing: false, pending: {...} }. Otherwise mark done:
+      if (!loopRef.current.pending) {
+        dispatchLoop({ type: "DRAIN_DONE" });
+      }
+      // If new items arrived during processing, the reducer state change from
+      // drain_done will re-trigger this effect automatically.
+    })();
+  }, [loop.processing, loop.pending, loop.queue, runLoop, updateBlocks, appendToHistory]);
 
   const cancelPending = useCallback(() => {
-    const p = pendingRef.current;
+    const p = loopRef.current.pending;
     if (!p) return;
 
     updateBlocks((prev) =>
@@ -534,45 +589,29 @@ export function useAnalystAgent() {
       toolResultMsg(p.toolUseId, "Query cancelled — new data just came in. Respond to the new parameters instead."),
     );
 
-    pendingRef.current = null;
-    setPending(null);
+    dispatchLoop({ type: "CANCEL_PENDING" });
   }, [updateBlocks, appendToHistory]);
 
   const send = useCallback(
     (text: string) => {
-      queueRef.current.push(text);
-
-      // If waiting for tool approval, cancel it and drain immediately
-      if (pendingRef.current) {
-        cancelPending();
-        drainQueue();
-        return;
-      }
-
-      // If idle, start draining
-      if (!processingRef.current) {
-        drainQueue();
-      }
-      // If processing, the message sits in the queue. drainQueue's while loop
-      // will pick it up after the current runLoop() resolves — no explicit
-      // signal needed because drainQueue already loops over queueRef.
+      // If waiting for tool approval, cancel it first
+      if (loopRef.current.pending) cancelPending();
+      dispatchLoop({ type: "ENQUEUE", text });
+      // Drain effect handles the rest — no manual drainQueue() needed.
     },
-    [drainQueue, cancelPending],
+    [cancelPending],
   );
 
   // ── Tool approval (gated tools) ─────────────────────────────────────
 
   const approveTool = useCallback(async () => {
-    const p = pendingRef.current;
+    const p = loopRef.current.pending;
     if (!p) return;
 
     const handler = getHandler(p.toolName);
     if (!handler || handler.type !== "gated") return;
 
-    pendingRef.current = null;
-    setPending(null);
-    setProcessing(true);
-    processingRef.current = true;
+    dispatchLoop({ type: "RESOLVE_PENDING" });
 
     updateBlocks((prev) =>
       prev.map((b) =>
@@ -605,25 +644,21 @@ export function useAnalystAgent() {
     appendToHistory(toolResultMsg(p.toolUseId, toolResult));
     await continueLoop();
 
-    processingRef.current = false;
-    setProcessing(false);
-    drainQueue();
-  }, [continueLoop, updateBlocks, buildToolContext, drainQueue, appendToHistory]);
+    dispatchLoop({ type: "DRAIN_DONE" });
+    // Drain effect will auto-pick up any queued items.
+  }, [continueLoop, updateBlocks, buildToolContext, appendToHistory]);
 
   // ── Figure voting (vote tools) ──────────────────────────────────────
 
   const feedbackPlot = useCallback(
     async (vote: "up" | "down") => {
-      const p = pendingRef.current;
+      const p = loopRef.current.pending;
       if (!p) return;
 
       const handler = getHandler(p.toolName);
       if (!handler || handler.type !== "vote") return;
 
-      pendingRef.current = null;
-      setPending(null);
-      setProcessing(true);
-      processingRef.current = true;
+      dispatchLoop({ type: "RESOLVE_PENDING" });
 
       if (handler.vizTracking === "viz") sqlSinceVizRef.current = 0;
 
@@ -649,11 +684,9 @@ export function useAnalystAgent() {
       appendToHistory(toolResultMsg(p.toolUseId, toolResult));
       await continueLoop();
 
-      processingRef.current = false;
-      setProcessing(false);
-      drainQueue();
+      dispatchLoop({ type: "DRAIN_DONE" });
     },
-    [continueLoop, updateBlocks, buildToolContext, drainQueue, appendToHistory],
+    [continueLoop, updateBlocks, buildToolContext, appendToHistory],
   );
 
   // ── Post-render plot actions ────────────────────────────────────────
@@ -779,14 +812,11 @@ export function useAnalystAgent() {
     (key: string) => {
       apiKeyRef.current = key;
       setNeedsKey(false);
-      queueRef.current = [];
 
       if (messagesRef.current.length > 0) {
-        processingRef.current = true;
-        setProcessing(true);
+        dispatchLoop({ type: "DRAIN_START" });
         runLoop().then(() => {
-          processingRef.current = false;
-          setProcessing(false);
+          dispatchLoop({ type: "DRAIN_DONE" });
         });
       }
     },
@@ -795,8 +825,8 @@ export function useAnalystAgent() {
 
   return {
     blocks,
-    pending,
-    processing,
+    pending: loop.pending,
+    processing: loop.processing,
     needsKey,
     send,
     approveTool,
