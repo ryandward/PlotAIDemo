@@ -9,11 +9,13 @@ suppressPackageStartupMessages({
   for (p in pkgs) library(p, character.only = TRUE)
 })
 
+input <- file("stdin", open = "r")
+
 cat("READY\n", file = stderr())
 flush(stderr())
 
 repeat {
-  line <- readLines(con = stdin(), n = 1)
+  line <- readLines(con = input, n = 1)
   if (length(line) == 0) break  # EOF — parent died
 
   job <- tryCatch(jsonlite::fromJSON(line), error = function(e) NULL)
