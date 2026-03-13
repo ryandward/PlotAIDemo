@@ -454,8 +454,8 @@ app.post("/api/render", async (req, res) => {
 
     // httpgd mode: no png_path needed, R worker returns plot index
     const job = _httpgdPort
-      ? { data_path: dataPath, code }
-      : { data_path: dataPath, code, png_path: pngPath, width: Number(width), height: Number(height) };
+      ? { data_path: dataPath, code, type: "plot" }
+      : { data_path: dataPath, code, type: "plot", png_path: pngPath, width: Number(width), height: Number(height) };
 
     const result = await runR(job);
 
@@ -508,7 +508,7 @@ app.post("/api/sandbox/render", async (req, res) => {
       conn.closeSync();
     }
 
-    const result = await runR({ data_path: dataPath, code });
+    const result = await runR({ data_path: dataPath, code, type: "plot" });
 
     if (!result.ok) {
       return res.status(400).json({ error: result.error });

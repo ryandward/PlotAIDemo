@@ -1,41 +1,38 @@
-import type { GatedToolHandler } from "./types";
+import type { AutoToolHandler } from "./types";
 import type { ApiToolUseContent, RStatBlock } from "../types";
 
-export const runRHandler: GatedToolHandler = {
+export const runRHandler: AutoToolHandler = {
   name: "run_r",
-  type: "gated",
-  approveLabel: "Run R",
-  blockKind: "rstat",
-  vizTracking: "query",
+  type: "auto",
 
-  createBlock(toolUse: ApiToolUseContent) {
+  async handle(toolUse: ApiToolUseContent, ctx) {
     const { sql, code, reasoning } = toolUse.input as {
       sql: string;
       code: string;
       reasoning: string;
     };
-    return {
-      kind: "rstat" as const,
+
+    const block: RStatBlock = {
+      kind: "rstat",
       toolUseId: toolUse.id,
       reasoning,
       sql,
       code,
-      status: "pending" as const,
+      status: "running",
     };
-  },
-
-  async execute(toolUseId, ctx) {
-    const block = ctx.getBlock(toolUseId) as RStatBlock;
 
     const res = await fetch("/api/rstat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sql: block.sql, code: block.code }),
+      body: JSON.stringify({ sql, code }),
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: "R stats failed" }));
-      throw new Error(err.error || `R stats failed (${res.status})`);
+      const errMsg = err.error || `R stats failed (${res.status})`;
+      block.status = "error";
+      block.error = errMsg;
+      return { block, result: `Error: ${errMsg}` };
     }
 
     const { output, warnings } = await res.json();
@@ -43,7 +40,8 @@ export const runRHandler: GatedToolHandler = {
       ? `${output}\n\n[warnings] ${warnings}`
       : output || "(No output)";
 
-    ctx.updateBlock(toolUseId, { status: "done", result });
-    return result;
+    block.status = "done";
+    block.result = result;
+    return { block, result };
   },
 };
