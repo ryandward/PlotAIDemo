@@ -99,7 +99,9 @@ function loopReducer(state: LoopState, action: LoopAction): LoopState {
 export function useAnalystAgent() {
   const [blocks, setBlocks] = useState<AdvisorBlock[]>([]);
   const [messages, setMessages] = useState<ApiMessage[]>([]);
-  const [needsKey, setNeedsKey] = useState(false);
+  const [needsKey, setNeedsKey] = useState<"setup" | "error" | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const serverHasKeyRef = useRef(false);
 
   const [loop, _rawDispatchLoop] = useReducer(loopReducer, {
     queue: [],
@@ -125,12 +127,23 @@ export function useAnalystAgent() {
   const sqlSinceVizRef = useRef(0);
   const rPackagesRef = useRef<string[]>([]);
 
-  // Fetch R package list from server once on mount
+  // Fetch R package list and advisor status from server once on mount
   useEffect(() => {
     fetch("/api/r-packages")
       .then((r) => r.json())
       .then((data) => { rPackagesRef.current = data.packages; })
       .catch(() => { /* server unavailable — illustrator will use empty list */ });
+
+    fetch("/api/advisor-status")
+      .then((r) => r.json())
+      .then((data) => {
+        serverHasKeyRef.current = !!data.keyConfigured;
+        if (!data.keyConfigured && !apiKeyRef.current) {
+          // Only show setup if an error hasn't already been set (race condition)
+          setNeedsKey((prev) => prev ?? "setup");
+        }
+      })
+      .catch(() => { /* server unavailable — will fail on first call anyway */ });
   }, []);
   const sqlCacheRef = useRef<Map<string, string>>(new Map());
 
@@ -212,12 +225,13 @@ export function useAnalystAgent() {
             const isAuthError = parsed?.error?.type === "authentication_error";
             const isBillingError = msg.includes("credit balance") || msg.includes("billing");
 
-            // Auth error → always prompt (key itself is wrong/missing)
-            // Billing error → only prompt if user hasn't already supplied a key
-            //   (avoids infinite key-prompt loop when their key is valid but
-            //    their account lacks credits or model access)
-            if (isAuthError || (isBillingError && !apiKeyRef.current)) {
-              setNeedsKey(true);
+            if (isAuthError || isBillingError) {
+              setKeyError(msg);
+              // Only re-prompt if user hasn't already supplied a key (billing)
+              // or if the key itself is wrong (auth)
+              if (isAuthError || !apiKeyRef.current) {
+                setNeedsKey("error");
+              }
             }
           } catch {
             /* not JSON */
@@ -443,10 +457,12 @@ export function useAnalystAgent() {
       const response = await callClaude();
       await processResponseRef.current?.(response);
     } catch (err) {
-      updateBlocks((prev) => [
-        ...prev,
-        { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
-      ]);
+      if (!needsKey && !keyError) {
+        updateBlocks((prev) => [
+          ...prev,
+          { kind: "error" as const, content: err instanceof Error ? err.message : String(err) },
+        ]);
+      }
     }
   }, [callClaude, updateBlocks]);
 
@@ -528,12 +544,16 @@ export function useAnalystAgent() {
       await processResponse(response);
     } catch (err) {
       console.error("Analyst agent error:", err);
-      updateBlocks((prev) => [
-        ...prev,
-        { kind: "text", content: `Error: ${err instanceof Error ? err.message : String(err)}` },
-      ]);
+      // Key/auth errors are already surfaced via keyError + needsKey — don't
+      // duplicate them as chat blocks that look like Claude is speaking.
+      if (!needsKey && !keyError) {
+        updateBlocks((prev) => [
+          ...prev,
+          { kind: "error" as const, content: err instanceof Error ? err.message : String(err) },
+        ]);
+      }
     }
-  }, [callClaude, processResponse, updateBlocks]);
+  }, [callClaude, processResponse, updateBlocks, needsKey, keyError]);
 
   // ── Queue drain effect ──────────────────────────────────────────────
   // Replaces manual drainQueue() calls. Fires whenever the reducer state
@@ -815,10 +835,14 @@ export function useAnalystAgent() {
 
   // ── API key management ──────────────────────────────────────────────
 
+  const [apiKeyMasked, setApiKeyMasked] = useState<string | null>(null);
+
   const setApiKey = useCallback(
     (key: string) => {
       apiKeyRef.current = key;
-      setNeedsKey(false);
+      setApiKeyMasked(key.slice(0, 7) + "…" + key.slice(-4));
+      setKeyError(null);
+      setNeedsKey(null);
 
       if (messagesRef.current.length > 0) {
         dispatchLoop({ type: "DRAIN_START" });
@@ -830,17 +854,29 @@ export function useAnalystAgent() {
     [runLoop],
   );
 
+  const clearApiKey = useCallback(() => {
+    apiKeyRef.current = "";
+    setApiKeyMasked(null);
+    setKeyError(null);
+    // If server has its own key, fall back silently; otherwise prompt
+    setNeedsKey(serverHasKeyRef.current ? null : "setup");
+  }, []);
+
   return {
     blocks,
     pending: loop.pending,
     processing: loop.processing,
     needsKey,
+    keyError,
+    apiKeyMasked,
+    serverHasKey: serverHasKeyRef.current,
     send,
     approveTool,
     feedbackPlot,
     plotAction,
     reRenderPlot,
     setApiKey,
+    clearApiKey,
     testPlot,
   };
 }

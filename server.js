@@ -565,6 +565,11 @@ app.get("/api/r-packages", (_req, res) => {
   res.json({ packages: R_PACKAGES });
 });
 
+// ── Advisor status — lets the client know if a key is needed ─────
+app.get("/api/advisor-status", (_req, res) => {
+  res.json({ keyConfigured: !!process.env.ANTHROPIC_API_KEY });
+});
+
 // Claude API relay — direct fetch instead of proxy (avoids ECONNRESET on Railway)
 if (!process.env.ANTHROPIC_API_KEY) {
   console.warn("WARNING: ANTHROPIC_API_KEY not set — advisor will not work");
@@ -572,11 +577,16 @@ if (!process.env.ANTHROPIC_API_KEY) {
 app.post("/api/claude/v1/messages", async (req, res) => {
   const apiPath = "/v1/messages";
   try {
+    const clientKey = req.headers["x-anthropic-key"];
+    const resolvedKey = clientKey || process.env.ANTHROPIC_API_KEY || "";
+    const keySource = clientKey ? "client" : process.env.ANTHROPIC_API_KEY ? "env" : "NONE";
+    const masked = resolvedKey ? resolvedKey.slice(0, 10) + "…" + resolvedKey.slice(-4) : "(empty)";
+    console.log(`Claude relay: using ${keySource} key ${masked}`);
     const upstream = await fetch(`https://api.anthropic.com${apiPath}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": req.headers["x-anthropic-key"] || process.env.ANTHROPIC_API_KEY || "",
+        "x-api-key": resolvedKey,
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify(req.body),

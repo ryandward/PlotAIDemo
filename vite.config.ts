@@ -19,9 +19,18 @@ export default defineConfig(({ mode }) => {
             proxy.on("proxyReq", (proxyReq, req) => {
               // Prefer client-supplied key over env var
               const clientKey = req.headers["x-anthropic-key"] as string | undefined;
-              proxyReq.setHeader("x-api-key", clientKey || env.ANTHROPIC_API_KEY || "");
+              const resolvedKey = clientKey || env.ANTHROPIC_API_KEY || "";
+              const keySource = clientKey ? "client" : env.ANTHROPIC_API_KEY ? "env" : "NONE";
+              const masked = resolvedKey ? resolvedKey.slice(0, 10) + "…" + resolvedKey.slice(-4) : "(empty)";
+              console.log(`Claude proxy: using ${keySource} key ${masked}`);
+              proxyReq.setHeader("x-api-key", resolvedKey);
               proxyReq.setHeader("anthropic-version", "2023-06-01");
               proxyReq.setHeader("anthropic-dangerous-direct-browser-access", "true");
+            });
+            proxy.on("proxyRes", (proxyRes) => {
+              if (proxyRes.statusCode && proxyRes.statusCode >= 400) {
+                console.log(`Claude proxy: Anthropic returned ${proxyRes.statusCode}`);
+              }
             });
           },
         },
@@ -38,6 +47,10 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
         },
         "/api/r-packages": {
+          target: "http://localhost:3000",
+          changeOrigin: true,
+        },
+        "/api/advisor-status": {
           target: "http://localhost:3000",
           changeOrigin: true,
         },

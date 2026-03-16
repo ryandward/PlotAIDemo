@@ -185,12 +185,16 @@ export function Walkthrough() {
           pending={agent.pending}
           processing={agent.processing}
           needsKey={agent.needsKey}
+          keyError={agent.keyError}
+          apiKeyMasked={agent.apiKeyMasked}
+          serverHasKey={agent.serverHasKey}
           approveTool={agent.approveTool}
           feedbackPlot={agent.feedbackPlot}
           plotAction={agent.plotAction}
           reRenderPlot={agent.reRenderPlot}
           send={agent.send}
           setApiKey={agent.setApiKey}
+          clearApiKey={agent.clearApiKey}
           testPlot={agent.testPlot}
         />
       </div>

@@ -44,29 +44,18 @@ export function summarizeQueryResult(
   return `${reasoning} → ${n} rows [${cols.join(", ")}]: ${preview}`;
 }
 
-/** Parse an API error response into a user-friendly message. */
+/** Parse an API error response into the actual Anthropic message. */
 export function friendlyApiError(status: number, body: string): string {
-  // Try to extract the message from Anthropic's JSON error format
   try {
     const parsed = JSON.parse(body);
     const msg: string = parsed?.error?.message ?? "";
-    const type: string = parsed?.error?.type ?? "";
-
-    if (msg.includes("credit balance") || msg.includes("billing"))
-      return "The advisor is temporarily unavailable (API billing issue). Please check your Anthropic account.";
-    if (type === "authentication_error")
-      return "The advisor can't connect — API key is invalid or missing.";
-    if (type === "rate_limit_error" || status === 429)
-      return "The advisor is being rate-limited. Please wait a moment and try again.";
-    if (type === "overloaded_error" || status === 529)
-      return "The advisor is temporarily overloaded. Please try again in a few seconds.";
-    if (msg) return `Advisor error: ${msg}`;
+    if (msg) return msg;
   } catch {
     // Not JSON — fall through
   }
 
-  if (status === 401) return "The advisor can't connect — API key is invalid or missing.";
-  if (status === 429) return "The advisor is being rate-limited. Please wait a moment and try again.";
-  if (status >= 500) return "The advisor service is temporarily down. Please try again shortly.";
-  return `Advisor error (${status}): ${body.slice(0, 200)}`;
+  if (status === 401) return "API key is invalid or missing.";
+  if (status === 429) return "Rate-limited — please wait a moment and try again.";
+  if (status >= 500) return "Anthropic API is temporarily down. Please try again shortly.";
+  return `API error (${status}): ${body.slice(0, 200)}`;
 }

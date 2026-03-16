@@ -9,13 +9,17 @@ interface AdvisorPanelProps {
   blocks: AdvisorBlock[];
   pending: PendingToolCall | null;
   processing: boolean;
-  needsKey: boolean;
+  needsKey: "setup" | "error" | null;
+  keyError: string | null;
+  apiKeyMasked: string | null;
+  serverHasKey: boolean;
   approveTool: () => void;
   feedbackPlot: (vote: "up" | "down") => void;
   plotAction: (toolUseId: string, action: "retry" | "different" | "reject" | "keep_going") => void;
   reRenderPlot: (toolUseId: string, width: number, height: number) => Promise<void>;
   send: (text: string) => void;
   setApiKey: (key: string) => void;
+  clearApiKey: () => void;
   testPlot: (sql: string, code: string) => Promise<void>;
 }
 
@@ -312,10 +316,11 @@ function renderToolBlock(
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, needsKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey, testPlot }: AdvisorPanelProps) {
+export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, apiKeyMasked, serverHasKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey, clearApiKey, testPlot }: AdvisorPanelProps) {
   const advisorRef = useRef<HTMLDivElement>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const [chatDraft, setChatDraft] = useState("");
+  const [showKeyForm, setShowKeyForm] = useState(false);
 
   const runTestPlot = useCallback(() => {
     testPlot(
@@ -345,41 +350,29 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
   return (
     <div className="advisor" ref={advisorRef}>
       <div className="advisor__header">
-        Advisor
-      </div>
-      {needsKey && (
-        <div className="advisor__key-prompt">
-          <p className="text-caption">
-            The hosted API key is unavailable. Enter your own Anthropic API key to continue. It is only held in memory for this session.
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (keyDraft.trim()) {
-                setApiKey(keyDraft.trim());
-                setKeyDraft("");
-              }
-            }}
-            style={{ display: "flex", gap: "var(--space-element)" }}
-          >
-            <input
-              type="password"
-              className="advisor__key-input"
-              placeholder="sk-ant-..."
-              value={keyDraft}
-              onChange={(e) => setKeyDraft(e.target.value)}
-              autoFocus
-            />
-            <button type="submit" className="button advisor__run-btn" disabled={!keyDraft.trim()}>
-              Use Key
+        <span>Advisor</span>
+        {apiKeyMasked && (
+          <span className="advisor__key-badge">
+            <code className="advisor__key-masked">{apiKeyMasked}</code>
+            {keyError && <span className="advisor__key-error" title={keyError}>error</span>}
+            <button className="advisor__key-action" onClick={() => setShowKeyForm((v) => !v)}>
+              Change
             </button>
-          </form>
-        </div>
-      )}
+            <button
+              className="advisor__key-action advisor__key-action--revoke"
+              onClick={() => { clearApiKey(); setShowKeyForm(false); }}
+            >
+              Revoke
+            </button>
+          </span>
+        )}
+      </div>
       <div className="stack advisor__log">
         {blocks.map((block, i) =>
           block.kind === "user" ? (
             <div key={i} className="advisor__user-message">{block.content}</div>
+          ) : block.kind === "error" ? (
+            <div key={i} className="advisor__error-block">{block.content}</div>
           ) : block.kind === "text" ? (
             <div key={i} className="advisor__message"><Markdown remarkPlugins={[remarkGfm]}>{block.content}</Markdown></div>
           ) : block.kind === "note" ? (
@@ -547,28 +540,92 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
         )}
       </div>
       <div className="advisor__chat-bar">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (chatDraft.trim()) {
-              send(chatDraft.trim());
-              setChatDraft("");
-            }
-          }}
-          className="advisor__chat-form"
-        >
-          <input
-            type="text"
-            className="advisor__chat-input"
-            placeholder="Ask the biologist..."
-            value={chatDraft}
-            onChange={(e) => setChatDraft(e.target.value)}
-            disabled={needsKey}
-          />
-          <button type="submit" className="button advisor__chat-send" disabled={needsKey || !chatDraft.trim()}>
-            Send
-          </button>
-        </form>
+        {needsKey ? (
+          <div className="advisor__key-prompt" data-variant={needsKey === "error" ? "error" : "setup"}>
+            {needsKey === "error" && keyError && (
+              <p className="text-caption advisor__key-error-msg">{keyError}</p>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (keyDraft.trim()) {
+                  setApiKey(keyDraft.trim());
+                  setKeyDraft("");
+                }
+              }}
+              className="advisor__key-form"
+            >
+              <input
+                type="password"
+                className="advisor__key-input"
+                placeholder="Anthropic API key (sk-ant-...)"
+                value={keyDraft}
+                onChange={(e) => setKeyDraft(e.target.value)}
+                autoFocus
+              />
+              <button type="submit" className="button advisor__run-btn" disabled={!keyDraft.trim()}>
+                Go
+              </button>
+              {needsKey === "error" && serverHasKey && (
+                <button type="button" className="button button--secondary" onClick={() => clearApiKey()}>
+                  Use hosted key
+                </button>
+              )}
+            </form>
+          </div>
+        ) : (<>
+          {showKeyForm && (
+            <div className="advisor__key-prompt" data-variant="setup">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (keyDraft.trim()) {
+                    setApiKey(keyDraft.trim());
+                    setKeyDraft("");
+                    setShowKeyForm(false);
+                  }
+                }}
+                className="advisor__key-form"
+              >
+                <input
+                  type="password"
+                  className="advisor__key-input"
+                  placeholder="sk-ant-..."
+                  value={keyDraft}
+                  onChange={(e) => setKeyDraft(e.target.value)}
+                  autoFocus
+                />
+                <button type="submit" className="button advisor__run-btn" disabled={!keyDraft.trim()}>
+                  Use Key
+                </button>
+                <button type="button" className="button button--secondary" onClick={() => { setShowKeyForm(false); setKeyDraft(""); }}>
+                  Cancel
+                </button>
+              </form>
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (chatDraft.trim()) {
+                send(chatDraft.trim());
+                setChatDraft("");
+              }
+            }}
+            className="advisor__chat-form"
+          >
+            <input
+              type="text"
+              className="advisor__chat-input"
+              placeholder="Ask the biologist..."
+              value={chatDraft}
+              onChange={(e) => setChatDraft(e.target.value)}
+            />
+            <button type="submit" className="button advisor__chat-send" disabled={!chatDraft.trim()}>
+              Send
+            </button>
+          </form>
+        </>)}
         {blocks.length > 0 && (
           <div className="advisor__quick-actions">
             <button
@@ -582,6 +639,7 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, approveToo
               onClick={() => {
                 const lines = blocks.map((b) => {
                   if (b.kind === "text") return b.content;
+                  if (b.kind === "error") return `[ERROR] ${b.content}`;
                   if (b.kind === "note") return `[NOTE] ${b.content}`;
                   if (b.kind === "heatmap") {
                     let out = `[HEATMAP] ${b.title}\nReasoning: ${b.reasoning}\n\n-- SQL\n${b.sql}`;

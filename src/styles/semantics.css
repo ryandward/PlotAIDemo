@@ -610,6 +610,7 @@
   height: var(--nav-height);
   display: flex;
   align-items: center;
+  gap: var(--space-element);
   padding-inline: var(--space-inline);
   font-size: var(--text-label);
   font-weight: var(--weight-bold);
@@ -617,6 +618,70 @@
   letter-spacing: var(--tracking-wider);
   color: var(--color-text-muted);
   background: var(--color-surface-raised);
+}
+
+.advisor__key-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-inline-start: auto;
+  font-weight: normal;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.advisor__key-masked {
+  font-size: var(--text-caption, 0.7rem);
+  color: var(--color-text-muted);
+  opacity: 0.7;
+}
+
+.advisor__key-action {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--text-caption, 0.7rem);
+  color: var(--color-accent, #6b9eff);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: normal;
+  margin-inline-start: auto;
+}
+.advisor__key-action:hover { text-decoration: underline; }
+.advisor__key-action--revoke { color: var(--color-text-muted); }
+.advisor__key-action--revoke:hover { color: var(--color-error, #e55); }
+
+.advisor__key-error {
+  font-size: var(--text-caption, 0.7rem);
+  color: var(--color-error, #e55);
+  cursor: help;
+}
+
+.advisor__key-prompt {
+  padding: var(--space-2) var(--space-inline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+}
+.advisor__key-prompt[data-variant="error"] {
+  border-inline-start: 3px solid var(--color-error, #e55);
+}
+.advisor__key-prompt .text-caption {
+  margin-block-end: var(--space-element);
+}
+.advisor__key-form {
+  display: flex;
+  gap: var(--space-element);
+}
+.advisor__key-error-msg {
+  color: var(--color-error, #e55);
+}
+
+.advisor__error-block {
+  font-size: var(--text-caption, 0.75rem);
+  color: var(--color-error, #e55);
+  padding: var(--space-element) var(--space-2);
+  background: color-mix(in srgb, var(--color-error, #e55) 8%, transparent);
+  border-radius: var(--radius-sm);
+  border-inline-start: 2px solid var(--color-error, #e55);
 }
 
 /* Layout: .stack (composition) */

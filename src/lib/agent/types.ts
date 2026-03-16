@@ -47,7 +47,8 @@ export type PlotBlock = {
   plotIndex?: number;      // httpgd plot index — resize = URL swap, no R re-execution
   error?: string;
 };
-export type AdvisorBlock = UserBlock | TextBlock | SqlBlock | NoteBlock | HeatmapBlock | RStatBlock | PlotBlock;
+export type ErrorBlock = { kind: "error"; content: string };
+export type AdvisorBlock = UserBlock | TextBlock | ErrorBlock | SqlBlock | NoteBlock | HeatmapBlock | RStatBlock | PlotBlock;
 
 // ── Pending tool call (exposed so UI can show "Run" button) ─────────
 
