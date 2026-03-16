@@ -209,7 +209,14 @@ export function useAnalystAgent() {
           try {
             const parsed = JSON.parse(errText);
             const msg: string = parsed?.error?.message ?? "";
-            if (msg.includes("credit balance") || msg.includes("billing") || parsed?.error?.type === "authentication_error") {
+            const isAuthError = parsed?.error?.type === "authentication_error";
+            const isBillingError = msg.includes("credit balance") || msg.includes("billing");
+
+            // Auth error → always prompt (key itself is wrong/missing)
+            // Billing error → only prompt if user hasn't already supplied a key
+            //   (avoids infinite key-prompt loop when their key is valid but
+            //    their account lacks credits or model access)
+            if (isAuthError || (isBillingError && !apiKeyRef.current)) {
               setNeedsKey(true);
             }
           } catch {
