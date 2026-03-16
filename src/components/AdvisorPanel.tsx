@@ -543,137 +543,93 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, 
           </div>
         )}
       </div>
-      <div className="advisor__chat-bar">
-        {needsKey ? (
-          <div className="advisor__key-prompt" data-variant={needsKey === "error" ? "error" : "setup"}>
+      {(() => {
+        const keyMode = !!(needsKey || showKeyForm);
+        const keyValid = keyMode && keyDraft.trim().startsWith("sk-ant-") && keyDraft.trim().length > 20;
+        const canCancel = keyMode && (!needsKey || (needsKey === "error" && serverHasKey));
+        return (
+          <div className="advisor__chat-bar" data-mode={keyMode ? "key" : undefined}>
             {needsKey === "error" && keyError && (
               <p className="text-caption advisor__key-error-msg">{keyError}</p>
             )}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (keyDraft.trim()) {
-                  setApiKey(keyDraft.trim());
-                  setKeyDraft("");
+                if (keyMode) {
+                  if (keyValid) { setApiKey(keyDraft.trim()); setKeyDraft(""); setShowKeyForm(false); }
+                } else if (chatDraft.trim()) {
+                  send(chatDraft.trim()); setChatDraft("");
                 }
               }}
-              className="advisor__key-form"
+              className="advisor__chat-form"
             >
               <input
-                type="password"
-                className="advisor__key-input"
-                placeholder="Anthropic API key (sk-ant-...)"
-                value={keyDraft}
-                onChange={(e) => setKeyDraft(e.target.value)}
-                autoFocus
+                type={keyMode ? "password" : "text"}
+                className="advisor__chat-input"
+                data-mode={keyMode ? "key" : undefined}
+                placeholder={keyMode ? "Anthropic API key (sk-ant-...)" : "Ask the biologist..."}
+                value={keyMode ? keyDraft : chatDraft}
+                onChange={(e) => keyMode ? setKeyDraft(e.target.value) : setChatDraft(e.target.value)}
+                autoFocus={keyMode}
               />
-              <button type="submit" className="button advisor__run-btn" disabled={!keyDraft.trim()}>
-                Go
+              <button type="submit" className="button advisor__chat-send" disabled={keyMode ? !keyValid : !chatDraft.trim()}>
+                {keyMode ? "Go" : "Send"}
               </button>
-              {needsKey === "error" && serverHasKey && (
-                <button type="button" className="button button--secondary" onClick={() => clearApiKey()}>
-                  Use hosted key
+              {canCancel && (
+                <button type="button" className="button button--secondary advisor__chat-send" onClick={() => {
+                  setShowKeyForm(false); setKeyDraft("");
+                  if (needsKey === "error") clearApiKey();
+                }}>
+                  {needsKey === "error" ? "Use hosted key" : "Cancel"}
                 </button>
               )}
             </form>
-          </div>
-        ) : (<>
-          {showKeyForm && (
-            <div className="advisor__key-prompt" data-variant="setup">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (keyDraft.trim()) {
-                    setApiKey(keyDraft.trim());
-                    setKeyDraft("");
-                    setShowKeyForm(false);
-                  }
-                }}
-                className="advisor__key-form"
+          {blocks.length > 0 && (
+            <div className="advisor__quick-actions">
+              <button
+                className="button button--secondary advisor__quick-btn"
+                onClick={() => send("Wrap it up. Summarize your key findings and conclusions from this exploration session. What did you discover, what's most interesting, and what would you investigate next?")}
               >
-                <input
-                  type="password"
-                  className="advisor__key-input"
-                  placeholder="sk-ant-..."
-                  value={keyDraft}
-                  onChange={(e) => setKeyDraft(e.target.value)}
-                  autoFocus
-                />
-                <button type="submit" className="button advisor__run-btn" disabled={!keyDraft.trim()}>
-                  Use Key
-                </button>
-                <button type="button" className="button button--secondary" onClick={() => { setShowKeyForm(false); setKeyDraft(""); }}>
-                  Cancel
-                </button>
-              </form>
+                Wrap it up
+              </button>
+              <button
+                className="button button--secondary advisor__quick-btn"
+                onClick={() => {
+                  const lines = blocks.map((b) => {
+                    if (b.kind === "text") return b.content;
+                    if (b.kind === "error") return `[ERROR] ${b.content}`;
+                    if (b.kind === "note") return `[NOTE] ${b.content}`;
+                    if (b.kind === "heatmap") {
+                      let out = `[HEATMAP] ${b.title}\nReasoning: ${b.reasoning}\n\n-- SQL\n${b.sql}`;
+                      if (b.data && b.columns) {
+                        const header = ["label", ...b.columns].join("\t");
+                        const rows = b.data.map((r) =>
+                          [r.label, ...b.columns!.map((c) => r.values[c])].join("\t"),
+                        );
+                        out += `\n\n-- Data (TSV)\n${header}\n${rows.join("\n")}`;
+                      }
+                      return out;
+                    }
+                    if (b.kind === "rstat") return `[R STATS] ${b.reasoning}\n\n-- SQL\n${b.sql}\n\n-- R code\n${b.code}${b.result ? `\n\n--- Output ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
+                    if (b.kind === "plot") return `[FIGURE] ${b.title}\n\n-- SQL\n${b.sql}${b.code ? `\n\n-- R (illustrator)\n${b.code}` : ""}`;
+                    if (b.kind === "user") return `[YOU] ${b.content}`;
+                    return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
+                  });
+                  const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
+                  const a = document.createElement("a");
+                  a.href = URL.createObjectURL(blob);
+                  a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
+                  a.click();
+                  URL.revokeObjectURL(a.href);
+                }}
+              >
+                Export
+              </button>
             </div>
           )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (chatDraft.trim()) {
-                send(chatDraft.trim());
-                setChatDraft("");
-              }
-            }}
-            className="advisor__chat-form"
-          >
-            <input
-              type="text"
-              className="advisor__chat-input"
-              placeholder="Ask the biologist..."
-              value={chatDraft}
-              onChange={(e) => setChatDraft(e.target.value)}
-            />
-            <button type="submit" className="button advisor__chat-send" disabled={!chatDraft.trim()}>
-              Send
-            </button>
-          </form>
-        </>)}
-        {blocks.length > 0 && (
-          <div className="advisor__quick-actions">
-            <button
-              className="button button--secondary advisor__quick-btn"
-              onClick={() => send("Wrap it up. Summarize your key findings and conclusions from this exploration session. What did you discover, what's most interesting, and what would you investigate next?")}
-            >
-              Wrap it up
-            </button>
-            <button
-              className="button button--secondary advisor__quick-btn"
-              onClick={() => {
-                const lines = blocks.map((b) => {
-                  if (b.kind === "text") return b.content;
-                  if (b.kind === "error") return `[ERROR] ${b.content}`;
-                  if (b.kind === "note") return `[NOTE] ${b.content}`;
-                  if (b.kind === "heatmap") {
-                    let out = `[HEATMAP] ${b.title}\nReasoning: ${b.reasoning}\n\n-- SQL\n${b.sql}`;
-                    if (b.data && b.columns) {
-                      const header = ["label", ...b.columns].join("\t");
-                      const rows = b.data.map((r) =>
-                        [r.label, ...b.columns!.map((c) => r.values[c])].join("\t"),
-                      );
-                      out += `\n\n-- Data (TSV)\n${header}\n${rows.join("\n")}`;
-                    }
-                    return out;
-                  }
-                  if (b.kind === "rstat") return `[R STATS] ${b.reasoning}\n\n-- SQL\n${b.sql}\n\n-- R code\n${b.code}${b.result ? `\n\n--- Output ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
-                  if (b.kind === "plot") return `[FIGURE] ${b.title}\n\n-- SQL\n${b.sql}${b.code ? `\n\n-- R (illustrator)\n${b.code}` : ""}`;
-                  if (b.kind === "user") return `[YOU] ${b.content}`;
-                  return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
-                });
-                const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
-                const a = document.createElement("a");
-                a.href = URL.createObjectURL(blob);
-                a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
-                a.click();
-                URL.revokeObjectURL(a.href);
-              }}
-            >
-              Export
-            </button>
           </div>
-        )}
-      </div>
+        );
+      })()}
     </div>
   );
 }
