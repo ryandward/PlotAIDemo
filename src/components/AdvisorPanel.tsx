@@ -351,21 +351,25 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, 
     <div className="advisor" ref={advisorRef}>
       <div className="advisor__header">
         <span>Advisor</span>
-        {apiKeyMasked && (
-          <span className="advisor__key-badge">
+        <span className="advisor__key-badge">
+          {apiKeyMasked ? (
             <code className="advisor__key-masked">{apiKeyMasked}</code>
-            {keyError && <span className="advisor__key-error" title={keyError}>error</span>}
-            <button className="advisor__key-action" onClick={() => setShowKeyForm((v) => !v)}>
-              Change
-            </button>
+          ) : serverHasKey ? (
+            <code className="advisor__key-masked">hosted key</code>
+          ) : null}
+          {keyError && <span className="advisor__key-error" title={keyError}>error</span>}
+          <button className="advisor__key-action" onClick={() => setShowKeyForm((v) => !v)}>
+            {apiKeyMasked || serverHasKey ? "Change" : "Set key"}
+          </button>
+          {(apiKeyMasked || serverHasKey) && (
             <button
               className="advisor__key-action advisor__key-action--revoke"
               onClick={() => { clearApiKey(); setShowKeyForm(false); }}
             >
               Revoke
             </button>
-          </span>
-        )}
+          )}
+        </span>
       </div>
       <div className="stack advisor__log">
         {blocks.map((block, i) =>

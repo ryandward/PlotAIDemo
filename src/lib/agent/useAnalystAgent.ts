@@ -858,8 +858,7 @@ export function useAnalystAgent() {
     apiKeyRef.current = "";
     setApiKeyMasked(null);
     setKeyError(null);
-    // If server has its own key, fall back silently; otherwise prompt
-    setNeedsKey(serverHasKeyRef.current ? null : "setup");
+    setNeedsKey("setup");
   }, []);
 
   return {
