@@ -1,9 +1,9 @@
-import express from "express";
-import { fileURLToPath } from "url";
-import { dirname, join } from "path";
-import { randomUUID } from "crypto";
 import { spawn } from "child_process";
-import { mkdir, writeFile, readFile, rm } from "fs/promises";
+import { randomUUID } from "crypto";
+import express from "express";
+import { mkdir, readFile, rm } from "fs/promises";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -579,6 +579,14 @@ app.post("/api/claude/v1/messages", async (req, res) => {
   try {
     const clientKey = req.headers["x-anthropic-key"];
     const resolvedKey = clientKey || process.env.ANTHROPIC_API_KEY || "";
+    if (!resolvedKey) {
+      return res.status(401).json({
+        error: {
+          type: "authentication_error",
+          message: "No Anthropic API key configured. Set ANTHROPIC_API_KEY or provide x-anthropic-key.",
+        },
+      });
+    }
     const keySource = clientKey ? "client" : process.env.ANTHROPIC_API_KEY ? "env" : "NONE";
     const masked = resolvedKey ? resolvedKey.slice(0, 10) + "…" + resolvedKey.slice(-4) : "(empty)";
     console.log(`Claude relay: using ${keySource} key ${masked}`);
@@ -599,6 +607,9 @@ app.post("/api/claude/v1/messages", async (req, res) => {
     }
     // Stream SSE responses, buffer everything else
     if (req.body.stream) {
+      if (!upstream.body) {
+        return res.status(502).json({ error: "Relay error: upstream stream body missing" });
+      }
       const reader = upstream.body.getReader();
       const pump = async () => {
         while (true) {
@@ -607,7 +618,10 @@ app.post("/api/claude/v1/messages", async (req, res) => {
           res.write(value);
         }
       };
-      pump().catch(() => res.end());
+      pump().catch((streamErr) => {
+        console.error("Claude relay stream error:", streamErr?.message || streamErr);
+        res.end();
+      });
     } else {
       const body = await upstream.text();
       res.send(body);

@@ -3,23 +3,31 @@
  * Triggered manually via the returned `narrate()` function.
  */
 
-import { useState, useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
+import { postAiMessage, streamAiText } from "./aiClient";
 import { query as dbQuery } from "./db";
+
+// TODO: Move endpoint/provider selection to shared AI config so narration doesn't
+// directly bind to a Claude-specific route.
+const AI_ENDPOINT = "/api/claude/v1/messages";
 
 interface NarrationResult {
   text: string;
   loading: boolean;
+  error: string;
   narrate: () => void;
 }
 
 export function useNarration(table: string, context?: string): NarrationResult {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
-  const ranRef = useRef(false);
+  const [error, setError] = useState("");
+  const requestIdRef = useRef(0);
 
   const narrate = useCallback(() => {
-    if (ranRef.current) return;
-    ranRef.current = true;
+    const requestId = ++requestIdRef.current;
+    setError("");
+    setText("");
     setLoading(true);
 
     (async () => {
@@ -36,10 +44,7 @@ export function useNarration(table: string, context?: string): NarrationResult {
         }
 
         // 2. Stream from Claude via proxy
-        const res = await fetch("/api/claude/v1/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const response = await postAiMessage({
             model: "claude-sonnet-4-20250514",
             max_tokens: 200,
             stream: true,
@@ -49,47 +54,25 @@ export function useNarration(table: string, context?: string): NarrationResult {
                 content: `You are a postdoc helping a scientist understand a dataset they just loaded into an interactive browser-based explorer. This data comes from a comprehensive dog epigenome study (BarkBase) profiling multiple tissues.${context ? ` Context: ${context}` : ""}\n\nHere is the schema:\n\n${schema}\nWrite 2-3 sentences explaining what they are looking at and what the columns mean. Be clear, grounded, helpful. No markdown. No greeting.`,
               },
             ],
-          }),
+        }, { endpoint: AI_ENDPOINT });
+
+        await streamAiText(response, (next) => {
+          if (requestIdRef.current !== requestId) return;
+          setText(next);
         });
-
-        if (!res.ok) throw new Error(res.statusText);
-
-        // Parse SSE stream
-        const reader = res.body!.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let accumulated = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          const lines = buffer.split("\n");
-          buffer = lines.pop()!;
-
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6);
-            if (data === "[DONE]") continue;
-            try {
-              const event = JSON.parse(data);
-              if (event.type === "content_block_delta" && event.delta?.text) {
-                accumulated += event.delta.text;
-                setText(accumulated);
-              }
-            } catch {
-              // skip malformed chunks
-            }
-          }
-        }
       } catch (e) {
+        const message = e instanceof Error && e.message ? e.message : "Narration failed.";
         console.warn("Narration failed:", e);
+        if (requestIdRef.current === requestId) {
+          setError(message);
+        }
       } finally {
-        setLoading(false);
+        if (requestIdRef.current === requestId) {
+          setLoading(false);
+        }
       }
     })();
   }, [table, context]);
 
-  return { text, loading, narrate };
+  return { text, loading, error, narrate };
 }

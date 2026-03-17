@@ -3,6 +3,8 @@
 export const MAX_NOTES = 12; // agent findings — oldest evicted first
 export const MAX_QUERY_LOG = 20; // auto-summaries of SQL results
 
+export { friendlyAiApiError as friendlyApiError } from "../aiClient";
+
 /** Cap notes, evicting oldest. */
 export function trimNotes(notes: string[]): string[] {
   return notes.length > MAX_NOTES ? notes.slice(-MAX_NOTES) : notes;
@@ -44,18 +46,3 @@ export function summarizeQueryResult(
   return `${reasoning} → ${n} rows [${cols.join(", ")}]: ${preview}`;
 }
 
-/** Parse an API error response into the actual Anthropic message. */
-export function friendlyApiError(status: number, body: string): string {
-  try {
-    const parsed = JSON.parse(body);
-    const msg: string = parsed?.error?.message ?? "";
-    if (msg) return msg;
-  } catch {
-    // Not JSON — fall through
-  }
-
-  if (status === 401) return "API key is invalid or missing.";
-  if (status === 429) return "Rate-limited — please wait a moment and try again.";
-  if (status >= 500) return "Anthropic API is temporarily down. Please try again shortly.";
-  return `API error (${status}): ${body.slice(0, 200)}`;
-}

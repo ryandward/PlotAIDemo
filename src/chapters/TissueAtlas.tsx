@@ -1,11 +1,11 @@
-import { useRef, useEffect, useState, useMemo, useCallback, useReducer } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { StableCounter, TextSkeleton } from "stablekit.ts";
-import { Heatmap, AnimatedGrid, formatSigned, CELL_STEP, type HeatmapControl, type HeatmapPanel, type HeatmapTooltipData } from "../components/Heatmap";
-import { TISSUE_CODES, TISSUE_NAMES, STUDY_STATS, COL_LABEL_HEIGHT } from "../data/study";
+import { AnimatedGrid, CELL_STEP, formatSigned, Heatmap, type HeatmapControl, type HeatmapPanel } from "../components/Heatmap";
 import { logRange } from "../data/profile";
-import { useNarration } from "../lib/useNarration";
 import type { TissueCode } from "../data/study";
-import { heatmapColor, divergingColor } from "../lib/canvas";
+import { COL_LABEL_HEIGHT, STUDY_STATS, TISSUE_CODES, TISSUE_NAMES } from "../data/study";
+import { divergingColor, heatmapColor } from "../lib/canvas";
+import { useNarration } from "../lib/useNarration";
 import { useQuery } from "../lib/useQuery";
 
 // ── Geometry ──
@@ -605,6 +605,21 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     },
   ];
 
+  const summarizeButtonLabel = narration.loading
+    ? "Summarizing..."
+    : narration.text
+      ? "Summarize again"
+      : "Summarize this data";
+
+  let narrationStatus: React.ReactNode = null;
+  if (narration.text) {
+    narrationStatus = <p>{narration.text}</p>;
+  } else if (narration.loading) {
+    narrationStatus = <p className="color-muted">Generating description...</p>;
+  } else if (narration.error) {
+    narrationStatus = <p className="error-text">{narration.error}</p>;
+  }
+
   return (
       <Heatmap
         header={
@@ -612,15 +627,11 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
             <div>
               <div className="cluster" style={{ justifyContent: "space-between" } as React.CSSProperties}>
                 <h2>Expression</h2>
-                <button className="button" disabled={narration.loading || !!narration.text} onClick={narration.narrate}>
-                  {narration.loading ? "Summarizing..." : "Summarize this data"}
+                <button className="button" disabled={narration.loading} onClick={narration.narrate}>
+                  {summarizeButtonLabel}
                 </button>
               </div>
-              {narration.text ? (
-                <p>{narration.text}</p>
-              ) : narration.loading ? (
-                <p className="color-muted">Generating description...</p>
-              ) : null}
+              {narrationStatus}
             </div>
             <div className="grid" style={{ "--grid-min": "10rem" } as React.CSSProperties}>
               <div>
