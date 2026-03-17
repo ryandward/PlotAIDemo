@@ -1,8 +1,8 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRef, useEffect, useState, useCallback } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { AdvisorBlock, PendingToolCall, PlotBlock, RStatBlock } from "../lib/agent";
+import type { AdvisorBlock, PendingToolCall, PlotBlock } from "../lib/agent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 
 interface AdvisorPanelProps {
@@ -11,6 +11,8 @@ interface AdvisorPanelProps {
   processing: boolean;
   needsKey: "setup" | "error" | null;
   keyError: string | null;
+  model: string;
+  modelOptions: readonly string[];
   apiKeyMasked: string | null;
   serverHasKey: boolean;
   approveTool: () => void;
@@ -19,6 +21,7 @@ interface AdvisorPanelProps {
   reRenderPlot: (toolUseId: string, width: number, height: number) => Promise<void>;
   send: (text: string) => void;
   setApiKey: (key: string) => void;
+  setModel: (model: string) => void;
   clearApiKey: () => void;
   testPlot: (sql: string, code: string) => Promise<void>;
 }
@@ -316,7 +319,7 @@ function renderToolBlock(
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, apiKeyMasked, serverHasKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey, clearApiKey, testPlot }: AdvisorPanelProps) {
+export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, model, modelOptions, apiKeyMasked, serverHasKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey, setModel, clearApiKey, testPlot }: AdvisorPanelProps) {
   const advisorRef = useRef<HTMLDivElement>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const [chatDraft, setChatDraft] = useState("");
@@ -352,12 +355,16 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, 
       <div className="advisor__header">
         <span>Advisor</span>
         <span className="advisor__key-badge">
+          <select className="advisor__model-select" value={model} onChange={(e) => setModel(e.target.value)}>
+            {modelOptions.map((opt) => (
+              <option key={opt} value={opt}>{opt}</option>
+            ))}
+          </select>
           {apiKeyMasked ? (
             <code className="advisor__key-masked">{apiKeyMasked}</code>
           ) : serverHasKey ? (
             <code className="advisor__key-masked">hosted key</code>
           ) : null}
-          {keyError && <span className="advisor__key-error" title={keyError}>error</span>}
           <button className="advisor__key-action" onClick={() => setShowKeyForm((v) => !v)}>
             {apiKeyMasked || serverHasKey ? "Change" : "Set key"}
           </button>
@@ -549,9 +556,6 @@ export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, 
         const canCancel = keyMode && (!needsKey || (needsKey === "error" && serverHasKey));
         return (
           <div className="advisor__chat-bar" data-mode={keyMode ? "key" : undefined}>
-            {needsKey === "error" && keyError && (
-              <p className="text-caption advisor__key-error-msg">{keyError}</p>
-            )}
             <form
               onSubmit={(e) => {
                 e.preventDefault();

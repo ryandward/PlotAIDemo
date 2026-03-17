@@ -616,8 +616,6 @@ export function TissueAtlas({ onAdvisorMessage }: TissueAtlasProps) {
     narrationStatus = <p>{narration.text}</p>;
   } else if (narration.loading) {
     narrationStatus = <p className="color-muted">Generating description...</p>;
-  } else if (narration.error) {
-    narrationStatus = <p className="error-text">{narration.error}</p>;
   }
 
   return (

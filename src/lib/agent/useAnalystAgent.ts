@@ -9,36 +9,41 @@
  * (historySanitizer) as a pre-flight before every API call.
  */
 
-import { useRef, useState, useCallback, useEffect, useReducer } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { clearAiError, reportAiError } from "../aiErrorStore";
+import { clearSharedAiApiKey, setSharedAiApiKey } from "../aiKeyStore";
 import { query as dbQuery } from "../db";
 
 import type {
   AdvisorBlock,
-  PlotBlock,
-  PendingToolCall,
-  ApiMessage,
-  ApiTextContent,
-  ApiToolUseContent,
-  ApiToolResultContent,
   ApiContentBlock,
+  ApiMessage,
   ApiResponse,
+  ApiTextContent,
+  ApiToolResultContent,
+  ApiToolUseContent,
+  PendingToolCall,
+  PlotBlock,
 } from "./types";
 
-import { sanitizeHistory } from "./historySanitizer";
 import type { ToolContext } from "./handlers";
 import { getHandler } from "./handlers";
+import { sanitizeHistory } from "./historySanitizer";
+import { buildIllustratorPrompt, buildSystemPrompt } from "./prompts";
 import { ALL_TOOLS } from "./tools";
-import { buildSystemPrompt, buildIllustratorPrompt } from "./prompts";
 import {
+  friendlyApiError,
+  summarizeQueryResult,
   trimNotes,
   trimQueryLog,
-  summarizeQueryResult,
-  friendlyApiError,
 } from "./utils";
 
 // ── Message construction helpers ─────────────────────────────────────
 
 const MAX_TOOL_RESULT_CHARS = 12_000;
+const DEFAULT_AGENT_MODEL = "claude-sonnet-4-20250514";
+const AGENT_MODEL_OPTIONS = ["claude-sonnet-4-20250514", "claude-opus-4-6"] as const;
+type AgentModel = (typeof AGENT_MODEL_OPTIONS)[number];
 
 /** Build a tool_result user message, truncating oversized content. */
 function toolResultMsg(
@@ -101,6 +106,7 @@ export function useAnalystAgent() {
   const [messages, setMessages] = useState<ApiMessage[]>([]);
   const [needsKey, setNeedsKey] = useState<"setup" | "error" | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [model, setModelState] = useState<AgentModel>(DEFAULT_AGENT_MODEL);
   const serverHasKeyRef = useRef(false);
 
   const [loop, _rawDispatchLoop] = useReducer(loopReducer, {
@@ -124,8 +130,15 @@ export function useAnalystAgent() {
   const notesRef = useRef<string[]>([]);
   const queryLogRef = useRef<string[]>([]);
   const apiKeyRef = useRef<string>("");
+  const modelRef = useRef<AgentModel>(DEFAULT_AGENT_MODEL);
   const sqlSinceVizRef = useRef(0);
   const rPackagesRef = useRef<string[]>([]);
+
+  const setModel = useCallback((nextModel: string) => {
+    const validModel = AGENT_MODEL_OPTIONS.find((m) => m === nextModel) ?? DEFAULT_AGENT_MODEL;
+    modelRef.current = validModel;
+    setModelState(validModel);
+  }, []);
 
   // Fetch R package list and advisor status from server once on mount
   useEffect(() => {
@@ -188,7 +201,7 @@ export function useAnalystAgent() {
           method: "POST",
           headers,
           body: JSON.stringify({
-            model: "claude-opus-4-6",
+            model: modelRef.current,
             max_tokens: 16384,
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages: safePayload,
@@ -201,7 +214,9 @@ export function useAnalystAgent() {
           await new Promise((r) => setTimeout(r, 3000 * (retries + 1)));
           return callClaude(retries + 1);
         }
-        throw new Error("The advisor couldn't connect — check your network and try again.");
+        const message = "The advisor couldn't connect — check your network and try again.";
+        reportAiError(message);
+        throw new Error(message);
       }
 
       if (!res.ok) {
@@ -238,8 +253,12 @@ export function useAnalystAgent() {
           }
         }
 
-        throw new Error(friendlyApiError(res.status, errText));
+        const message = friendlyApiError(res.status, errText);
+        reportAiError(message);
+        throw new Error(message);
       }
+
+      clearAiError();
 
       // ── Parse SSE stream ──
       const reader = res.body!.getReader();
@@ -371,7 +390,7 @@ export function useAnalystAgent() {
         method: "POST",
         headers: hdrs,
         body: JSON.stringify({
-          model: "claude-opus-4-6",
+          model: modelRef.current,
           max_tokens: 4096,
           system: buildIllustratorPrompt(rPackagesRef.current),
           messages: [
@@ -385,8 +404,12 @@ export function useAnalystAgent() {
 
       if (!res.ok) {
         const errText = await res.text();
-        throw new Error(friendlyApiError(res.status, errText));
+        const message = friendlyApiError(res.status, errText);
+        reportAiError(message);
+        throw new Error(message);
       }
+
+      clearAiError();
 
       const response: ApiResponse = await res.json();
       const text = response.content
@@ -619,14 +642,36 @@ export function useAnalystAgent() {
     dispatchLoop({ type: "CANCEL_PENDING" });
   }, [updateBlocks, appendToHistory]);
 
+  const ensureAiKeyAvailable = useCallback(async (): Promise<boolean> => {
+    if (apiKeyRef.current || serverHasKeyRef.current) return true;
+
+    try {
+      const resp = await fetch("/api/advisor-status");
+      if (resp.ok) {
+        const data = (await resp.json()) as { keyConfigured?: boolean };
+        serverHasKeyRef.current = !!data.keyConfigured;
+        if (serverHasKeyRef.current) return true;
+      }
+    } catch {
+      // status check failed — fall through to key prompt
+    }
+
+    const message = "No Anthropic API key configured. Set ANTHROPIC_API_KEY or provide x-anthropic-key.";
+    setNeedsKey("setup");
+    setKeyError(message);
+    reportAiError(message);
+    return false;
+  }, []);
+
   const send = useCallback(
-    (text: string) => {
+    async (text: string) => {
+      if (!(await ensureAiKeyAvailable())) return;
       // If waiting for tool approval, cancel it first
       if (loopRef.current.pending) cancelPending();
       dispatchLoop({ type: "ENQUEUE", text });
       // Drain effect handles the rest — no manual drainQueue() needed.
     },
-    [cancelPending],
+    [cancelPending, ensureAiKeyAvailable],
   );
 
   // ── Tool approval (gated tools) ─────────────────────────────────────
@@ -840,9 +885,11 @@ export function useAnalystAgent() {
   const setApiKey = useCallback(
     (key: string) => {
       apiKeyRef.current = key;
+      setSharedAiApiKey(key);
       setApiKeyMasked(key.slice(0, 7) + "…" + key.slice(-4));
       setKeyError(null);
       setNeedsKey(null);
+      clearAiError();
 
       if (messagesRef.current.length > 0) {
         dispatchLoop({ type: "DRAIN_START" });
@@ -856,9 +903,11 @@ export function useAnalystAgent() {
 
   const clearApiKey = useCallback(() => {
     apiKeyRef.current = "";
+    clearSharedAiApiKey();
     setApiKeyMasked(null);
     setKeyError(null);
     setNeedsKey("setup");
+    clearAiError();
   }, []);
 
   return {
@@ -867,6 +916,8 @@ export function useAnalystAgent() {
     processing: loop.processing,
     needsKey,
     keyError,
+    model,
+    modelOptions: AGENT_MODEL_OPTIONS,
     apiKeyMasked,
     serverHasKey: serverHasKeyRef.current,
     send,
@@ -875,6 +926,7 @@ export function useAnalystAgent() {
     plotAction,
     reRenderPlot,
     setApiKey,
+    setModel,
     clearApiKey,
     testPlot,
   };

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TissueAtlas } from "./chapters/TissueAtlas";
-import { HistoneMarks } from "./chapters/HistoneMarks";
 import { ChromatinStates } from "./chapters/ChromatinStates";
-import { VariantTracing } from "./chapters/VariantTracing";
 import { Conservation } from "./chapters/Conservation";
+import { HistoneMarks } from "./chapters/HistoneMarks";
 import { RawData } from "./chapters/RawData";
+import { TissueAtlas } from "./chapters/TissueAtlas";
+import { VariantTracing } from "./chapters/VariantTracing";
 import { AdvisorPanel } from "./components/AdvisorPanel";
 import { useAnalystAgent } from "./lib/agent";
+import { clearAiError, getAiErrorState, subscribeAiError } from "./lib/aiErrorStore";
 import { query } from "./lib/db";
 
 function DBStatus() {
@@ -96,6 +97,23 @@ function NavBar({ activeSection }: { activeSection: string }) {
   );
 }
 
+function AiErrorBanner() {
+  const [aiError, setAiError] = useState(getAiErrorState);
+
+  useEffect(() => subscribeAiError(setAiError), []);
+
+  if (!aiError.message) return null;
+
+  return (
+    <div className="ai-error-banner" role="alert" aria-live="polite">
+      <span className="ai-error-banner__message">{aiError.message}</span>
+      <button className="button button--secondary ai-error-banner__dismiss" onClick={clearAiError}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
 const SECTIONS = [
   { id: "atlas", label: "Expression" },
   { id: "histones", label: "Histone Marks" },
@@ -148,6 +166,7 @@ export function Walkthrough() {
 
   return (
     <>
+      <AiErrorBanner />
       <div className="walkthrough-layout">
         <div className="walkthrough-main">
           <NavBar activeSection={activeSection} />
@@ -186,6 +205,8 @@ export function Walkthrough() {
           processing={agent.processing}
           needsKey={agent.needsKey}
           keyError={agent.keyError}
+          model={agent.model}
+          modelOptions={agent.modelOptions}
           apiKeyMasked={agent.apiKeyMasked}
           serverHasKey={agent.serverHasKey}
           approveTool={agent.approveTool}
@@ -194,6 +215,7 @@ export function Walkthrough() {
           reRenderPlot={agent.reRenderPlot}
           send={agent.send}
           setApiKey={agent.setApiKey}
+          setModel={agent.setModel}
           clearApiKey={agent.clearApiKey}
           testPlot={agent.testPlot}
         />

@@ -3,11 +3,26 @@ interface AiRequestOptions {
   apiKey?: string;
 }
 
+import { clearAiError, reportAiError } from "./aiErrorStore";
+
+function normalizeProviderMessage(msg: string, status: number): string {
+  const lower = msg.toLowerCase();
+
+  if (lower.includes("x-api-key") && lower.includes("required")) {
+    return "No API key configured. Set ANTHROPIC_API_KEY on the server or provide a key in the app.";
+  }
+  if (lower.includes("authentication") || lower.includes("api key") || status === 401) {
+    return "API key is invalid or missing.";
+  }
+
+  return msg;
+}
+
 export function friendlyAiApiError(status: number, body: string): string {
   try {
     const parsed = JSON.parse(body);
     const msg: string = parsed?.error?.message ?? parsed?.message ?? "";
-    if (msg) return msg;
+    if (msg) return normalizeProviderMessage(msg, status);
   } catch {
     // Not JSON — fall through
   }
@@ -27,17 +42,27 @@ export async function postAiMessage(
   // rather than hardcoding one provider's header key.
   if (options.apiKey) headers["x-anthropic-key"] = options.apiKey;
 
-  const response = await fetch(options.endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(payload),
-  });
+  let response: Response;
+  try {
+    response = await fetch(options.endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    const message = "AI service is unreachable. Ensure the local backend is running on port 3000.";
+    reportAiError(message);
+    throw new Error(message);
+  }
 
   if (!response.ok) {
     const errText = await response.text();
-    throw new Error(friendlyAiApiError(response.status, errText));
+    const message = friendlyAiApiError(response.status, errText);
+    reportAiError(message);
+    throw new Error(message);
   }
 
+  clearAiError();
   return response;
 }
 

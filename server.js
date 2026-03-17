@@ -23,6 +23,22 @@ let _rReady = null;
 const _rQueue = []; // { job, resolve, reject }
 let _rBusy = false;
 let _httpgdPort = null; // Set when R worker reports HTTPGD_PORT:XXXX
+let _rEnabled = true;
+let _rRestartCount = 0;
+const R_MAX_RESTARTS = 3;
+
+function _disableRWorker(reason) {
+  if (!_rEnabled) return;
+  _rEnabled = false;
+  console.error(`R worker disabled: ${reason}`);
+
+  while (_rQueue.length > 0) {
+    const { reject } = _rQueue.shift();
+    reject(new Error(`R worker unavailable: ${reason}`));
+  }
+  _rBusy = false;
+  _httpgdPort = null;
+}
 
 function spawnRWorker() {
   const proc = spawn("Rscript", [join(__dirname, "r-worker.R")], {
@@ -58,7 +74,9 @@ function spawnRWorker() {
   });
 
   proc.on("exit", (code) => {
-    console.error(`R worker exited with code ${code}, restarting...`);
+    if (!_rEnabled) return;
+    _rRestartCount += 1;
+    console.error(`R worker exited with code ${code}, restarting (${_rRestartCount}/${R_MAX_RESTARTS})...`);
     // Reject any pending job
     if (_rQueue.length > 0 && _rBusy) {
       const { reject } = _rQueue.shift();
@@ -67,14 +85,26 @@ function spawnRWorker() {
     }
     _rWorker = null;
     _httpgdPort = null; // httpgd dies with the worker
+
+    if (_rRestartCount >= R_MAX_RESTARTS) {
+      _disableRWorker(`exceeded restart limit (${R_MAX_RESTARTS})`);
+      return;
+    }
+
     // Respawn after brief delay
     setTimeout(() => { getRWorker(); }, 500);
+  });
+
+  proc.on("error", (err) => {
+    _rWorker = null;
+    _disableRWorker(err?.message || "failed to spawn Rscript");
   });
 
   return proc;
 }
 
 function getRWorker() {
+  if (!_rEnabled) return null;
   if (_rWorker && !_rWorker.killed) return _rWorker;
   _rWorker = spawnRWorker();
   return _rWorker;
@@ -98,14 +128,32 @@ function _onRResponse(line) {
 
 function _drainRQueue() {
   if (_rBusy || _rQueue.length === 0) return;
+  if (!_rEnabled) {
+    const { reject } = _rQueue.shift();
+    reject(new Error("R worker unavailable"));
+    _drainRQueue();
+    return;
+  }
   _rBusy = true;
   const { job } = _rQueue[0];
   const worker = getRWorker();
+  if (!worker) {
+    const { reject } = _rQueue.shift();
+    _rBusy = false;
+    reject(new Error("R worker unavailable"));
+    _drainRQueue();
+    return;
+  }
   worker.stdin.write(JSON.stringify(job) + "\n");
 }
 
 function runR(job, timeout = 30000) {
   return new Promise((resolve, reject) => {
+    if (!_rEnabled) {
+      reject(new Error("R worker disabled"));
+      return;
+    }
+
     const timer = setTimeout(() => {
       reject(new Error("R worker timeout — killing and restarting"));
       // Kill the worker so it respawns clean

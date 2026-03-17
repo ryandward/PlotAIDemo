@@ -5,6 +5,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { postAiMessage, streamAiText } from "./aiClient";
+import { getSharedAiApiKey } from "./aiKeyStore";
 import { query as dbQuery } from "./db";
 
 // TODO: Move endpoint/provider selection to shared AI config so narration doesn't
@@ -14,19 +15,16 @@ const AI_ENDPOINT = "/api/claude/v1/messages";
 interface NarrationResult {
   text: string;
   loading: boolean;
-  error: string;
   narrate: () => void;
 }
 
 export function useNarration(table: string, context?: string): NarrationResult {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const requestIdRef = useRef(0);
 
   const narrate = useCallback(() => {
     const requestId = ++requestIdRef.current;
-    setError("");
     setText("");
     setLoading(true);
 
@@ -54,18 +52,14 @@ export function useNarration(table: string, context?: string): NarrationResult {
                 content: `You are a postdoc helping a scientist understand a dataset they just loaded into an interactive browser-based explorer. This data comes from a comprehensive dog epigenome study (BarkBase) profiling multiple tissues.${context ? ` Context: ${context}` : ""}\n\nHere is the schema:\n\n${schema}\nWrite 2-3 sentences explaining what they are looking at and what the columns mean. Be clear, grounded, helpful. No markdown. No greeting.`,
               },
             ],
-        }, { endpoint: AI_ENDPOINT });
+        }, { endpoint: AI_ENDPOINT, apiKey: getSharedAiApiKey() || undefined });
 
         await streamAiText(response, (next) => {
           if (requestIdRef.current !== requestId) return;
           setText(next);
         });
       } catch (e) {
-        const message = e instanceof Error && e.message ? e.message : "Narration failed.";
         console.warn("Narration failed:", e);
-        if (requestIdRef.current === requestId) {
-          setError(message);
-        }
       } finally {
         if (requestIdRef.current === requestId) {
           setLoading(false);
@@ -74,5 +68,5 @@ export function useNarration(table: string, context?: string): NarrationResult {
     })();
   }, [table, context]);
 
-  return { text, loading, error, narrate };
+  return { text, loading, narrate };
 }
