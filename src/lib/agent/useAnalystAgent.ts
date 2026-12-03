@@ -213,6 +213,8 @@ export function useAnalystAgent() {
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages: safePayload,
             tools: ALL_TOOLS,
+            // processResponse runs one tool per turn; extra parallel calls would get no result.
+            tool_choice: { type: "auto", disable_parallel_tool_use: true },
             stream: true,
           }),
         });
