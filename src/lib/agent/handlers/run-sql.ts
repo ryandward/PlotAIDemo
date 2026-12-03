@@ -24,7 +24,7 @@ export const runSqlHandler: GatedToolHandler = {
         error: "Blocked: duplicate query",
       },
       toolResult:
-        "BLOCKED: You already ran this exact query. The result is in your notes. Do NOT re-run it. Ask a NEW question or use read_notes to review what you already know.",
+        "You already ran this exact query earlier in this session, so it was not run again.",
       isError: true,
     };
   },

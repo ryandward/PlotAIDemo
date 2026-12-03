@@ -20,7 +20,7 @@ import type {
 } from "./types";
 
 const SYNTHETIC_CONTENT =
-  "Pipeline execution halted manually. Await next sequence of instructions. Do not retry.";
+  "This tool call was not run, so there is no result.";
 
 // ── Type guards ──────────────────────────────────────────────────────
 

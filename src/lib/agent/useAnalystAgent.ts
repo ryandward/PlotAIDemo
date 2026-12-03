@@ -209,7 +209,7 @@ export function useAnalystAgent() {
             // merges turns, both of which invalidate earlier thinking blocks. drop_block
             // makes the API discard those blocks instead of rejecting the request.
             thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-            output_config: { effort: "medium" },
+            output_config: { effort: "high" },
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages: safePayload,
             tools: ALL_TOOLS,
