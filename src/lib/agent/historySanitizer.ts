@@ -34,10 +34,10 @@ function isToolResult(b: { type: string }): b is ApiToolResultContent {
 
 // ── Content helpers ──────────────────────────────────────────────────
 
-/** Check if message content contains tool_use or tool_result blocks. */
-function hasToolBlocks(content: ApiMessage["content"]): boolean {
-  if (typeof content === "string") return false;
-  return content.some((b) => b.type === "tool_use" || b.type === "tool_result");
+/** Check if message content is plain text only, so it can be collapsed to a string. */
+function isTextOnly(content: ApiMessage["content"]): boolean {
+  if (typeof content === "string") return true;
+  return content.every((b) => b.type === "text");
 }
 
 /**
@@ -69,18 +69,18 @@ function toBlocks(
  * Safely merge two same-role messages.
  *
  * Text-only: extracts text from both and combines with a paragraph break.
- * Tool-containing: concatenates block arrays so structured tool_result /
- * tool_use payloads are never string-mangled.
+ * Anything else: concatenates block arrays so tool_use / tool_result payloads
+ * are never string-mangled and thinking blocks are never dropped.
  */
 function safeMerge(a: ApiMessage, b: ApiMessage): ApiMessage {
-  if (!hasToolBlocks(a.content) && !hasToolBlocks(b.content)) {
+  if (isTextOnly(a.content) && isTextOnly(b.content)) {
     const textA = extractText(a.content);
     const textB = extractText(b.content);
     if (!textA) return { ...b };
     if (!textB) return { ...a };
     return { role: a.role, content: `${textA}\n\n${textB}` };
   }
-  // At least one has tool blocks — merge at block level to preserve structure
+  // At least one has non-text blocks — merge at block level to preserve structure
   return {
     role: a.role,
     content: [...toBlocks(a.content), ...toBlocks(b.content)],

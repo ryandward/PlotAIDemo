@@ -71,7 +71,23 @@ export interface ApiToolUseContent {
   input: Record<string, string>;
 }
 
-export type ApiContentBlock = ApiTextContent | ApiToolUseContent;
+/** Must be sent back verbatim (signature included) on later requests. */
+export interface ApiThinkingContent {
+  type: "thinking";
+  thinking: string;
+  signature: string;
+}
+
+export interface ApiRedactedThinkingContent {
+  type: "redacted_thinking";
+  data: string;
+}
+
+export type ApiContentBlock =
+  | ApiTextContent
+  | ApiToolUseContent
+  | ApiThinkingContent
+  | ApiRedactedThinkingContent;
 
 export interface ApiToolResultContent {
   type: "tool_result";

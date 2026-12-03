@@ -18,6 +18,7 @@ import type {
   ApiToolUseContent,
   ApiToolResultContent,
   ApiTextContent,
+  ApiThinkingContent,
 } from "./types";
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -141,6 +142,24 @@ describe("sanitizeHistory", () => {
       const result = sanitizeHistory(input);
       assertInvariants(result);
       expect(result).toHaveLength(2);
+    });
+
+    it("keeps thinking blocks verbatim when merging assistant messages", () => {
+      const thinkingA: ApiThinkingContent = { type: "thinking", thinking: "", signature: "sig-a" };
+      const thinkingB: ApiThinkingContent = { type: "thinking", thinking: "", signature: "sig-b" };
+      const input: ApiMessage[] = [
+        userMsg("question"),
+        { role: "assistant", content: [thinkingA, { type: "text", text: "part 1" }] },
+        { role: "assistant", content: [thinkingB, { type: "text", text: "part 2" }] },
+      ];
+      const result = sanitizeHistory(input);
+      assertInvariants(result);
+      expect(result[1].content).toEqual([
+        thinkingA,
+        { type: "text", text: "part 1" },
+        thinkingB,
+        { type: "text", text: "part 2" },
+      ]);
     });
   });
 

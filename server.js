@@ -638,13 +638,16 @@ app.post("/api/claude/v1/messages", async (req, res) => {
     const keySource = clientKey ? "client" : process.env.ANTHROPIC_API_KEY ? "env" : "NONE";
     const masked = resolvedKey ? resolvedKey.slice(0, 10) + "…" + resolvedKey.slice(-4) : "(empty)";
     console.log(`Claude relay: using ${keySource} key ${masked}`);
+    const upstreamHeaders = {
+      "Content-Type": "application/json",
+      "x-api-key": resolvedKey,
+      "anthropic-version": "2023-06-01",
+    };
+    const beta = req.headers["anthropic-beta"];
+    if (beta) upstreamHeaders["anthropic-beta"] = beta;
     const upstream = await fetch(`https://api.anthropic.com${apiPath}`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": resolvedKey,
-        "anthropic-version": "2023-06-01",
-      },
+      headers: upstreamHeaders,
       body: JSON.stringify(req.body),
     });
     res.status(upstream.status);

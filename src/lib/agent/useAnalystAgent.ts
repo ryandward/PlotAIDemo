@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { clearAiError, reportAiError } from "../aiErrorStore";
 import { clearSharedAiApiKey, setSharedAiApiKey } from "../aiKeyStore";
+import { AGENT_MODEL_OPTIONS, DEFAULT_AGENT_MODEL, type AgentModel } from "../claudeModels";
 import { query as dbQuery } from "../db";
 
 import type {
@@ -41,9 +42,7 @@ import {
 // ── Message construction helpers ─────────────────────────────────────
 
 const MAX_TOOL_RESULT_CHARS = 12_000;
-const DEFAULT_AGENT_MODEL = "claude-sonnet-4-20250514";
-const AGENT_MODEL_OPTIONS = ["claude-sonnet-4-20250514", "claude-opus-4-6"] as const;
-type AgentModel = (typeof AGENT_MODEL_OPTIONS)[number];
+const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
 
 /** Build a tool_result user message, truncating oversized content. */
 function toolResultMsg(
@@ -195,7 +194,10 @@ export function useAnalystAgent() {
 
       let res: Response;
       try {
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          "anthropic-beta": THINKING_BINDING_BETA,
+        };
         if (apiKeyRef.current) headers["x-anthropic-key"] = apiKeyRef.current;
         res = await fetch("/api/claude/v1/messages", {
           method: "POST",
@@ -203,6 +205,11 @@ export function useAnalystAgent() {
           body: JSON.stringify({
             model: modelRef.current,
             max_tokens: 16384,
+            // The system prompt is rebuilt every request and sanitizeHistory trims and
+            // merges turns, both of which invalidate earlier thinking blocks. drop_block
+            // makes the API discard those blocks instead of rejecting the request.
+            thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
+            output_config: { effort: "medium" },
             system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
             messages: safePayload,
             tools: ALL_TOOLS,
@@ -264,7 +271,8 @@ export function useAnalystAgent() {
       const reader = res.body!.getReader();
       const decoder = new TextDecoder();
       let sseBuffer = "";
-      const contentBlocks: ApiContentBlock[] = [];
+      // Indexed by the stream's block index, so it is sparse until every block has started.
+      const contentBlocks: Array<ApiContentBlock | undefined> = [];
       const toolJsonBuffers = new Map<number, string>();
       let stopReason = "end_turn";
 
@@ -318,27 +326,41 @@ export function useAnalystAgent() {
                 } else if (cb.type === "tool_use") {
                   contentBlocks[evt.index] = { type: "tool_use", id: cb.id, name: cb.name, input: {} };
                   toolJsonBuffers.set(evt.index, "");
+                } else if (cb.type === "thinking") {
+                  contentBlocks[evt.index] = { type: "thinking", thinking: cb.thinking ?? "", signature: cb.signature ?? "" };
+                } else if (cb.type === "redacted_thinking") {
+                  contentBlocks[evt.index] = { type: "redacted_thinking", data: cb.data };
+                } else {
+                  console.warn(`[agent] Ignoring unsupported content block type: ${cb.type}`);
                 }
                 break;
               }
               case "content_block_delta": {
-                if (evt.delta.type === "text_delta") {
-                  (contentBlocks[evt.index] as ApiTextContent).text += evt.delta.text;
-                  streamingText = (contentBlocks[evt.index] as ApiTextContent).text;
+                const block = contentBlocks[evt.index];
+                if (evt.delta.type === "text_delta" && block?.type === "text") {
+                  block.text += evt.delta.text;
+                  streamingText = block.text;
                   if (!flushRaf) flushRaf = requestAnimationFrame(flushText);
                 } else if (evt.delta.type === "input_json_delta") {
                   const buf = toolJsonBuffers.get(evt.index) ?? "";
                   toolJsonBuffers.set(evt.index, buf + evt.delta.partial_json);
+                } else if (evt.delta.type === "thinking_delta" && block?.type === "thinking") {
+                  block.thinking += evt.delta.thinking;
+                } else if (evt.delta.type === "signature_delta" && block?.type === "thinking") {
+                  block.signature += evt.delta.signature;
                 }
                 break;
               }
               case "content_block_stop": {
                 const json = toolJsonBuffers.get(evt.index);
+                const block = contentBlocks[evt.index];
                 if (json != null) {
-                  try {
-                    (contentBlocks[evt.index] as ApiToolUseContent).input = JSON.parse(json);
-                  } catch {
-                    /* bad JSON */
+                  if (block?.type === "tool_use") {
+                    try {
+                      block.input = JSON.parse(json);
+                    } catch {
+                      /* bad JSON */
+                    }
                   }
                   toolJsonBuffers.delete(evt.index);
                 }
@@ -366,7 +388,10 @@ export function useAnalystAgent() {
         }
       }
 
-      return { content: contentBlocks, stop_reason: stopReason };
+      return {
+        content: contentBlocks.filter((b): b is ApiContentBlock => b !== undefined),
+        stop_reason: stopReason,
+      };
     },
     [updateBlocks],
   );
@@ -391,7 +416,8 @@ export function useAnalystAgent() {
         headers: hdrs,
         body: JSON.stringify({
           model: modelRef.current,
-          max_tokens: 4096,
+          // Adaptive thinking is on by default and counts toward max_tokens.
+          max_tokens: 16000,
           system: buildIllustratorPrompt(rPackagesRef.current),
           messages: [
             {
@@ -493,6 +519,15 @@ export function useAnalystAgent() {
 
   const processResponse = useCallback(
     async (response: ApiResponse): Promise<void> => {
+      // A refusal carries empty or partial content, so it never enters history.
+      if (response.stop_reason === "refusal") {
+        updateBlocks((prev) => [
+          ...prev,
+          { kind: "error", content: "Claude declined this request. Try rephrasing it." },
+        ]);
+        return;
+      }
+
       if (response.stop_reason === "max_tokens") {
         updateBlocks((prev) => [...prev, { kind: "text", content: "(Response was cut short — continuing...)" }]);
       }

@@ -5,6 +5,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { postAiMessage, streamAiText } from "./aiClient";
+import { NARRATION_MODEL } from "./claudeModels";
 import { getSharedAiApiKey } from "./aiKeyStore";
 import { query as dbQuery } from "./db";
 
@@ -43,8 +44,10 @@ export function useNarration(table: string, context?: string): NarrationResult {
 
         // 2. Stream from Claude via proxy
         const response = await postAiMessage({
-            model: "claude-sonnet-4-20250514",
+            model: NARRATION_MODEL,
             max_tokens: 200,
+            // Thinking would eat the 200-token budget; with no tools this means no thinking at all.
+            thinking: { type: "between_tools" },
             stream: true,
             messages: [
               {
