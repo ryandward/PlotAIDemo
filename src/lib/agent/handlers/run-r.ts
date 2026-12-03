@@ -1,11 +1,12 @@
+import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
 import type { AutoToolHandler } from "./types";
-import type { ApiToolUseContent, RStatBlock } from "../types";
+import type { RStatBlock } from "../types";
 
 export const runRHandler: AutoToolHandler = {
   name: "run_r",
   type: "auto",
 
-  async handle(toolUse: ApiToolUseContent, ctx) {
+  async handle(toolUse: BetaToolUseBlock, ctx) {
     const { sql, code, reasoning } = toolUse.input as {
       sql: string;
       code: string;

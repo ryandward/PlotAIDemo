@@ -1,5 +1,6 @@
+import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
 import type { VoteToolHandler } from "./types";
-import type { ApiToolUseContent, PlotBlock } from "../types";
+import type { PlotBlock } from "../types";
 
 export const requestFigureHandler: VoteToolHandler = {
   name: "request_figure",
@@ -9,7 +10,7 @@ export const requestFigureHandler: VoteToolHandler = {
   downLabel: "Skip",
   vizTracking: "viz",
 
-  createBlock(toolUse: ApiToolUseContent) {
+  createBlock(toolUse: BetaToolUseBlock) {
     const { sql, description } = toolUse.input as {
       sql: string;
       description: string;

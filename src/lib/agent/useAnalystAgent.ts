@@ -9,7 +9,14 @@
  * (historySanitizer) as a pre-flight before every API call.
  */
 
+import Anthropic from "@anthropic-ai/sdk";
+import type {
+  BetaMessage,
+  BetaToolResultBlockParam,
+  BetaToolUseBlock,
+} from "@anthropic-ai/sdk/resources/beta/messages";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { claude, describeAiError, keyHeaders } from "../aiClient";
 import { clearAiError, reportAiError } from "../aiErrorStore";
 import { clearSharedAiApiKey, setSharedAiApiKey } from "../aiKeyStore";
 import { AGENT_MODEL_OPTIONS, DEFAULT_AGENT_MODEL, type AgentModel } from "../claudeModels";
@@ -17,12 +24,7 @@ import { query as dbQuery } from "../db";
 
 import type {
   AdvisorBlock,
-  ApiContentBlock,
-  ApiMessage,
-  ApiResponse,
-  ApiTextContent,
-  ApiToolResultContent,
-  ApiToolUseContent,
+  ConversationTurn,
   PendingToolCall,
   PlotBlock,
 } from "./types";
@@ -33,7 +35,6 @@ import { sanitizeHistory } from "./historySanitizer";
 import { buildIllustratorPrompt, buildSystemPrompt } from "./prompts";
 import { ALL_TOOLS } from "./tools";
 import {
-  friendlyApiError,
   summarizeQueryResult,
   trimNotes,
   trimQueryLog,
@@ -42,21 +43,20 @@ import {
 // ── Message construction helpers ─────────────────────────────────────
 
 const MAX_TOOL_RESULT_CHARS = 12_000;
-const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
 
 /** Build a tool_result user message, truncating oversized content. */
 function toolResultMsg(
   toolUseId: string,
   content: string,
   isError?: boolean,
-): ApiMessage {
+): ConversationTurn {
   let body = content;
   if (content.length > MAX_TOOL_RESULT_CHARS) {
     body =
       content.slice(0, MAX_TOOL_RESULT_CHARS) +
       `\n\n[Truncated — ${content.length} chars total. Use write_note to save key findings.]`;
   }
-  const block: ApiToolResultContent = {
+  const block: BetaToolResultBlockParam = {
     type: "tool_result",
     tool_use_id: toolUseId,
     content: body,
@@ -102,7 +102,7 @@ function loopReducer(state: LoopState, action: LoopAction): LoopState {
 
 export function useAnalystAgent() {
   const [blocks, setBlocks] = useState<AdvisorBlock[]>([]);
-  const [messages, setMessages] = useState<ApiMessage[]>([]);
+  const [messages, setMessages] = useState<ConversationTurn[]>([]);
   const [needsKey, setNeedsKey] = useState<"setup" | "error" | null>(null);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [model, setModelState] = useState<AgentModel>(DEFAULT_AGENT_MODEL);
@@ -124,7 +124,7 @@ export function useAnalystAgent() {
 
   // messagesRef mirrors useState for async reads (avoids stale closures).
   // Source of truth is `messages` state; this ref is a read cache only.
-  const messagesRef = useRef<ApiMessage[]>([]);
+  const messagesRef = useRef<ConversationTurn[]>([]);
   const blocksRef = useRef<AdvisorBlock[]>([]);
   const notesRef = useRef<string[]>([]);
   const queryLogRef = useRef<string[]>([]);
@@ -180,223 +180,86 @@ export function useAnalystAgent() {
    *
    *  The ref is updated synchronously so callClaude always reads current
    *  data — we do NOT rely on React's updater timing. */
-  const appendToHistory = useCallback((...newMsgs: ApiMessage[]) => {
+  const appendToHistory = useCallback((...newMsgs: ConversationTurn[]) => {
     messagesRef.current = [...messagesRef.current, ...newMsgs];
     setMessages(messagesRef.current);
   }, []);
 
   // ── Claude API (streaming) ──────────────────────────────────────────
 
-  const callClaude = useCallback(
-    async (retries = 0): Promise<ApiResponse> => {
-      // Pre-flight: sanitize current history for the API payload
-      const safePayload = sanitizeHistory(messagesRef.current);
+  const callClaude = useCallback(async (): Promise<BetaMessage> => {
+    const stream = claude.beta.messages.stream(
+      {
+        model: modelRef.current,
+        max_tokens: 16384,
+        betas: ["thinking-binding-controls-2026-08-01"],
+        // The system prompt is rebuilt every request and sanitizeHistory trims and
+        // merges turns, both of which invalidate earlier thinking blocks. drop_block
+        // makes the API discard those blocks instead of rejecting the request.
+        thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
+        output_config: { effort: "high" },
+        system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
+        messages: sanitizeHistory(messagesRef.current),
+        tools: ALL_TOOLS,
+        // processResponse runs one tool per turn; extra parallel calls would get no result.
+        tool_choice: { type: "auto", disable_parallel_tool_use: true },
+      },
+      keyHeaders(apiKeyRef.current),
+    );
 
-      let res: Response;
-      try {
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          "anthropic-beta": THINKING_BINDING_BETA,
-        };
-        if (apiKeyRef.current) headers["x-anthropic-key"] = apiKeyRef.current;
-        res = await fetch("/api/claude/v1/messages", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            model: modelRef.current,
-            max_tokens: 16384,
-            // The system prompt is rebuilt every request and sanitizeHistory trims and
-            // merges turns, both of which invalidate earlier thinking blocks. drop_block
-            // makes the API discard those blocks instead of rejecting the request.
-            thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-            output_config: { effort: "high" },
-            system: buildSystemPrompt(notesRef.current, queryLogRef.current, sqlSinceVizRef.current),
-            messages: safePayload,
-            tools: ALL_TOOLS,
-            // processResponse runs one tool per turn; extra parallel calls would get no result.
-            tool_choice: { type: "auto", disable_parallel_tool_use: true },
-            stream: true,
-          }),
-        });
-      } catch {
-        if (retries < 2) {
-          await new Promise((r) => setTimeout(r, 3000 * (retries + 1)));
-          return callClaude(retries + 1);
-        }
-        const message = "The advisor couldn't connect — check your network and try again.";
-        reportAiError(message);
-        throw new Error(message);
-      }
-
-      if (!res.ok) {
-        if ((res.status === 429 || res.status >= 500) && retries < 2) {
-          const retryAfter = res.headers.get("retry-after");
-          const wait = retryAfter ? parseInt(retryAfter, 10) * 1000 : res.status >= 500 ? 5000 : 15000;
-          await new Promise((r) => setTimeout(r, wait));
-          return callClaude(retries + 1);
-        }
-        const errText = await res.text();
-
-        if (res.status === 400 && errText.includes("tool_use") && retries < 1) {
-          console.warn("[sanitizeHistory] API rejected payload — retrying", safePayload.length, "messages");
-          return callClaude(retries + 1);
-        }
-
-        if (res.status === 400 || res.status === 401) {
-          try {
-            const parsed = JSON.parse(errText);
-            const msg: string = parsed?.error?.message ?? "";
-            const isAuthError = parsed?.error?.type === "authentication_error";
-            const isBillingError = msg.includes("credit balance") || msg.includes("billing");
-
-            if (isAuthError || isBillingError) {
-              setKeyError(msg);
-              // Only re-prompt if user hasn't already supplied a key (billing)
-              // or if the key itself is wrong (auth)
-              if (isAuthError || !apiKeyRef.current) {
-                setNeedsKey("error");
-              }
-            }
-          } catch {
-            /* not JSON */
+    // Each text block gets its own chat bubble, repainted at most once per frame.
+    let streamingText = "";
+    let flushRaf = 0;
+    const flushText = () => {
+      flushRaf = 0;
+      const t = streamingText;
+      updateBlocks((prev) => {
+        for (let i = prev.length - 1; i >= 0; i--) {
+          if (prev[i].kind === "text") {
+            const updated = [...prev];
+            updated[i] = { kind: "text", content: t };
+            return updated;
           }
         }
+        return prev;
+      });
+    };
 
-        const message = friendlyApiError(res.status, errText);
-        reportAiError(message);
-        throw new Error(message);
-      }
-
-      clearAiError();
-
-      // ── Parse SSE stream ──
-      const reader = res.body!.getReader();
-      const decoder = new TextDecoder();
-      let sseBuffer = "";
-      // Indexed by the stream's block index, so it is sparse until every block has started.
-      const contentBlocks: Array<ApiContentBlock | undefined> = [];
-      const toolJsonBuffers = new Map<number, string>();
-      let stopReason = "end_turn";
-
-      let streamingText = "";
-      let hasStreamingBlock = false;
-      let flushRaf = 0;
-
-      const flushText = () => {
-        flushRaf = 0;
-        if (!hasStreamingBlock) return;
-        const t = streamingText;
-        updateBlocks((prev) => {
-          for (let i = prev.length - 1; i >= 0; i--) {
-            if (prev[i].kind === "text") {
-              const updated = [...prev];
-              updated[i] = { kind: "text", content: t };
-              return updated;
-            }
-          }
-          return prev;
-        });
-      };
-
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          sseBuffer += decoder.decode(value, { stream: true });
-
-          const lines = sseBuffer.split("\n");
-          sseBuffer = lines.pop()!;
-
-          for (const line of lines) {
-            if (!line.startsWith("data: ") || line === "data: [DONE]") continue;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            let evt: any;
-            try {
-              evt = JSON.parse(line.slice(6));
-            } catch {
-              continue;
-            }
-
-            switch (evt.type) {
-              case "content_block_start": {
-                const cb = evt.content_block;
-                if (cb.type === "text") {
-                  contentBlocks[evt.index] = { type: "text", text: "" };
-                  streamingText = "";
-                  hasStreamingBlock = true;
-                  updateBlocks((prev) => [...prev, { kind: "text", content: "" }]);
-                } else if (cb.type === "tool_use") {
-                  contentBlocks[evt.index] = { type: "tool_use", id: cb.id, name: cb.name, input: {} };
-                  toolJsonBuffers.set(evt.index, "");
-                } else if (cb.type === "thinking") {
-                  contentBlocks[evt.index] = { type: "thinking", thinking: cb.thinking ?? "", signature: cb.signature ?? "" };
-                } else if (cb.type === "redacted_thinking") {
-                  contentBlocks[evt.index] = { type: "redacted_thinking", data: cb.data };
-                } else {
-                  console.warn(`[agent] Ignoring unsupported content block type: ${cb.type}`);
-                }
-                break;
-              }
-              case "content_block_delta": {
-                const block = contentBlocks[evt.index];
-                if (evt.delta.type === "text_delta" && block?.type === "text") {
-                  block.text += evt.delta.text;
-                  streamingText = block.text;
-                  if (!flushRaf) flushRaf = requestAnimationFrame(flushText);
-                } else if (evt.delta.type === "input_json_delta") {
-                  const buf = toolJsonBuffers.get(evt.index) ?? "";
-                  toolJsonBuffers.set(evt.index, buf + evt.delta.partial_json);
-                } else if (evt.delta.type === "thinking_delta" && block?.type === "thinking") {
-                  block.thinking += evt.delta.thinking;
-                } else if (evt.delta.type === "signature_delta" && block?.type === "thinking") {
-                  block.signature += evt.delta.signature;
-                }
-                break;
-              }
-              case "content_block_stop": {
-                const json = toolJsonBuffers.get(evt.index);
-                const block = contentBlocks[evt.index];
-                if (json != null) {
-                  if (block?.type === "tool_use") {
-                    try {
-                      block.input = JSON.parse(json);
-                    } catch {
-                      /* bad JSON */
-                    }
-                  }
-                  toolJsonBuffers.delete(evt.index);
-                }
-                if (hasStreamingBlock && contentBlocks[evt.index]?.type === "text") {
-                  if (flushRaf) {
-                    cancelAnimationFrame(flushRaf);
-                    flushRaf = 0;
-                  }
-                  flushText();
-                  hasStreamingBlock = false;
-                }
-                break;
-              }
-              case "message_delta": {
-                if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
-                break;
-              }
-            }
-          }
-        }
-      } finally {
-        if (flushRaf) {
+    try {
+      for await (const event of stream) {
+        if (event.type === "content_block_start" && event.content_block.type === "text") {
+          streamingText = "";
+          updateBlocks((prev) => [...prev, { kind: "text", content: "" }]);
+        } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          streamingText += event.delta.text;
+          if (!flushRaf) flushRaf = requestAnimationFrame(flushText);
+        } else if (event.type === "content_block_stop" && flushRaf) {
           cancelAnimationFrame(flushRaf);
           flushText();
         }
       }
-
-      return {
-        content: contentBlocks.filter((b): b is ApiContentBlock => b !== undefined),
-        stop_reason: stopReason,
-      };
-    },
-    [updateBlocks],
-  );
+      const message = await stream.finalMessage();
+      clearAiError();
+      return message;
+    } catch (err) {
+      if (err instanceof Anthropic.AuthenticationError) {
+        setKeyError(err.apiMessage ?? describeAiError(err));
+        setNeedsKey("error");
+      } else if (err instanceof Anthropic.BadRequestError && /credit balance|billing/i.test(err.apiMessage ?? "")) {
+        // A key was supplied but can't pay: re-prompt only if it was the server's key.
+        setKeyError(err.apiMessage);
+        if (!apiKeyRef.current) setNeedsKey("error");
+      }
+      const message = describeAiError(err);
+      reportAiError(message);
+      throw new Error(message);
+    } finally {
+      if (flushRaf) {
+        cancelAnimationFrame(flushRaf);
+        flushText();
+      }
+    }
+  }, [updateBlocks]);
 
   // ── Illustrator agent (stateless, one-shot) ─────────────────────────
 
@@ -410,39 +273,33 @@ export function useAnalystAgent() {
       // A handful of rows for type inference, not for understanding distributions.
       const schemaRows = JSON.stringify(data.slice(0, 3), null, 2);
 
-      const hdrs: Record<string, string> = { "Content-Type": "application/json" };
-      if (apiKeyRef.current) hdrs["x-anthropic-key"] = apiKeyRef.current;
-
-      const res = await fetch("/api/claude/v1/messages", {
-        method: "POST",
-        headers: hdrs,
-        body: JSON.stringify({
-          model: modelRef.current,
-          // Adaptive thinking is on by default and counts toward max_tokens.
-          max_tokens: 16000,
-          system: buildIllustratorPrompt(rPackagesRef.current),
-          messages: [
-            {
-              role: "user",
-              content: `Data frame: ${data.length} rows, columns: ${cols.join(", ")}\n\nSchema sample (3 rows for column types only — do NOT use these values):\n\`\`\`json\n${schemaRows}\n\`\`\`\n\nFigure request: ${description}`,
-            },
-          ],
-        }),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        const message = friendlyApiError(res.status, errText);
+      let response: Anthropic.Message;
+      try {
+        response = await claude.messages.create(
+          {
+            model: modelRef.current,
+            // Adaptive thinking is on by default and counts toward max_tokens.
+            max_tokens: 16000,
+            system: buildIllustratorPrompt(rPackagesRef.current),
+            messages: [
+              {
+                role: "user",
+                content: `Data frame: ${data.length} rows, columns: ${cols.join(", ")}\n\nSchema sample (3 rows for column types only — do NOT use these values):\n\`\`\`json\n${schemaRows}\n\`\`\`\n\nFigure request: ${description}`,
+              },
+            ],
+          },
+          keyHeaders(apiKeyRef.current),
+        );
+      } catch (err) {
+        const message = describeAiError(err);
         reportAiError(message);
         throw new Error(message);
       }
 
       clearAiError();
 
-      const response: ApiResponse = await res.json();
       const text = response.content
-        .filter((b): b is ApiTextContent => b.type === "text")
-        .map((b) => b.text)
+        .flatMap((b) => (b.type === "text" ? [b.text] : []))
         .join("\n")
         .trim();
 
@@ -501,7 +358,7 @@ export function useAnalystAgent() {
 
   // ── Continue the agentic loop after a tool_result ───────────────────
 
-  const processResponseRef = useRef<(response: ApiResponse) => Promise<void>>(undefined);
+  const processResponseRef = useRef<(response: BetaMessage) => Promise<void>>(undefined);
 
   const continueLoop = useCallback(async () => {
     try {
@@ -520,7 +377,7 @@ export function useAnalystAgent() {
   // ── Process a Claude response: generic tool dispatch ────────────────
 
   const processResponse = useCallback(
-    async (response: ApiResponse): Promise<void> => {
+    async (response: BetaMessage): Promise<void> => {
       // A refusal carries empty or partial content, so it never enters history.
       if (response.stop_reason === "refusal") {
         updateBlocks((prev) => [
@@ -535,7 +392,7 @@ export function useAnalystAgent() {
       }
 
       const toolUse = response.content.find(
-        (b): b is ApiToolUseContent => b.type === "tool_use",
+        (b): b is BetaToolUseBlock => b.type === "tool_use",
       );
 
       if (!toolUse || response.stop_reason !== "tool_use") {

@@ -14,23 +14,23 @@
 import { describe, it, expect } from "vitest";
 import { sanitizeHistory } from "./historySanitizer";
 import type {
-  ApiMessage,
-  ApiToolUseContent,
-  ApiToolResultContent,
-  ApiTextContent,
-  ApiThinkingContent,
-} from "./types";
+  BetaTextBlockParam,
+  BetaThinkingBlockParam,
+  BetaToolResultBlockParam,
+  BetaToolUseBlockParam,
+} from "@anthropic-ai/sdk/resources/beta/messages";
+import type { ConversationTurn } from "./types";
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
 const SYNTHETIC_CONTENT =
   "This tool call was not run, so there is no result.";
 
-function userMsg(text: string): ApiMessage {
+function userMsg(text: string): ConversationTurn {
   return { role: "user", content: text };
 }
 
-function assistantMsg(text: string): ApiMessage {
+function assistantMsg(text: string): ConversationTurn {
   return { role: "assistant", content: [{ type: "text", text }] };
 }
 
@@ -38,8 +38,8 @@ function assistantWithToolUse(
   toolName: string,
   toolId: string,
   text?: string,
-): ApiMessage {
-  const blocks: (ApiTextContent | ApiToolUseContent)[] = [];
+): ConversationTurn {
+  const blocks: (BetaTextBlockParam | BetaToolUseBlockParam)[] = [];
   if (text) blocks.push({ type: "text", text });
   blocks.push({ type: "tool_use", id: toolId, name: toolName, input: {} });
   return { role: "assistant", content: blocks };
@@ -49,8 +49,8 @@ function toolResultUser(
   toolId: string,
   result: string,
   isError?: boolean,
-): ApiMessage {
-  const block: ApiToolResultContent = {
+): ConversationTurn {
+  const block: BetaToolResultBlockParam = {
     type: "tool_result",
     tool_use_id: toolId,
     content: result,
@@ -60,7 +60,7 @@ function toolResultUser(
 }
 
 /** Assert strict alternation: user, assistant, user, assistant, ... */
-function assertAlternation(messages: ApiMessage[]) {
+function assertAlternation(messages: ConversationTurn[]) {
   for (let i = 1; i < messages.length; i++) {
     expect(messages[i].role).not.toBe(messages[i - 1].role);
   }
@@ -68,12 +68,12 @@ function assertAlternation(messages: ApiMessage[]) {
 
 /** Assert every tool_use in an assistant message has a matching tool_result
  *  in the immediately following user message. */
-function assertToolPairing(messages: ApiMessage[]) {
+function assertToolPairing(messages: ConversationTurn[]) {
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
     if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
 
-    const toolUses = (msg.content as ApiToolUseContent[]).filter(
+    const toolUses = (msg.content as BetaToolUseBlockParam[]).filter(
       (b) => b.type === "tool_use",
     );
     if (toolUses.length === 0) continue;
@@ -83,7 +83,7 @@ function assertToolPairing(messages: ApiMessage[]) {
     expect(next.role).toBe("user");
     expect(Array.isArray(next.content)).toBe(true);
 
-    const results = (next.content as ApiToolResultContent[]).filter(
+    const results = (next.content as BetaToolResultBlockParam[]).filter(
       (b) => b.type === "tool_result",
     );
     const resultIds = new Set(results.map((r) => r.tool_use_id));
@@ -95,7 +95,7 @@ function assertToolPairing(messages: ApiMessage[]) {
 }
 
 /** Full invariant check: alternation + pairing + starts with user. */
-function assertInvariants(messages: ApiMessage[]) {
+function assertInvariants(messages: ConversationTurn[]) {
   if (messages.length === 0) return;
   expect(messages[0].role).toBe("user");
   assertAlternation(messages);
@@ -109,7 +109,7 @@ describe("sanitizeHistory", () => {
 
   describe("alternation", () => {
     it("passes through a well-formed conversation unchanged", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("hello"),
         assistantMsg("hi there"),
         userMsg("how are you"),
@@ -121,7 +121,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("merges consecutive user messages", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("first"),
         userMsg("second"),
         assistantMsg("response"),
@@ -134,7 +134,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("merges consecutive assistant messages", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("question"),
         assistantMsg("part 1"),
         assistantMsg("part 2"),
@@ -145,9 +145,9 @@ describe("sanitizeHistory", () => {
     });
 
     it("keeps thinking blocks verbatim when merging assistant messages", () => {
-      const thinkingA: ApiThinkingContent = { type: "thinking", thinking: "", signature: "sig-a" };
-      const thinkingB: ApiThinkingContent = { type: "thinking", thinking: "", signature: "sig-b" };
-      const input: ApiMessage[] = [
+      const thinkingA: BetaThinkingBlockParam = { type: "thinking", thinking: "", signature: "sig-a" };
+      const thinkingB: BetaThinkingBlockParam = { type: "thinking", thinking: "", signature: "sig-b" };
+      const input: ConversationTurn[] = [
         userMsg("question"),
         { role: "assistant", content: [thinkingA, { type: "text", text: "part 1" }] },
         { role: "assistant", content: [thinkingB, { type: "text", text: "part 2" }] },
@@ -167,7 +167,7 @@ describe("sanitizeHistory", () => {
 
   describe("first message must be user", () => {
     it("prepends a synthetic user message if first is assistant", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         assistantMsg("I spoke first"),
         userMsg("ok"),
       ];
@@ -187,7 +187,7 @@ describe("sanitizeHistory", () => {
 
   describe("well-formed tool pairs", () => {
     it("preserves a correct tool_use → tool_result pair", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("run a query"),
         assistantWithToolUse("run_sql", "tu_1", "Let me query that"),
         toolResultUser("tu_1", '{"rows": []}'),
@@ -197,7 +197,7 @@ describe("sanitizeHistory", () => {
       expect(result).toHaveLength(3);
 
       // The tool_result should NOT be synthetic
-      const userContent = result[2].content as ApiToolResultContent[];
+      const userContent = result[2].content as BetaToolResultBlockParam[];
       const tr = userContent.find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_1",
       );
@@ -206,7 +206,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("preserves multiple tool_use blocks with matching results", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("do two things"),
         {
           role: "assistant",
@@ -227,7 +227,7 @@ describe("sanitizeHistory", () => {
       assertInvariants(result);
       expect(result).toHaveLength(3);
 
-      const userContent = result[2].content as ApiToolResultContent[];
+      const userContent = result[2].content as BetaToolResultBlockParam[];
       const results = userContent.filter((b) => b.type === "tool_result");
       expect(results).toHaveLength(2);
       expect(results[0].content).toBe("result1");
@@ -239,7 +239,7 @@ describe("sanitizeHistory", () => {
 
   describe("orphaned tool_use → synthetic injection", () => {
     it("injects synthetic for tool_use with no following message", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("do something"),
         assistantWithToolUse("run_sql", "tu_1"),
       ];
@@ -248,7 +248,7 @@ describe("sanitizeHistory", () => {
 
       // Should have: user, assistant(tool_use), user(synthetic tool_result)
       expect(result).toHaveLength(3);
-      const userContent = result[2].content as ApiToolResultContent[];
+      const userContent = result[2].content as BetaToolResultBlockParam[];
       const tr = userContent.find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_1",
       );
@@ -258,7 +258,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("injects synthetic when next message is assistant (not user)", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("do something"),
         assistantWithToolUse("run_sql", "tu_1"),
         assistantMsg("oops I continued"),
@@ -268,7 +268,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("injects synthetic for partially matched multi-tool response", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("query"),
         {
           role: "assistant",
@@ -288,7 +288,7 @@ describe("sanitizeHistory", () => {
       const result = sanitizeHistory(input);
       assertInvariants(result);
 
-      const userContent = result[2].content as ApiToolResultContent[];
+      const userContent = result[2].content as BetaToolResultBlockParam[];
       const results = userContent.filter((b) => b.type === "tool_result");
       expect(results).toHaveLength(2);
 
@@ -303,7 +303,7 @@ describe("sanitizeHistory", () => {
 
   describe("orphaned tool_result → stripping", () => {
     it("strips tool_result with no matching preceding tool_use", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("hello"),
         assistantMsg("hi"),
         {
@@ -325,7 +325,7 @@ describe("sanitizeHistory", () => {
       const lastUser = result[result.length - 1];
       expect(lastUser.role).toBe("user");
       if (Array.isArray(lastUser.content)) {
-        const hasOrphan = (lastUser.content as ApiToolResultContent[]).some(
+        const hasOrphan = (lastUser.content as BetaToolResultBlockParam[]).some(
           (b) => b.type === "tool_result" && b.tool_use_id === "tu_ghost",
         );
         expect(hasOrphan).toBe(false);
@@ -333,7 +333,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("drops user message entirely if it only contained orphaned tool_results", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("hello"),
         assistantMsg("hi"),
         {
@@ -363,7 +363,7 @@ describe("sanitizeHistory", () => {
   describe("gated tool approval flow", () => {
     it("correctly pairs tool_use + tool_result when both present (post-approval)", () => {
       // After approval: assistant pushed tool_use, then user pushed tool_result
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("Cerebellum × Cortex correlation"),
         assistantWithToolUse("run_sql", "tu_1", "Let me query the database"),
         toolResultUser("tu_1", '[{"gene_id":"ENSCAFG00000032163","cl_fpkm":224796.74}]'),
@@ -373,7 +373,7 @@ describe("sanitizeHistory", () => {
       expect(result).toHaveLength(3);
 
       // The REAL tool_result must be preserved, not replaced with synthetic
-      const userContent = result[2].content as ApiToolResultContent[];
+      const userContent = result[2].content as BetaToolResultBlockParam[];
       const tr = userContent.find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_1",
       );
@@ -384,7 +384,7 @@ describe("sanitizeHistory", () => {
     it("injects synthetic for trailing tool_use when called at API boundary (pending state)", () => {
       // Pre-flight before an API call while tool is still pending:
       // only assistant with tool_use, no tool_result yet
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("run a query"),
         assistantWithToolUse("run_sql", "tu_1", "Querying..."),
       ];
@@ -393,7 +393,7 @@ describe("sanitizeHistory", () => {
 
       // Synthetic is correct here — this is the API boundary, not the UI state
       const lastUser = result[result.length - 1];
-      const tr = (lastUser.content as ApiToolResultContent[]).find(
+      const tr = (lastUser.content as BetaToolResultBlockParam[]).find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_1",
       );
       expect(tr!.content).toBe(SYNTHETIC_CONTENT);
@@ -401,7 +401,7 @@ describe("sanitizeHistory", () => {
 
     it("multi-step gated flow preserves all real results", () => {
       // Simulates: user asks → agent runs SQL → result → agent runs another SQL → result
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("Compare cerebellum and cortex"),
         assistantWithToolUse("run_sql", "tu_1", "First query"),
         toolResultUser("tu_1", "80 rows of gene data"),
@@ -413,10 +413,10 @@ describe("sanitizeHistory", () => {
       expect(result).toHaveLength(5);
 
       // Both real results preserved
-      const r1 = (result[2].content as ApiToolResultContent[]).find(
+      const r1 = (result[2].content as BetaToolResultBlockParam[]).find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_1",
       );
-      const r2 = (result[4].content as ApiToolResultContent[]).find(
+      const r2 = (result[4].content as BetaToolResultBlockParam[]).find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_2",
       );
       expect(r1!.content).toBe("80 rows of gene data");
@@ -425,7 +425,7 @@ describe("sanitizeHistory", () => {
 
     it("handles cancellation: tool_use followed by cancel message, then new user input", () => {
       // User cancels pending tool, cancelPending pushes a tool_result, then user sends new text
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("old question"),
         assistantWithToolUse("run_sql", "tu_1"),
         toolResultUser("tu_1", "Query cancelled — new data just came in."),
@@ -436,7 +436,7 @@ describe("sanitizeHistory", () => {
       assertInvariants(result);
 
       // Cancel result is a real tool_result, must be preserved
-      const cancelResult = (result[2].content as ApiToolResultContent[]).find(
+      const cancelResult = (result[2].content as BetaToolResultBlockParam[]).find(
         (b) => b.type === "tool_result" && b.tool_use_id === "tu_1",
       );
       expect(cancelResult!.content).toContain("cancelled");
@@ -447,7 +447,7 @@ describe("sanitizeHistory", () => {
 
   describe("safe trimming", () => {
     it("does not trim when under maxMessages", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("a"),
         assistantMsg("b"),
         userMsg("c"),
@@ -458,7 +458,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("trims old messages when over maxMessages", () => {
-      const input: ApiMessage[] = [];
+      const input: ConversationTurn[] = [];
       for (let i = 0; i < 20; i++) {
         input.push(userMsg(`user-${i}`));
         input.push(assistantMsg(`assistant-${i}`));
@@ -469,7 +469,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("never severs a tool_use / tool_result pair during trimming", () => {
-      const input: ApiMessage[] = [];
+      const input: ConversationTurn[] = [];
       // Build a long history with tool pairs throughout
       for (let i = 0; i < 30; i++) {
         input.push(userMsg(`question-${i}`));
@@ -482,7 +482,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("preserves recent tool pairs even when trimming aggressively", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("old question"),
         assistantMsg("old answer"),
         userMsg("another old one"),
@@ -499,7 +499,7 @@ describe("sanitizeHistory", () => {
       const hasRecentResult = result.some(
         (m) =>
           Array.isArray(m.content) &&
-          (m.content as ApiToolResultContent[]).some(
+          (m.content as BetaToolResultBlockParam[]).some(
             (b) => b.type === "tool_result" && b.tool_use_id === "tu_recent",
           ),
       );
@@ -511,7 +511,7 @@ describe("sanitizeHistory", () => {
 
   describe("purity", () => {
     it("does not mutate the input array", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("hello"),
         assistantWithToolUse("run_sql", "tu_1"),
       ];
@@ -524,7 +524,7 @@ describe("sanitizeHistory", () => {
       const content = [
         { type: "tool_use" as const, id: "tu_1", name: "run_sql", input: {} },
       ];
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("go"),
         { role: "assistant", content: [...content] },
       ];
@@ -534,7 +534,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("is deterministic — same input produces same output", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("go"),
         assistantWithToolUse("run_sql", "tu_1"),
         toolResultUser("tu_1", "data"),
@@ -552,7 +552,7 @@ describe("sanitizeHistory", () => {
 
   describe("edge cases", () => {
     it("handles string content (not array) in user messages", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         { role: "user", content: "plain string" },
         assistantMsg("response"),
       ];
@@ -562,7 +562,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("handles tool_result with additional text in the same user message", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         userMsg("go"),
         assistantWithToolUse("run_sql", "tu_1"),
         {
@@ -577,7 +577,7 @@ describe("sanitizeHistory", () => {
       assertInvariants(result);
 
       const lastUser = result[result.length - 1];
-      const blocks = lastUser.content as (ApiToolResultContent | ApiTextContent)[];
+      const blocks = lastUser.content as (BetaToolResultBlockParam | BetaTextBlockParam)[];
       const hasResult = blocks.some((b) => b.type === "tool_result");
       const hasText = blocks.some(
         (b) => b.type === "text" && b.text === "user typed this too",
@@ -587,7 +587,7 @@ describe("sanitizeHistory", () => {
     });
 
     it("handles empty content arrays", () => {
-      const input: ApiMessage[] = [
+      const input: ConversationTurn[] = [
         { role: "user", content: "" },
         { role: "assistant", content: [] },
         userMsg("real message"),

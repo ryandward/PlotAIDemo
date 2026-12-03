@@ -1,5 +1,6 @@
+import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
 import type { GatedToolHandler } from "./types";
-import type { ApiToolUseContent, HeatmapBlock } from "../types";
+import type { HeatmapBlock } from "../types";
 
 export const showHeatmapHandler: GatedToolHandler = {
   name: "show_heatmap",
@@ -8,7 +9,7 @@ export const showHeatmapHandler: GatedToolHandler = {
   blockKind: "heatmap",
   vizTracking: "viz",
 
-  createBlock(toolUse: ApiToolUseContent) {
+  createBlock(toolUse: BetaToolUseBlock) {
     const { sql, title, reasoning } = toolUse.input as {
       sql: string;
       title: string;

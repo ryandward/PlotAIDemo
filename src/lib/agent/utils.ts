@@ -3,7 +3,6 @@
 export const MAX_NOTES = 12; // agent findings — oldest evicted first
 export const MAX_QUERY_LOG = 20; // auto-summaries of SQL results
 
-export { friendlyAiApiError as friendlyApiError } from "../aiClient";
 
 /** Cap notes, evicting oldest. */
 export function trimNotes(notes: string[]): string[] {

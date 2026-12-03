@@ -12,30 +12,30 @@
  */
 
 import type {
-  ApiMessage,
-  ApiContentBlock,
-  ApiTextContent,
-  ApiToolUseContent,
-  ApiToolResultContent,
-} from "./types";
+  BetaContentBlockParam,
+  BetaTextBlockParam,
+  BetaToolResultBlockParam,
+  BetaToolUseBlockParam,
+} from "@anthropic-ai/sdk/resources/beta/messages";
+import type { ConversationTurn } from "./types";
 
 const SYNTHETIC_CONTENT =
   "This tool call was not run, so there is no result.";
 
 // ── Type guards ──────────────────────────────────────────────────────
 
-function isToolUse(b: { type: string }): b is ApiToolUseContent {
+function isToolUse(b: BetaContentBlockParam): b is BetaToolUseBlockParam {
   return b.type === "tool_use";
 }
 
-function isToolResult(b: { type: string }): b is ApiToolResultContent {
+function isToolResult(b: BetaContentBlockParam): b is BetaToolResultBlockParam {
   return b.type === "tool_result";
 }
 
 // ── Content helpers ──────────────────────────────────────────────────
 
 /** Check if message content is plain text only, so it can be collapsed to a string. */
-function isTextOnly(content: ApiMessage["content"]): boolean {
+function isTextOnly(content: ConversationTurn["content"]): boolean {
   if (typeof content === "string") return true;
   return content.every((b) => b.type === "text");
 }
@@ -47,18 +47,18 @@ function isTextOnly(content: ApiMessage["content"]): boolean {
  * which could split a markdown heading from its body or break a fenced
  * code block boundary.
  */
-function extractText(content: ApiMessage["content"]): string {
+function extractText(content: ConversationTurn["content"]): string {
   if (typeof content === "string") return content;
-  return (content as ApiContentBlock[])
-    .filter((b): b is ApiTextContent => b.type === "text")
+  return content
+    .filter((b): b is BetaTextBlockParam => b.type === "text")
     .map((b) => b.text)
     .join("\n\n");
 }
 
 /** Normalize content to a flat block array. */
 function toBlocks(
-  content: ApiMessage["content"],
-): Array<ApiContentBlock | ApiToolResultContent> {
+  content: ConversationTurn["content"],
+): BetaContentBlockParam[] {
   if (typeof content === "string") {
     return content ? [{ type: "text" as const, text: content }] : [];
   }
@@ -72,7 +72,7 @@ function toBlocks(
  * Anything else: concatenates block arrays so tool_use / tool_result payloads
  * are never string-mangled and thinking blocks are never dropped.
  */
-function safeMerge(a: ApiMessage, b: ApiMessage): ApiMessage {
+function safeMerge(a: ConversationTurn, b: ConversationTurn): ConversationTurn {
   if (isTextOnly(a.content) && isTextOnly(b.content)) {
     const textA = extractText(a.content);
     const textB = extractText(b.content);
@@ -88,7 +88,7 @@ function safeMerge(a: ApiMessage, b: ApiMessage): ApiMessage {
 }
 
 /** Push a message, merging with the tail of result if same role. */
-function pushOrMerge(result: ApiMessage[], msg: ApiMessage): void {
+function pushOrMerge(result: ConversationTurn[], msg: ConversationTurn): void {
   const last = result[result.length - 1];
   if (last?.role === msg.role) {
     console.warn(`[HistorySanitizer] Merged consecutive ${msg.role} messages to satisfy strict alternation.`);
@@ -99,7 +99,7 @@ function pushOrMerge(result: ApiMessage[], msg: ApiMessage): void {
 }
 
 /** Create a synthetic tool_result for an unmatched tool_use. */
-function makeSynthetic(toolUseId: string): ApiToolResultContent {
+function makeSynthetic(toolUseId: string): BetaToolResultBlockParam {
   return {
     type: "tool_result",
     tool_use_id: toolUseId,
@@ -119,17 +119,17 @@ function makeSynthetic(toolUseId: string): ApiToolResultContent {
  *   3. Ensure the result starts with a user message
  */
 export function sanitizeHistory(
-  rawMessages: ApiMessage[],
+  rawMessages: ConversationTurn[],
   maxMessages = 80,
-): ApiMessage[] {
-  const result: ApiMessage[] = [];
+): ConversationTurn[] {
+  const result: ConversationTurn[] = [];
 
   for (let i = 0; i < rawMessages.length; i++) {
     const msg = rawMessages[i];
 
     // ── Assistant with tool_use: pair with the following message ─────
     if (msg.role === "assistant" && Array.isArray(msg.content)) {
-      const toolUses = (msg.content as ApiContentBlock[]).filter(isToolUse);
+      const toolUses = msg.content.filter(isToolUse);
 
       if (toolUses.length > 0) {
         pushOrMerge(result, msg);
@@ -138,7 +138,7 @@ export function sanitizeHistory(
         const next = rawMessages[i + 1];
 
         // Collect blocks from the next user message (if one follows)
-        let nextBlocks: Array<ApiContentBlock | ApiToolResultContent> = [];
+        let nextBlocks: BetaContentBlockParam[] = [];
         let consumeNext = false;
 
         if (next?.role === "user") {
@@ -146,30 +146,26 @@ export function sanitizeHistory(
           nextBlocks =
             typeof next.content === "string"
               ? [{ type: "text" as const, text: next.content }]
-              : [...(next.content as Array<ApiContentBlock | ApiToolResultContent>)];
+              : [...next.content];
         }
 
         // Partition: matched tool_results, orphaned tool_results, other content.
         const matchedResults = nextBlocks.filter(
-          (b) => isToolResult(b) && toolUseIdSet.has(b.tool_use_id),
+          (b): b is BetaToolResultBlockParam => isToolResult(b) && toolUseIdSet.has(b.tool_use_id),
         );
         const droppedResults = nextBlocks.filter(
-          (b) => isToolResult(b) && !toolUseIdSet.has(b.tool_use_id),
+          (b): b is BetaToolResultBlockParam => isToolResult(b) && !toolUseIdSet.has(b.tool_use_id),
         );
         const otherContent = nextBlocks.filter((b) => !isToolResult(b));
 
         for (const dropped of droppedResults) {
           console.warn(
-            `[HistorySanitizer] Stripped orphaned tool_result missing tool_use ID: ${(dropped as ApiToolResultContent).tool_use_id}`,
+            `[HistorySanitizer] Stripped orphaned tool_result missing tool_use ID: ${dropped.tool_use_id}`,
           );
         }
 
         // Synthetics for tool_use IDs that have no matching result
-        const coveredIds = new Set(
-          matchedResults
-            .filter(isToolResult)
-            .map((b) => b.tool_use_id),
-        );
+        const coveredIds = new Set(matchedResults.map((b) => b.tool_use_id));
         const uncoveredToolUses = toolUses.filter((t) => !coveredIds.has(t.id));
         const synthetics = uncoveredToolUses.map((t) => makeSynthetic(t.id));
 
@@ -180,7 +176,7 @@ export function sanitizeHistory(
         }
 
         // Build user response: results first (real + synthetic), then other content
-        const userBlocks: Array<ApiContentBlock | ApiToolResultContent> = [
+        const userBlocks: BetaContentBlockParam[] = [
           ...matchedResults,
           ...synthetics,
           ...otherContent,
@@ -189,7 +185,7 @@ export function sanitizeHistory(
         if (userBlocks.length > 0) {
           pushOrMerge(result, {
             role: "user",
-            content: userBlocks as ApiMessage["content"],
+            content: userBlocks,
           });
         }
 
@@ -201,14 +197,14 @@ export function sanitizeHistory(
     // ── User with tool_results not consumed by pair processing above ──
     // These tool_results have no preceding assistant tool_use — strip them.
     if (msg.role === "user" && Array.isArray(msg.content)) {
-      const blocks = msg.content as Array<ApiContentBlock | ApiToolResultContent>;
+      const blocks = msg.content;
 
       if (blocks.some(isToolResult)) {
         // Only keep tool_results that match the immediately preceding assistant
         const prev = result[result.length - 1];
         const validIds = new Set<string>();
         if (prev?.role === "assistant" && Array.isArray(prev.content)) {
-          for (const b of prev.content as ApiContentBlock[]) {
+          for (const b of prev.content) {
             if (isToolUse(b)) validIds.add(b.id);
           }
         }
@@ -216,7 +212,7 @@ export function sanitizeHistory(
         const kept = blocks.filter(
           (b) =>
             !isToolResult(b) ||
-            validIds.has((b as ApiToolResultContent).tool_use_id),
+            validIds.has(b.tool_use_id),
         );
         const strippedCount = blocks.length - kept.length;
         if (strippedCount > 0) {
@@ -232,7 +228,7 @@ export function sanitizeHistory(
         if (kept.length > 0) {
           pushOrMerge(result, {
             role: "user",
-            content: kept as ApiMessage["content"],
+            content: kept,
           });
         }
         continue;
@@ -270,7 +266,7 @@ const TRIM_MARKER = "[Earlier pipeline logs truncated.]";
  * Unsafe boundaries:
  *   - A user message with tool_result blocks (severs the pair)
  */
-function findSafeBoundary(messages: ApiMessage[], maxMessages: number): number {
+function findSafeBoundary(messages: ConversationTurn[], maxMessages: number): number {
   // Start at the position that would give us maxMessages from the end
   const earliest = messages.length - maxMessages;
 
@@ -282,7 +278,7 @@ function findSafeBoundary(messages: ApiMessage[], maxMessages: number): number {
 
     // A user message with tool_results is unsafe — it's the second half of a pair
     if (msg.role === "user" && Array.isArray(msg.content)) {
-      if ((msg.content as Array<{ type: string }>).some((b) => b.type === "tool_result")) {
+      if (msg.content.some(isToolResult)) {
         continue; // unsafe — keep looking earlier
       }
     }
@@ -296,7 +292,7 @@ function findSafeBoundary(messages: ApiMessage[], maxMessages: number): number {
 }
 
 /** Trim the clean array to approximately maxMessages at a safe pair boundary. */
-function safeTrim(messages: ApiMessage[], maxMessages: number): ApiMessage[] {
+function safeTrim(messages: ConversationTurn[], maxMessages: number): ConversationTurn[] {
   if (messages.length <= maxMessages) return messages;
 
   const boundary = findSafeBoundary(messages, maxMessages);
@@ -309,7 +305,7 @@ function safeTrim(messages: ApiMessage[], maxMessages: number): ApiMessage[] {
  * If trimming left an assistant message at the front, prepend a
  * synthetic user message so the Anthropic API accepts the payload.
  */
-function forcePipelineStart(messages: ApiMessage[]): ApiMessage[] {
+function forcePipelineStart(messages: ConversationTurn[]): ConversationTurn[] {
   if (messages.length === 0) {
     return [{ role: "user", content: TRIM_MARKER }];
   }

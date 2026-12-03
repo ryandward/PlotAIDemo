@@ -4,14 +4,11 @@
  */
 
 import { useCallback, useRef, useState } from "react";
-import { postAiMessage, streamAiText } from "./aiClient";
+import { claude, describeAiError, keyHeaders } from "./aiClient";
+import { clearAiError, reportAiError } from "./aiErrorStore";
 import { NARRATION_MODEL } from "./claudeModels";
 import { getSharedAiApiKey } from "./aiKeyStore";
 import { query as dbQuery } from "./db";
-
-// TODO: Move endpoint/provider selection to shared AI config so narration doesn't
-// directly bind to a Claude-specific route.
-const AI_ENDPOINT = "/api/claude/v1/messages";
 
 interface NarrationResult {
   text: string;
@@ -42,26 +39,28 @@ export function useNarration(table: string, context?: string): NarrationResult {
           schema += `  ${r.column_name}: ${r.column_type}\n`;
         }
 
-        // 2. Stream from Claude via proxy
-        const response = await postAiMessage({
+        // 2. Stream from Claude via the relay
+        const stream = claude.messages.stream({
             model: NARRATION_MODEL,
             max_tokens: 200,
             // Thinking would eat the 200-token budget; with no tools this means no thinking at all.
             thinking: { type: "between_tools" },
-            stream: true,
             messages: [
               {
                 role: "user",
                 content: `You are a postdoc helping a scientist understand a dataset they just loaded into an interactive browser-based explorer. This data comes from a comprehensive dog epigenome study (BarkBase) profiling multiple tissues.${context ? ` Context: ${context}` : ""}\n\nHere is the schema:\n\n${schema}\nWrite 2-3 sentences explaining what they are looking at and what the columns mean. Be clear, grounded, helpful. No markdown. No greeting.`,
               },
             ],
-        }, { endpoint: AI_ENDPOINT, apiKey: getSharedAiApiKey() || undefined });
+        }, keyHeaders(getSharedAiApiKey() || undefined));
 
-        await streamAiText(response, (next) => {
+        stream.on("text", (_delta, snapshot) => {
           if (requestIdRef.current !== requestId) return;
-          setText(next);
+          setText(snapshot);
         });
+        await stream.finalMessage();
+        clearAiError();
       } catch (e) {
+        reportAiError(describeAiError(e));
         console.warn("Narration failed:", e);
       } finally {
         if (requestIdRef.current === requestId) {

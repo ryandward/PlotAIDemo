@@ -1,3 +1,5 @@
+import type { BetaAssistantMessageParam, BetaUserMessageParam } from "@anthropic-ai/sdk/resources/beta/messages";
+
 // ── Public block types ──────────────────────────────────────────────
 
 export type UserBlock = { kind: "user"; content: string };
@@ -57,51 +59,7 @@ export interface PendingToolCall {
   toolName: string;
 }
 
-// ── Anthropic API types (subset we need) ────────────────────────────
+// ── Conversation history ────────────────────────────────────────────
 
-export interface ApiTextContent {
-  type: "text";
-  text: string;
-}
-
-export interface ApiToolUseContent {
-  type: "tool_use";
-  id: string;
-  name: string;
-  input: Record<string, string>;
-}
-
-/** Must be sent back verbatim (signature included) on later requests. */
-export interface ApiThinkingContent {
-  type: "thinking";
-  thinking: string;
-  signature: string;
-}
-
-export interface ApiRedactedThinkingContent {
-  type: "redacted_thinking";
-  data: string;
-}
-
-export type ApiContentBlock =
-  | ApiTextContent
-  | ApiToolUseContent
-  | ApiThinkingContent
-  | ApiRedactedThinkingContent;
-
-export interface ApiToolResultContent {
-  type: "tool_result";
-  tool_use_id: string;
-  content: string;
-  is_error?: boolean;
-}
-
-export interface ApiMessage {
-  role: "user" | "assistant";
-  content: string | (ApiContentBlock | ApiToolResultContent)[];
-}
-
-export interface ApiResponse {
-  content: ApiContentBlock[];
-  stop_reason: "end_turn" | "tool_use" | "max_tokens" | string;
-}
+/** A turn the advisor keeps in history. It never sends mid-conversation system messages. */
+export type ConversationTurn = BetaUserMessageParam | BetaAssistantMessageParam;

@@ -1,5 +1,6 @@
+import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
 import type { GatedToolHandler, InterceptResult } from "./types";
-import type { ApiToolUseContent, SqlBlock } from "../types";
+import type { SqlBlock } from "../types";
 
 export const runSqlHandler: GatedToolHandler = {
   name: "run_sql",
@@ -8,7 +9,7 @@ export const runSqlHandler: GatedToolHandler = {
   blockKind: "sql",
   vizTracking: "query",
 
-  intercept(toolUse: ApiToolUseContent, ctx): InterceptResult | null {
+  intercept(toolUse: BetaToolUseBlock, ctx): InterceptResult | null {
     const { sql, reasoning } = toolUse.input as { sql: string; reasoning: string };
     const cacheKey = sql.replace(/\s+/g, " ").trim().toUpperCase();
 
@@ -29,7 +30,7 @@ export const runSqlHandler: GatedToolHandler = {
     };
   },
 
-  createBlock(toolUse: ApiToolUseContent) {
+  createBlock(toolUse: BetaToolUseBlock) {
     const { sql, reasoning } = toolUse.input as { sql: string; reasoning: string };
     return {
       kind: "sql" as const,

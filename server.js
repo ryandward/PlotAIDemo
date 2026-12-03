@@ -641,7 +641,8 @@ app.post("/api/claude/v1/messages", async (req, res) => {
     const upstreamHeaders = {
       "Content-Type": "application/json",
       "x-api-key": resolvedKey,
-      "anthropic-version": "2023-06-01",
+      // The browser SDK sends the API version its types were built for.
+      "anthropic-version": req.headers["anthropic-version"] || "2023-06-01",
     };
     const beta = req.headers["anthropic-beta"];
     if (beta) upstreamHeaders["anthropic-beta"] = beta;

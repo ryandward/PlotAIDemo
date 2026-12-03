@@ -1,4 +1,5 @@
-import type { AdvisorBlock, ApiToolUseContent } from "../types";
+import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
+import type { AdvisorBlock } from "../types";
 
 // ── Context provided to all handlers (bridges handlers to React state) ──
 
@@ -33,7 +34,7 @@ export interface AutoToolHandler {
   readonly name: string;
   readonly type: "auto";
   handle(
-    toolUse: ApiToolUseContent,
+    toolUse: BetaToolUseBlock,
     ctx: ToolContext,
   ): Promise<{ block?: AdvisorBlock; result: string }>;
 }
@@ -45,8 +46,8 @@ export interface GatedToolHandler {
   readonly approveLabel: string;
   readonly blockKind: string;
   readonly vizTracking: "query" | "viz";
-  intercept?(toolUse: ApiToolUseContent, ctx: ToolContext): InterceptResult | null;
-  createBlock(toolUse: ApiToolUseContent): AdvisorBlock;
+  intercept?(toolUse: BetaToolUseBlock, ctx: ToolContext): InterceptResult | null;
+  createBlock(toolUse: BetaToolUseBlock): AdvisorBlock;
   execute(toolUseId: string, ctx: ToolContext): Promise<string>;
 }
 
@@ -58,7 +59,7 @@ export interface VoteToolHandler {
   readonly upLabel: string;
   readonly downLabel: string;
   readonly vizTracking: "query" | "viz";
-  createBlock(toolUse: ApiToolUseContent): AdvisorBlock;
+  createBlock(toolUse: BetaToolUseBlock): AdvisorBlock;
   executeUp(toolUseId: string, ctx: ToolContext): Promise<string>;
   executeDown(toolUseId: string, ctx: ToolContext): Promise<string>;
 }
