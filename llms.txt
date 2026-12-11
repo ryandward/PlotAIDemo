@@ -1,11 +1,11 @@
-# NurtureBio — Instructions for AI Code Generators
+# PlotAI — Instructions for AI Code Generators
 
 Read these instructions before generating any code for this project.
 They override your default React and CSS patterns.
 
 ## The Domain
 
-NurtureBio is a data-intensive application where each state transition
+PlotAI is a data-intensive application where each state transition
 (active → inactive, pending → error) represents a computation costing
 hundreds to thousands of dollars against hundreds of millions of records.
 There is no room for ambiguity, false states, or visual miscommunication.

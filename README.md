@@ -1,4 +1,4 @@
-# NurtureBioDemo
+# PlotAIDemo
 
 Interactive multi-omics explorer for the Son et al. 2023 dog epigenome dataset. An AI analyst agent queries expression, chromatin, super enhancer, and methylation data across 11 tissues, generates publication-quality R figures, and narrates findings like a genomics postdoc.
 
@@ -105,8 +105,8 @@ npm start          # Express server on port 3000
 Or via Docker:
 
 ```bash
-docker build -t nurturebio-demo .
-docker run -p 3000:3000 nurturebio-demo
+docker build -t plotai-demo .
+docker run -p 3000:3000 plotai-demo
 ```
 
 ### Environment

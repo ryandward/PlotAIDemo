@@ -722,5 +722,5 @@ app.get("/{*splat}", (_req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`NurtureBioDemo running on port ${PORT}`);
+  console.log(`PlotAIDemo running on port ${PORT}`);
 });

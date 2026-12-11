@@ -1,4 +1,4 @@
-# NurtureBioDemo — Data Guidebook
+# PlotAIDemo — Data Guidebook
 
 How raw Son et al. 2023 data gets from parquet into DuckDB views the analyst agent can query.
 
