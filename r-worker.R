@@ -123,9 +123,24 @@ repeat {
 
     withCallingHandlers({
       if (.job_type == "plot" && !is.null(job$png_path)) {
-        # PNG fallback — caller explicitly requested file output
-        png(job$png_path, width = as.integer(job$width %||% 600),
-            height = as.integer(job$height %||% 450), res = 150)
+        # PNG fallback — caller explicitly requested file output.
+        #
+        # The caller's width and height are CSS pixels: the size of the box
+        # the image is shown in. R sizes text in points, and at res = 72 one
+        # point is one pixel, which is the scale httpgd draws at. So the
+        # device is 72 dpi times a sharpness factor, with the pixel size
+        # multiplied by the same factor: the layout is that of a
+        # width x height figure and the bitmap is twice as dense.
+        #
+        # This used to be res = 150 at the caller's pixel size, which laid
+        # the figure out as if it were under five inches wide. Every label
+        # came out about twice the intended size and a long title ran off
+        # the edge.
+        .png_scale <- 2L
+        png(job$png_path,
+            width = as.integer(job$width %||% 600) * .png_scale,
+            height = as.integer(job$height %||% 450) * .png_scale,
+            res = 72 * .png_scale)
         .result <- .safe_eval(job$code, df)
         if (inherits(.result, "gg") || inherits(.result, "patchwork")) print(.result)
         dev.off()

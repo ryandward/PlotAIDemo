@@ -1091,12 +1091,27 @@
   max-height: 100%;
 }
 
-/* ── Banner ──────────────────────────────────────────── */
+/* ── Toast and plot error ────────────────────────────────
+   The same quiet surface for both: an elevated card in the app's own
+   colours, with the danger tone carried by a dot and not by a red slab. */
 
-.banner {
-  background: var(--color-danger);
-  color: var(--color-text-inverse);
+.toast,
+.plot-card__error {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-muted);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
   font-size: var(--text-body);
+  line-height: var(--leading-normal);
+}
+
+.toast {
+  color: var(--color-text);
+}
+
+.plot-card__error-title {
+  color: var(--color-text);
 }
 
 

@@ -79,13 +79,6 @@
   color: var(--button-fg);
 }
 
-/* On the banner the button sits on a danger fill, so it inverts. */
-.banner .button {
-  --button-intent: var(--color-text-inverse);
-  background: var(--color-text-inverse);
-  color: var(--color-danger);
-}
-
 /* ── Input variants ──────────────────────────────────── */
 .input[data-variant="surface"] {
   background-color: var(--color-surface-raised);

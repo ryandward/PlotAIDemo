@@ -13,13 +13,21 @@
 
 /* ── App layout: sidebar, scrolling content, advisor dock ──── */
 
-/* #root is a viewport-height column, so the layout takes what the error
-   banner above it leaves. */
 .app-layout {
   display: flex;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The content column: the scroller, and what floats over it. A toast is
+   anchored here so it sits over the content it reports on and never over
+   the sidebar or the advisor. */
+.app-layout__main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 
 .app-layout__content {
@@ -216,6 +224,28 @@
 
 .plot-card__table > .data-table {
   flex: 1;
+}
+
+/* A failed query's message, laid over the plot it belongs to. Anchored
+   near the top, because a tall plot's middle can be below the fold. */
+.plot-card__error {
+  position: absolute;
+  top: var(--space-pane);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  width: max-content;
+  max-width: min(34rem, calc(100% - 2 * var(--space-block)));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-tight);
+  padding: var(--space-block);
+}
+
+.plot-card__error-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-element);
 }
 
 .plot-card__foot {
@@ -714,15 +744,30 @@
   overflow: auto;
 }
 
-/* ── Error banner ────────────────────────────────────── */
+/* ── Toast: reports something that just happened ───────
+   Out of the flow by design: an error that arrives mid-session must not
+   move the page under the reader. */
 
-.banner {
+.toast {
+  position: absolute;
+  bottom: var(--space-pane);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-index-toast);
+  width: max-content;
+  max-width: min(40rem, calc(100% - 2 * var(--space-pane)));
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-block);
-  flex-shrink: 0;
+  gap: var(--space-element);
   padding: var(--space-element) var(--space-block);
+}
+
+/* ── Status line: one line of text that is sometimes empty ──
+   It holds its line either way, so a message appearing shifts nothing. */
+
+.status-line {
+  display: block;
+  min-height: 1lh;
 }
 
 /* ── Narrow screens ──────────────────────────────────────

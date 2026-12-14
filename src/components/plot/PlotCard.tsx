@@ -40,10 +40,16 @@ type View = (typeof VIEWS)[number]["value"];
 export function PlotCard<R>({ title, subtitle, actions, table, footer, error = null, children }: PlotCardProps<R>) {
   const [view, setView] = useState<View>("chart");
 
+  // Laid over the plot's own box, not added under it: a card that grows
+  // when its query fails would push everything below it down the page.
   const failure = error ? (
-    <p className="caption" role="alert" data-tone="error">
-      This plot could not load its data: {error.message}
-    </p>
+    <div className="plot-card__error" role="alert">
+      <p className="plot-card__error-title">
+        <span className="status-dot" data-status="error" />
+        This plot could not load its data
+      </p>
+      <p>{error.message}</p>
+    </div>
   ) : null;
 
   const toggle = table ? <Segmented label="Show as" value={view} options={VIEWS} onChange={setView} /> : null;
@@ -70,11 +76,9 @@ export function PlotCard<R>({ title, subtitle, actions, table, footer, error = n
           {children}
         </div>
         {twin}
-      </div>
-      <div className="plot-card__foot">
         {failure}
-        {footer}
       </div>
+      <div className="plot-card__foot">{footer}</div>
     </figure>
   );
 }

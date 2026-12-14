@@ -639,7 +639,7 @@ export function Locus({ onAsk, gene }: LocusProps) {
         error={focusQuery.error ?? segmentsQuery.error}
         footer={
           <div className="stack">
-            <span className="caption" role="status" data-tone={status ? "error" : undefined}>{status}</span>
+            <span className="caption status-line" role="status" data-tone={status ? "error" : undefined}>{status}</span>
             <Legend label="Chromatin states" entries={legend} isolated={isolated} onIsolate={setIsolated} />
             <StaticLegend
               label="Other marks"

@@ -66,14 +66,21 @@ function useDbStatus(): DbStatus {
   return status;
 }
 
-function AiErrorBanner() {
+/**
+ * A failed advisor or narration call, reported as a toast.
+ *
+ * It floats over the content pane and takes no space in the layout: an
+ * error that arrives mid-session must not move the page under the reader.
+ */
+function AiErrorToast() {
   const [aiError, setAiError] = useState(getAiErrorState);
   useEffect(() => subscribeAiError(setAiError), []);
   if (!aiError.message) return null;
   return (
-    <div className="banner" role="alert">
+    <div className="toast" role="alert">
+      <span className="status-dot" data-status="error" />
       <span>{aiError.message}</span>
-      <Button size="sm" onClick={clearAiError}>Dismiss</Button>
+      <Button variant="command" size="xs" onClick={clearAiError}>Dismiss</Button>
     </div>
   );
 }
@@ -111,7 +118,6 @@ export function Shell() {
 
   return (
     <>
-      <AiErrorBanner />
       <div className="app-layout">
         <aside className="nav-sidebar stack">
           <div className="sidebar-header">
@@ -144,9 +150,12 @@ export function Shell() {
           </div>
         </aside>
 
-        <main className="app-layout__content" ref={contentRef}>
-          {page}
-        </main>
+        <div className="app-layout__main">
+          <main className="app-layout__content" ref={contentRef}>
+            {page}
+          </main>
+          <AiErrorToast />
+        </div>
 
         <div className="advisor-summon ghost" data-awake={!advisorOpen}>
           <Button size="sm" onClick={() => setAdvisorOpen(true)} aria-controls="advisor" aria-expanded={advisorOpen}>
