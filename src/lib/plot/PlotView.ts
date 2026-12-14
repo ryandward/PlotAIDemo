@@ -490,10 +490,24 @@ export class PlotView<S, M extends Mark> {
       this.suppressClick = false;
       return;
     }
-    const { x, y } = this.localPoint(event);
-    const mark = this.hit(x, y);
+    // A click reports whole pixels, while the move that put the tooltip up
+    // reported fractions of one. Testing the click's own coordinates can land
+    // on the other side of a mark's edge from the hover, so a mark that shows
+    // its tooltip would not select. The pointer's last position is used when
+    // the click happened on that same pixel.
+    const at = this.pointerAt(event) ?? { x: event.clientX, y: event.clientY };
+    const rect = this.canvas.getBoundingClientRect();
+    const mark = this.hit(at.x - rect.left, at.y - rect.top);
     if (mark) this.callbacks.onSelect(mark);
   };
+
+  /** The pointer's last reported position, when this event happened on the same pixel. */
+  private pointerAt(event: MouseEvent): { x: number; y: number } | null {
+    const pointer = this.pointer;
+    if (!pointer) return null;
+    if (Math.abs(pointer.x - event.clientX) >= 1 || Math.abs(pointer.y - event.clientY) >= 1) return null;
+    return pointer;
+  }
 
   private wheelSettle = 0;
 

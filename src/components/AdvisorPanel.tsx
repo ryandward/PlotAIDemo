@@ -5,6 +5,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { StateSwap } from "stablekit.ts";
 import type { AdvisorBlock, HeatmapBlock, PendingToolCall, PlotBlock, RStatBlock, SqlBlock } from "../lib/agent";
+import { followAfterScroll } from "../lib/followLog";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 import { Button } from "./ui/controls";
 
@@ -506,20 +507,60 @@ export function AdvisorPanel({
   onClose,
 }: AdvisorPanelProps) {
   const logRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const [keyDraft, setKeyDraft] = useState("");
   const [chatDraft, setChatDraft] = useState("");
   const [showKeyForm, setShowKeyForm] = useState(false);
 
-  // Stay pinned to the newest block as the transcript streams in.
-  useEffect(() => {
+  // The log follows new output only while the reader is at its end. Scrolling
+  // up to re-read turns following off, so output that keeps arriving cannot
+  // pull the transcript out from under them; scrolling back to the end, or
+  // asking something, turns it on again.
+  const followingRef = useRef(true);
+  const [following, setFollowing] = useState(true);
+
+  const jumpToLatest = useCallback(() => {
     const log = logRef.current;
     if (!log) return;
-    const observer = new MutationObserver(() => {
-      log.scrollTop = log.scrollHeight;
-    });
-    observer.observe(log, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
+    followingRef.current = true;
+    setFollowing(true);
+    log.scrollTop = log.scrollHeight;
   }, []);
+
+  useEffect(() => {
+    const log = logRef.current;
+    const transcript = transcriptRef.current;
+    if (!log || !transcript) return;
+    let lastTop = log.scrollTop;
+    const onScroll = () => {
+      const top = log.scrollTop;
+      const next = followAfterScroll(followingRef.current, lastTop, { top, height: log.scrollHeight, viewport: log.clientHeight });
+      lastTop = top;
+      if (next === followingRef.current) return;
+      followingRef.current = next;
+      setFollowing(next);
+    };
+    // Sized by its content, so this fires when a block is added, when text
+    // streams into one, and when a figure finishes loading. The log itself is
+    // watched too: a taller composer shortens it.
+    const observer = new ResizeObserver(() => {
+      if (followingRef.current) log.scrollTop = log.scrollHeight;
+    });
+    observer.observe(transcript);
+    observer.observe(log);
+    log.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      log.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  // A question the reader just asked, from the box or by clicking a plot,
+  // belongs in view wherever they had scrolled to.
+  const questions = blocks.reduce((count, block) => (block.kind === "user" ? count + 1 : count), 0);
+  useEffect(() => {
+    if (questions > 0) jumpToLatest();
+  }, [questions, jumpToLatest]);
 
   const hasKey = apiKeyMasked !== null || serverHasKey;
   const keyMode = needsKey !== null || showKeyForm;
@@ -602,14 +643,18 @@ export function AdvisorPanel({
         <span className="thinking__dot" />
         <span className="thinking__dot" />
         <span className="thinking__dot" />
-        Analyzing
+        The advisor is working.
       </div>
     ) : null;
 
   const empty =
     blocks.length === 0 && !processing ? (
       <div className="advisor__empty">
-        <p>Change a plot or click a value, and the advisor will read it with you. You can also ask it anything about the dataset.</p>
+        <p>
+          The advisor is a Claude model that can query this dataset and draw figures from it. Click a value in a plot to
+          send it a question about that value, or type a question below. It shows you each query and waits for your
+          approval before running it.
+        </p>
         <Button variant="ghost" size="sm" onClick={() => void testPlot(TEST_PLOT_SQL, TEST_PLOT_R)}>Render a test plot</Button>
       </div>
     ) : null;
@@ -623,7 +668,7 @@ export function AdvisorPanel({
   const quickActions =
     blocks.length > 0 ? (
       <div className="cluster">
-        <Button variant="command" size="xs" onClick={() => send(WRAP_UP)}>Wrap it up</Button>
+        <Button variant="command" size="xs" onClick={() => send(WRAP_UP)}>Ask for a summary</Button>
         <Button variant="command" size="xs" onClick={() => downloadTranscript(blocks)}>Export transcript</Button>
       </div>
     ) : null;
@@ -650,10 +695,19 @@ export function AdvisorPanel({
         </div>
       </div>
 
-      <div className="advisor__log" ref={logRef}>
-        {blocks.map(renderBlock)}
-        {thinking}
-        {empty}
+      <div className="advisor__body">
+        <div className="advisor__log" ref={logRef}>
+          <div className="advisor__transcript" ref={transcriptRef}>
+            {blocks.map(renderBlock)}
+            {thinking}
+            {empty}
+          </div>
+        </div>
+        <div className="advisor__jump" hidden={following}>
+          <Button variant="primary" size="sm" onClick={jumpToLatest}>
+            <StateSwap state={pending !== null} true="Go to the step waiting for approval" false="Jump to the latest" />
+          </Button>
+        </div>
       </div>
 
       <div className="advisor__composer">
@@ -663,7 +717,7 @@ export function AdvisorPanel({
             type={keyMode ? "password" : "text"}
             data-mode={keyMode ? "key" : undefined}
             aria-label={keyMode ? "Anthropic API key" : "Message the advisor"}
-            placeholder={keyMode ? "Anthropic API key (sk-ant-...)" : "Ask about the data"}
+            placeholder={keyMode ? "Anthropic API key (sk-ant-...)" : "Ask a question about the data"}
             value={keyMode ? keyDraft : chatDraft}
             onChange={(event) => (keyMode ? setKeyDraft(event.target.value) : setChatDraft(event.target.value))}
             autoFocus={keyMode}

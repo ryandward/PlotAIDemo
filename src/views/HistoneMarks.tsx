@@ -109,10 +109,10 @@ const METRIC_TITLE: Record<Metric, string> = {
 };
 
 const METRIC_SUBTITLE: Record<Metric, string> = {
-  peaks: "Peaks in the pooled replicates. One scale across all five panels.",
-  width: "Mean width of a pooled peak, in base pairs. One scale across all five panels.",
-  concordance: "Pearson correlation between the two replicates. One scale across all five panels.",
-  reads: "Total reads across replicates. One scale across all five panels.",
+  peaks: "Each bar is the number of peaks called from the pooled replicates. All five panels share one scale.",
+  width: "Each bar is the mean width of a pooled peak in base pairs. All five panels share one scale.",
+  concordance: "Each bar is the Pearson correlation between the two replicates. All five panels share one scale.",
+  reads: "Each bar is the total number of reads across the replicates. All five panels share one scale.",
 };
 
 function metricValue(pair: Pair, metric: Metric): number {
@@ -252,7 +252,7 @@ export function HistoneMarks({ onAsk }: HistoneMarksProps) {
           <span key={fact} className="selection-bar__fact">{fact}</span>
         ))}
       </div>
-      <span className="selection-bar__hint">Click a bar to select it and ask the advisor</span>
+      <span className="selection-bar__hint">Click a bar to list its replicates and ask the advisor about it.</span>
     </div>
   );
 
@@ -260,7 +260,7 @@ export function HistoneMarks({ onAsk }: HistoneMarksProps) {
     <Page>
       <PageHeader
         title="Histone marks"
-        lede="Five histone modifications mapped by ChIP-seq in every tissue. These are the quality metrics behind the peak calls: how many peaks each mark gave, how wide they are, and how well the two replicates agree."
+        lede="This page shows ChIP-seq quality metrics for 5 histone marks in 11 tissues. The Metric switch changes what the bars measure. Clicking a bar lists the replicates behind it in the table below and asks the advisor about that mark in that tissue."
         stats={[
           { label: "Histone marks", value: String(STUDY_STATS.histoneMarks), reserve: "5" },
           { label: "Tissues", value: String(STUDY_STATS.tissues), reserve: "11" },
@@ -288,11 +288,11 @@ export function HistoneMarks({ onAsk }: HistoneMarksProps) {
       <section className="card stack" aria-label="Replicates for the selected mark and tissue">
         <div className="plot-card__titles">
           <h2 className="plot-card__title">
-            Replicates: {selectedMark.id} in {TISSUE_NAMES[selectedTissue]}
+            Replicates for {selectedMark.id} in {TISSUE_NAMES[selectedTissue]}
           </h2>
           <p className="plot-card__subtitle">
-            The libraries behind the selected bar. NRF and PBC1 measure library complexity; NSC and RSC measure
-            enrichment by strand cross-correlation.
+            This table lists the libraries behind the selected bar. NRF and PBC1 measure library complexity, and NSC
+            and RSC measure enrichment by strand cross-correlation.
           </p>
         </div>
         <DataTable

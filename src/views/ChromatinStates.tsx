@@ -136,8 +136,9 @@ export function ChromatinStates({ onAsk }: ChromatinStatesProps) {
         { label: "Of the whole genome", value: formatShare(total > 0 ? entry.basePairs / total : 0), state: entry.state },
         { label: "Covered", value: formatSpan(entry.basePairs) },
         { label: "Segments", value: formatCount(entry.segments) },
+        { label: "ChromHMM label", value: entry.label },
+        { label: "Category", value: entry.category },
       ],
-      note: `${entry.label}, ${entry.category.toLowerCase()} state`,
     };
   }
 
@@ -178,17 +179,17 @@ export function ChromatinStates({ onAsk }: ChromatinStatesProps) {
     ],
   };
 
-  const title = isolatedState ? `${isolatedState.name}, compared across tissues` : "How each tissue's genome is divided";
-  const basis = hideQuiescent ? "the marked genome, which leaves out the quiescent state" : "the whole genome";
+  const title = isolatedState ? `${isolatedState.name} coverage by tissue` : "Chromatin state coverage by tissue";
+  const basis = hideQuiescent ? "the marked genome, which excludes the quiescent state" : "the whole genome";
   const subtitle = isolatedState
-    ? `Share of ${basis}. Press the state in the legend again to see every state.`
-    : `Share of ${basis}. Press a state in the legend to compare it across tissues.`;
+    ? `Each bar is this state's share of ${basis}. Click the state in the legend again to show every state.`
+    : `Each bar divides ${basis} among the chromatin states. Click a state in the legend to plot it alone.`;
 
   return (
     <Page>
       <PageHeader
         title="Chromatin states"
-        lede="ChromHMM read the five histone marks together and assigned every 200 bp of the genome to one of thirteen states, from active promoters to heterochromatin. Most of every genome carries no mark at all, so the plot starts with that quiescent share set aside."
+        lede="This page shows how much of each tissue's genome each ChromHMM chromatin state covers. The quiescent state covers most of every genome, so the plot leaves it out unless Share of is set to Whole genome. Clicking a segment of a bar asks the advisor about that state in that tissue."
         stats={[
           { label: "Chromatin states", value: String(STUDY_STATS.chromatinStates), reserve: "13" },
           { label: "Tissues", value: String(STUDY_STATS.tissues), reserve: "11" },

@@ -173,7 +173,7 @@ export function Variants({ onAsk }: VariantsProps) {
         { label: "Enriched", value: String(mark.row.value), series: "data" },
         { label: "Traits tested", value: String(mark.row.total ?? 0), series: "ghost" },
       ],
-      note: "Click to filter the table",
+      note: "Click to filter the table to this domain.",
     };
   }
 
@@ -226,7 +226,7 @@ export function Variants({ onAsk }: VariantsProps) {
     <Page>
       <PageHeader
         title="Disease variants"
-        lede="Variants linked to human traits were tested for enrichment inside the dog's tissue-specific regulatory elements. A trait that enriches is one whose biology the dog's regulatory map can speak to."
+        lede="This page lists the human GWAS traits whose variants were tested for enrichment in the dog's tissue-specific regulatory elements, and shows which traits were enriched. Click a bar in the chart to filter the table to one domain. Clicking a row asks the advisor about that trait."
         stats={[
           { label: "Human traits tested", value: loaded ? String(traits.length) : "…", reserve: "49" },
           { label: "Traits enriched", value: loaded ? String(enrichedCount) : "…", reserve: "49" },
@@ -239,7 +239,7 @@ export function Variants({ onAsk }: VariantsProps) {
           <div className="plot-card__head">
             <div className="plot-card__titles">
               <h2 className="plot-card__title">{tableTitle}</h2>
-              <p className="plot-card__subtitle">Select a row to ask the advisor about that trait.</p>
+              <p className="plot-card__subtitle">Click a row to ask the advisor about that trait.</p>
             </div>
             <span className="field__value">{countLabel}</span>
           </div>
@@ -272,7 +272,7 @@ export function Variants({ onAsk }: VariantsProps) {
         <div className="workbench__rail">
           <PlotCard
             title="Enrichment by domain"
-            subtitle="Select a domain to filter the table. Select it again to clear."
+            subtitle="Click a bar to filter the table to that domain, and click it again to clear the filter."
             table={domainTable}
             error={traitsQuery.error}
             footer={
@@ -301,8 +301,8 @@ export function Variants({ onAsk }: VariantsProps) {
         <div className="plot-card__titles">
           <h2 className="plot-card__title">Dog behaviour traits</h2>
           <p className="plot-card__subtitle">
-            The {formatCount(survey.length)} survey items behind the dog behaviour traits, grouped by the section of the
-            survey they come from.
+            This list shows the {formatCount(survey.length)} items of the dog behaviour survey. Pick a section to show
+            only its items.
           </p>
         </div>
         <div className="cluster">

@@ -9,22 +9,22 @@ import { useQuery } from "../lib/useQuery";
 import { useViewState } from "../lib/viewState";
 
 const TABLES = [
-  { id: "expression_wide", label: "Expression, wide", description: "24,644 genes by 11 tissues, FPKM-UQ" },
-  { id: "expression_long", label: "Expression, long", description: "One row per gene and tissue" },
-  { id: "chip_seq_qc", label: "ChIP-seq QC", description: "131 libraries: peak counts, replicate correlation" },
-  { id: "rna_seq_qc", label: "RNA-seq QC", description: "22 libraries: mapping statistics, TIN scores" },
-  { id: "mbd_seq_qc", label: "MBD-seq QC", description: "33 methylation capture libraries" },
-  { id: "chromatin_states", label: "Chromatin states", description: "13 states by 11 tissues: segment counts and base pairs" },
-  { id: "chromatin_bed", label: "Chromatin segments", description: "4.8M segments: the genome-wide state annotation" },
-  { id: "super_enhancers", label: "Super-enhancers", description: "H3K27ac super-enhancer regions per tissue" },
-  { id: "methylome", label: "Methylome", description: "Methylated and differentially methylated regions from MBD-seq" },
-  { id: "tissue_specific_genes", label: "Tissue-specific genes", description: "2,410 genes with cluster assignments" },
-  { id: "species_specific_genes", label: "Species-specific genes", description: "3,370 genes with cross-species identifiers" },
-  { id: "human_gwas", label: "Human GWAS traits", description: "49 traits tested for regulatory enrichment" },
-  { id: "dog_gwas", label: "Dog behaviour traits", description: "122 behaviour survey items" },
-  { id: "tsdmr_stats", label: "TsDMR counts", description: "Tissue-specific differentially methylated region counts" },
-  { id: "barkbase", label: "BarkBase samples", description: "65 public dog RNA-seq samples" },
-  { id: "gene_categories", label: "Gene categories", description: "Gene counts by expression category" },
+  { id: "expression_wide", label: "Expression, wide", description: "This table has one row for each of 24,644 genes and one FPKM-UQ column for each of the 11 tissues." },
+  { id: "expression_long", label: "Expression, long", description: "This table holds the same expression values with one row for each gene in each tissue." },
+  { id: "chip_seq_qc", label: "ChIP-seq QC", description: "This table has one row for each of the 131 ChIP-seq libraries, with its peak count and replicate correlation." },
+  { id: "rna_seq_qc", label: "RNA-seq QC", description: "This table has one row for each of the 22 RNA-seq libraries, with its mapping statistics and TIN score." },
+  { id: "mbd_seq_qc", label: "MBD-seq QC", description: "This table has one row for each of the 33 MBD-seq methylation capture libraries." },
+  { id: "chromatin_states", label: "Chromatin states", description: "This table gives the number of segments and base pairs that each of the 13 chromatin states covers in each of the 11 tissues." },
+  { id: "chromatin_bed", label: "Chromatin segments", description: "This table has one row for each chromatin state segment along the genome, about 4.8 million in all." },
+  { id: "super_enhancers", label: "Super-enhancers", description: "This table lists the super-enhancer regions called from H3K27ac in each tissue." },
+  { id: "methylome", label: "Methylome", description: "This table lists the methylated regions and the differentially methylated regions called from MBD-seq." },
+  { id: "tissue_specific_genes", label: "Tissue-specific genes", description: "This table lists the 2,410 tissue-specific genes and the cluster each one was assigned to." },
+  { id: "species_specific_genes", label: "Species-specific genes", description: "This table lists the 3,370 species-specific genes with their identifiers in other species." },
+  { id: "human_gwas", label: "Human GWAS traits", description: "This table lists the 49 human GWAS traits that were tested for enrichment in the dog's regulatory elements." },
+  { id: "dog_gwas", label: "Dog behaviour traits", description: "This table lists the 122 items of the dog behaviour survey." },
+  { id: "tsdmr_stats", label: "TsDMR counts", description: "This table counts the tissue-specific differentially methylated regions in each tissue." },
+  { id: "barkbase", label: "BarkBase samples", description: "This table lists 65 public dog RNA-seq samples from BarkBase." },
+  { id: "gene_categories", label: "Gene categories", description: "This table counts the genes in each expression category." },
 ] as const;
 
 type TableId = (typeof TABLES)[number]["id"];
@@ -80,15 +80,22 @@ interface ColumnProfile {
 }
 
 function decodeProfile(rows: QueryResult): ColumnProfile[] {
-  return rows.map((row) => ({
-    name: asString(row.column_name),
-    type: asString(row.column_type),
-    count: asNumber(row.count),
-    nullPercent: asNumber(row.null_percentage),
-    distinct: asNumber(row.approx_unique),
-    min: formatCell(row.min),
-    max: formatCell(row.max),
-  }));
+  return rows.map((row) => {
+    const count = asNumber(row.count);
+    const nullPercent = asNumber(row.null_percentage);
+    return {
+      name: asString(row.column_name),
+      type: asString(row.column_type),
+      count,
+      nullPercent,
+      // SUMMARIZE estimates this, and the estimate can come out above the
+      // number of values the column holds. A column cannot have more distinct
+      // values than non-null rows, so that count bounds it.
+      distinct: Math.min(asNumber(row.approx_unique), Math.round(count * (1 - nullPercent / 100))),
+      min: formatCell(row.min),
+      max: formatCell(row.max),
+    };
+  });
 }
 
 interface ValueCount {
@@ -151,7 +158,7 @@ function TableProfile({ tableId }: { tableId: TableId }) {
     { key: "type", label: "Type", value: (column) => column.type, render: (column) => <span className="mono color-text-muted">{column.type}</span> },
     { key: "count", label: "Rows", numeric: true, value: (column) => column.count, render: (column) => formatCount(column.count) },
     { key: "nulls", label: "Null %", numeric: true, value: (column) => column.nullPercent, render: (column) => column.nullPercent.toFixed(1) },
-    { key: "distinct", label: "Distinct", numeric: true, value: (column) => column.distinct, render: (column) => formatCount(column.distinct) },
+    { key: "distinct", label: "Distinct, approx.", numeric: true, value: (column) => column.distinct, render: (column) => formatCount(column.distinct) },
     { key: "min", label: "Min", value: (column) => column.min, render: (column) => <span className="mono wrap-anywhere">{column.min}</span> },
     { key: "max", label: "Max", value: (column) => column.max, render: (column) => <span className="mono wrap-anywhere">{column.max}</span> },
     {
@@ -203,7 +210,16 @@ function TableBrowser({ tableId, totalRows }: { tableId: TableId; totalRows: num
   }
 
   const paging = customSQL === null;
-  const status = error ? error.message : loading ? "Running the query" : rows.length === 0 ? "No rows" : `${formatCount(rows.length)} rows shown`;
+  const rowCount = `${formatCount(rows.length)} ${rows.length === 1 ? "row" : "rows"}`;
+  const status = error
+    ? error.message
+    : loading
+      ? "The query is running."
+      : rows.length === 0
+        ? "The query returned no rows."
+        : paging
+          ? `This page shows ${rowCount}.`
+          : `The query returned ${rowCount}.`;
 
   return (
     <div className="stack">
@@ -259,7 +275,7 @@ export function Tables() {
     <Page>
       <PageHeader
         title="Tables"
-        lede="Everything the plots are drawn from: sixteen Parquet tables from Son et al. 2023, queried with DuckDB on the server. Profile a table's columns, page through its rows, or write your own SQL."
+        lede="This page shows the 16 tables that the other pages plot. They come from Son et al. 2023 and the server queries them with DuckDB. Pick a table, then use Profile to see a summary of each column, or Browse to page through its rows and run your own SQL."
         stats={[
           { label: "Tables", value: String(TABLES.length), reserve: "16" },
           { label: "Rows in this table", value: rowsLabel, reserve: "24,644,000" },
@@ -277,7 +293,7 @@ export function Tables() {
           <div className="plot-card__titles">
             <h2 className="plot-card__title">{table.label}</h2>
             <p className="plot-card__subtitle">
-              <span className="mono">{table.id}</span>: {table.description}
+              {table.description} Its name in SQL is <span className="mono">{table.id}</span>.
             </p>
           </div>
           <Segmented label="View" value={mode} options={MODES} onChange={setMode} />

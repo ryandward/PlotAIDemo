@@ -583,25 +583,53 @@
   z-index: var(--z-index-sticky);
 }
 
-.advisor__log {
+/* The transcript's frame. The scroller fills it, and the way back to the
+   newest output floats over its bottom edge without taking space. */
+.advisor__body {
+  position: relative;
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+
+.advisor__log {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  /* Reserve the scrollbar's gutter from the start, so the transcript does
+     not reflow on the turn that first makes it overflow. */
+  scrollbar-gutter: stable;
+  /* Reaching either end of the transcript must not start scrolling the page. */
+  overscroll-behavior: contain;
+}
+
+/* Sized by its content, which is what the log watches to follow new output.
+   The minimum height lets the empty state centre in a log with nothing in it. */
+.advisor__transcript {
   display: flex;
   flex-direction: column;
   gap: var(--space-block);
   padding: var(--space-block);
+  min-height: 100%;
+}
+
+.advisor__jump {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: var(--space-element);
+  display: flex;
+  justify-content: center;
+  /* The strip spans the log; only the button in it takes the pointer. */
+  pointer-events: none;
+}
+
+.advisor__jump > * {
+  pointer-events: auto;
 }
 
 /* A figure in the transcript is short, so its header has nothing to stick over. */
 .advisor__figure .matrix-header {
   position: static;
-}
-
-/* The log is a fixed-height column that scrolls. Without this its blocks
-   would be squeezed to fit instead of overflowing into the scroll. */
-.advisor__log > * {
-  flex-shrink: 0;
 }
 
 .advisor__composer {

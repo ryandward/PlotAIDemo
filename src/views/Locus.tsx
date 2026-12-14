@@ -423,7 +423,7 @@ export function Locus({ onAsk, gene }: LocusProps) {
           { label: "Strand", value: model.strand === "-" ? "reverse" : "forward" },
           { label: "Type", value: model.biotype.replace(/_/g, " ") },
         ],
-        note: "Click to open the browser on this gene",
+        note: "Click to centre the window on this gene and ask the advisor about it.",
       };
     }
     if (mark.kind === "segment") {
@@ -434,13 +434,14 @@ export function Locus({ onAsk, gene }: LocusProps) {
         rows: [
           { label: "Position", value: place(segment.start, segment.end), state: segment.state },
           { label: "Length", value: formatSpan(segment.end - segment.start) },
+          ...(label
+            ? [
+                { label: "ChromHMM label", value: label.label },
+                { label: "Category", value: label.category },
+              ]
+            : []),
         ],
-        note: [
-          label ? `${label.label}, ${label.category.toLowerCase()} state` : "",
-          mark.clipped ? "Runs past the edge of the window" : "",
-        ]
-          .filter(Boolean)
-          .join(". "),
+        note: mark.clipped ? "This segment continues past the edge of the window." : "",
       };
     }
     if (mark.kind === "enhancer") {
@@ -553,7 +554,7 @@ export function Locus({ onAsk, gene }: LocusProps) {
   // The window can be panned or sent anywhere, so the gene only titles the
   // plot while it is still in view.
   const focusInView = focus !== null && view !== null && focus.chrom === view.chrom && focus.end > view.start && focus.start < view.end;
-  const title = focusInView ? `${focus.name} and its neighbourhood` : view ? `A stretch of ${view.chrom}` : "Locus";
+  const title = focusInView ? `Region around ${focus.name}` : view ? `Region on ${view.chrom}` : "Locus";
   const coordinates = view ? describe(view) : "…";
   const spanLabel = view ? formatSpan(view.end - view.start) : "…";
   const status = notFound ? `No gene matches "${term}"` : message;
@@ -585,7 +586,7 @@ export function Locus({ onAsk, gene }: LocusProps) {
     <Page>
       <PageHeader
         title="Locus browser"
-        lede="One stretch of the genome, read through every tissue at once. Each row is a tissue's chromatin states along the same base pairs, with its super-enhancers above and the genes and methylation around them."
+        lede="This page draws one window of the genome, with a row of chromatin states for each tissue and rows for genes and methylated regions. A black bar over a tissue's row marks a super-enhancer. Search for a gene or coordinates to move the window, and click any mark to ask the advisor about it."
         stats={[
           { label: "Window", value: spanLabel, reserve: "3.00 Mb" },
           { label: "Genes in view", value: view ? String(inView.genes) : "…", reserve: "999" },
@@ -597,7 +598,7 @@ export function Locus({ onAsk, gene }: LocusProps) {
         subtitle={
           <span className="locus-toolbar">
             <span className="mono">{coordinates}</span>
-            <span>Drag to pan. Pinch, or hold Ctrl and scroll, to zoom.</span>
+            <span>Drag the plot to pan. Pinch, or hold Ctrl and scroll, to zoom.</span>
           </span>
         }
         actions={

@@ -308,7 +308,7 @@ export function Conservation({ onAsk }: ConservationProps) {
     <Page>
       <PageHeader
         title="Conservation"
-        lede="How widely each gene is expressed, which genes belong to a single tissue, and where methylation differs between tissues. Together they show what is shared across the body and what each tissue keeps to itself."
+        lede="This page has three plots. The first counts the genes in each expression category, the second counts the differentially methylated regions in each tissue, and the third shows how strongly each cluster of tissue-specific genes is expressed in each tissue. Clicking a bar, a dot or a cell asks the advisor about that value."
         stats={[
           { label: "Tissue-specific genes", value: tissueSpecific, reserve: "2,410" },
           { label: "Species-specific genes", value: speciesSpecific, reserve: "3,370" },
@@ -317,8 +317,8 @@ export function Conservation({ onAsk }: ConservationProps) {
       />
       <div className="split">
         <PlotCard
-          title="How widely genes are expressed"
-          subtitle="Every annotated gene, sorted into one category by how many tissues express it."
+          title="Genes by expression category"
+          subtitle="Each bar counts the genes that the study assigned to one expression category."
           table={categoryTable}
           error={categoriesQuery.error}
         >
@@ -332,8 +332,8 @@ export function Conservation({ onAsk }: ConservationProps) {
           />
         </PlotCard>
         <PlotCard
-          title="Methylation that sets a tissue apart"
-          subtitle="Regions methylated differently in one tissue than in the rest. The axis is logarithmic."
+          title="Differentially methylated regions by tissue"
+          subtitle="Each tissue has one dot for its hypomethylated regions and one for its hypermethylated regions. The axis is logarithmic."
           table={methylationTable}
           error={methylationQuery.error}
           footer={
@@ -357,8 +357,8 @@ export function Conservation({ onAsk }: ConservationProps) {
         </PlotCard>
       </div>
       <PlotCard
-        title="Which tissue each gene cluster belongs to"
-        subtitle="The tissue-specific genes fall into twelve clusters. Red is where a cluster's genes are expressed above their own average, blue below."
+        title="Gene cluster expression by tissue"
+        subtitle="Each row is one of the 12 clusters of tissue-specific genes and each column is a tissue. A red cell means the cluster's genes are expressed above their own average in that tissue, and a blue cell means they are expressed below it."
         table={clusterTable}
         error={clustersQuery.error}
         footer={<ScaleLegend ramp="div" low={formatSigned(-Z_LIMIT, 0)} high={formatSigned(Z_LIMIT, 0)} caption="Mean within-gene z-score" />}

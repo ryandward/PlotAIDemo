@@ -490,7 +490,7 @@ export function Expression({ onAsk }: ExpressionProps) {
         { label: "Expression", value: `${formatCount(gene.fpkm[tissue])} FPKM` },
         { label: "Specificity z", value: formatSigned(gene.z[tissue]) },
       ],
-      note: `Most specific to ${tissueName(gene.topTissue)}, z ${formatSigned(gene.maxZ)}`,
+      note: `This gene is most specific to ${tissueName(gene.topTissue)}, with z ${formatSigned(gene.maxZ)} there.`,
     };
   }
 
@@ -500,7 +500,7 @@ export function Expression({ onAsk }: ExpressionProps) {
     return {
       title: `${TISSUE_NAMES[pair.rowTissue]} and ${TISSUE_NAMES[pair.colTissue]}`,
       rows: [{ label: "Pearson r", value: formatSigned(pair.r) }],
-      note: `Across ${genes.length} tissue-specific genes`,
+      note: `The correlation is computed over the ${genes.length} genes shown.`,
     };
   }
 
@@ -555,7 +555,7 @@ export function Expression({ onAsk }: ExpressionProps) {
         `z ${formatSigned(selectedGene.z[selectedTissue])}`,
       ]
     : [];
-  const selectionHint = selectedGene ? "" : "Click a cell to ask the advisor about it";
+  const selectionHint = selectedGene ? "" : "Click a cell to ask the advisor about it.";
   const openLocus = () => {
     if (selectedGene) navigate("locus", { gene: selectedGene.geneId });
   };
@@ -615,7 +615,7 @@ export function Expression({ onAsk }: ExpressionProps) {
     tab === "expression" ? (
       <PlotCard
         title="Tissue-specific genes"
-        subtitle="Each row is a gene, each column a tissue. Darker is more expressed."
+        subtitle="Each row is a gene and each column is a tissue. A darker cell means higher expression."
         actions={tabs}
         table={expressionTable}
         footer={footer}
@@ -635,8 +635,8 @@ export function Expression({ onAsk }: ExpressionProps) {
       </PlotCard>
     ) : (
       <PlotCard
-        title="How alike the tissues are"
-        subtitle="Correlation of expression between each pair of tissues, across the genes shown."
+        title="Correlation between tissues"
+        subtitle="Each cell is the Pearson correlation between two tissues, computed over the genes shown."
         actions={tabs}
         table={correlationTable}
         footer={footer}
@@ -671,10 +671,10 @@ export function Expression({ onAsk }: ExpressionProps) {
       <ScaleLegend ramp="div" low="-1" high="+1" caption="Pearson r" />
     );
 
-  const narrationLabel = narration.loading ? "Describing…" : "Describe this dataset";
+  const narrationLabel = narration.loading ? "Claude is writing…" : "Ask Claude to describe this table";
   const lede = narration.text
     ? narration.text
-    : "RNA-seq across eleven dog tissues. The genes shown are the ones most specific to a single tissue, ranked by how far their expression there stands above the rest.";
+    : "This page plots RNA-seq expression for the genes that are most specific to one dog tissue. The controls on the right set how many genes are shown and how strict the filter is. Clicking a cell asks the advisor about it, and changing a control tells the advisor what changed.";
 
   return (
     <Page>
@@ -693,7 +693,7 @@ export function Expression({ onAsk }: ExpressionProps) {
           {scale}
           <SelectField label="Focus tissue" value={focus ?? ""} options={FOCUS_OPTIONS} onChange={changeFocus} />
           <RangeField
-            label="Genes"
+            label="Number of genes"
             min={20}
             max={MAX_GENES}
             step={10}
@@ -717,7 +717,7 @@ export function Expression({ onAsk }: ExpressionProps) {
             onCommit={onSliderCommit}
           />
           <RangeField
-            label="Tissue percentile"
+            label="Percentile in top tissue"
             min={50}
             max={99}
             step={1}
