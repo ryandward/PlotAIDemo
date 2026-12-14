@@ -14,16 +14,11 @@
 
 /* ── Self-hosted fonts ───────────────────────────────────────── */
 
-/* Marund is GenomeHub's sans. Its file is not committed to this repo
-   (see .gitignore): a checkout without it falls through to the metric
-   matched fallback below, so layout holds either way. */
-@font-face {
-  font-family: 'Marund';
-  src: url('/fonts/MarundCorner-500.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
+/* Marund, GenomeHub's sans, has no @font-face here on purpose. Its file is
+   not committed to this repo, and a rule that names a missing file makes the
+   browser request it on every page load. src/lib/fonts.ts registers the
+   face instead, and only when the file was present at build time. Without
+   it the stack below falls through to the metric-matched fallback. */
 
 /* Matches Marund's metrics so the swap does not shift layout. */
 @font-face {

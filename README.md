@@ -70,7 +70,7 @@ Every plot is a canvas drawn by one toolkit, split the way PathFinder's canvas c
 
 Styles are CUBE CSS in six cascade layers (`src/styles/`), with the tokens, shell and controls ported from GenomeHub. Colours live only in `tokens.css`; the canvases read them through `src/lib/plot/tokens.ts`, so the light and dark themes cover the plots too. `llms.txt` has the rules.
 
-**Fonts.** Geist Mono is committed under `public/fonts/` with its OFL licence. GenomeHub's sans, Marund, is not: `public/fonts/Marund*` is gitignored because this repo is public. Copy `MarundCorner-500.woff2` there to get it; without the file the app falls back to a metric-matched system sans.
+**Fonts.** Geist Mono is committed under `public/fonts/` with its OFL licence. GenomeHub's sans, Marund, is not: `src/assets/fonts/Marund*` is gitignored because this repo is public. Copy `MarundCorner-500.woff2` there and the build picks it up (`src/lib/fonts.ts`); a build without the file requests nothing and falls back to a metric-matched system sans.
 
 ## R packages
 
