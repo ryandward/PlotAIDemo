@@ -4,3 +4,7 @@ dist/
 /data/
 sciadv.ade3399_data_s1_to_s12/
 .python-version
+
+# Marund is licensed to Nurture Bio for GenomeHub, which is an internal repo.
+# This repo is public, so the file stays local; tokens.css falls back without it.
+public/fonts/Marund*

@@ -1,112 +1,86 @@
-import { useRef, useEffect } from "react";
-import { viridisColor, viridisTextColor, setupCanvas } from "../lib/canvas";
+import { useMemo, useState } from "react";
 import type { HeatmapBlock } from "../lib/agent";
+import { formatCompact } from "../lib/plot/scale";
+import { matrixSpec, type MatrixCell } from "../plots/matrix";
+import { MatrixHeader } from "./plot/MatrixHeader";
+import { Plot, type TooltipData } from "./plot/Plot";
 
-const COL_HEADER_H = 56;
-const LABEL_PAD = 6;
-const MIN_CELL = 24;
-const MAX_CELL = 40;
+const GUTTER = 104;
+const PAD_RIGHT = 40;
+const ROW_HEIGHT = 22;
 
+function formatValue(value: number): string {
+  if (Math.abs(value) >= 100) return formatCompact(value);
+  return Math.abs(value) >= 1 ? value.toFixed(1) : value.toFixed(2);
+}
+
+/**
+ * A heatmap the advisor asked for, drawn inline in the transcript.
+ *
+ * It is the same matrix plot the Expression view uses, so it has the same
+ * hover readout, keyboard access and theme. Values are normalized to the
+ * block's own range, since the advisor can chart anything.
+ */
 export function ClaudeHeatmap({ block }: { block: HeatmapBlock }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [activeColumn, setActiveColumn] = useState(-1);
+  const data = block.data;
+  const columns = block.columns;
 
-  useEffect(() => {
-    if (!block.data || !block.columns || !canvasRef.current || !wrapRef.current) return;
-    const { data, columns } = block;
-    if (data.length === 0 || columns.length === 0) return;
-
-    // Measure available width
-    const availW = wrapRef.current.clientWidth;
-
-    // Measure longest label to size the label column
-    const measure = document.createElement("canvas").getContext("2d")!;
-    measure.font = "10px system-ui, sans-serif";
-    let maxLabelW = 0;
-    for (const row of data) {
-      const w = measure.measureText(row.label.length > 18 ? row.label.slice(0, 17) + "\u2026" : row.label).width;
-      if (w > maxLabelW) maxLabelW = w;
-    }
-    const labelW = Math.ceil(maxLabelW) + LABEL_PAD * 2;
-
-    // Compute cell size to fill width
-    const cellSpace = availW - labelW;
-    const cell = Math.max(MIN_CELL, Math.min(MAX_CELL, Math.floor(cellSpace / columns.length)));
-
-    const width = labelW + columns.length * cell;
-    const height = COL_HEADER_H + data.length * cell;
-
-    const ctx = setupCanvas(canvasRef.current, width, height);
-
-    // Normalization
+  const input = useMemo(() => {
+    if (!data || !columns || data.length === 0 || columns.length === 0) return null;
     let min = Infinity;
     let max = -Infinity;
     for (const row of data) {
-      for (const col of columns) {
-        const v = row.values[col];
-        if (v < min) min = v;
-        if (v > max) max = v;
+      for (const column of columns) {
+        const value = row.values[column];
+        if (value < min) min = value;
+        if (value > max) max = value;
       }
     }
     const range = max - min || 1;
+    const values = new Float64Array(data.length * columns.length);
+    data.forEach((row, r) => {
+      columns.forEach((column, c) => {
+        values[r * columns.length + c] = (row.values[column] - min) / range;
+      });
+    });
+    return { values, labels: data.map((row) => row.label), min, max };
+  }, [data, columns]);
 
-    ctx.clearRect(0, 0, width, height);
+  if (!input || !data || !columns) return null;
 
-    // Column headers (rotated)
-    ctx.font = "10px system-ui, sans-serif";
-    ctx.fillStyle = "hsl(220, 20%, 30%)";
-    ctx.textAlign = "left";
-    for (let c = 0; c < columns.length; c++) {
-      const x = labelW + c * cell + cell / 2;
-      ctx.save();
-      ctx.translate(x, COL_HEADER_H - 4);
-      ctx.rotate(-Math.PI / 3);
-      ctx.fillText(columns[c], 0, 0);
-      ctx.restore();
-    }
+  const spec = matrixSpec({
+    rowLabels: input.labels,
+    cols: columns.length,
+    values: input.values,
+    ramp: "seq",
+    gutter: GUTTER,
+    padRight: PAD_RIGHT,
+    rowHeight: ROW_HEIGHT,
+    cellMax: 48,
+  });
 
-    // Rows
-    ctx.textBaseline = "middle";
-    for (let r = 0; r < data.length; r++) {
-      const y = COL_HEADER_H + r * cell;
-
-      // Label
-      ctx.fillStyle = "hsl(220, 20%, 30%)";
-      ctx.textAlign = "right";
-      ctx.font = "10px system-ui, sans-serif";
-      const label = data[r].label.length > 18
-        ? data[r].label.slice(0, 17) + "\u2026"
-        : data[r].label;
-      ctx.fillText(label, labelW - LABEL_PAD, y + cell / 2);
-
-      // Cells
-      for (let c = 0; c < columns.length; c++) {
-        const x = labelW + c * cell;
-        const v = data[r].values[columns[c]];
-        const t = (v - min) / range;
-
-        ctx.fillStyle = viridisColor(t);
-        ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
-
-        ctx.fillStyle = viridisTextColor(t);
-        ctx.textAlign = "center";
-        const fontSize = cell >= 30 ? 10 : 8;
-        ctx.font = `${fontSize}px system-ui, sans-serif`;
-        const display = v >= 1000 ? `${(v / 1000).toFixed(1)}k`
-          : v >= 100 ? Math.round(v).toString()
-          : v >= 1 ? v.toFixed(1)
-          : v.toFixed(2);
-        ctx.fillText(display, x + cell / 2, y + cell / 2);
-      }
-    }
-  }, [block.data, block.columns]);
-
-  if (!block.data || block.data.length === 0) return null;
+  const tooltip = (cell: MatrixCell): TooltipData | null => {
+    const row = data[cell.row];
+    const column = columns[cell.col];
+    if (!row || column === undefined) return null;
+    return { title: row.label, rows: [{ label: column, value: formatValue(row.values[column]) }] };
+  };
 
   return (
-    <div className="advisor__heatmap" ref={wrapRef}>
-      <div className="advisor__heatmap-title">{block.title}</div>
-      <canvas ref={canvasRef} style={{ background: "none" }} />
-    </div>
+    <figure className="tool-card__section advisor__figure">
+      <figcaption className="tool-card__title">{block.title}</figcaption>
+      <Plot
+        spec={spec}
+        layoutDeps={[input]}
+        label={block.title}
+        tooltip={tooltip}
+        onActiveChange={(cell) => setActiveColumn(cell ? cell.col : -1)}
+        header={<MatrixHeader labels={columns} gutter={GUTTER} padRight={PAD_RIGHT} cellMax={48} activeIndex={activeColumn} />}
+      />
+      <span className="caption">
+        Scaled from {formatValue(input.min)} to {formatValue(input.max)}
+      </span>
+    </figure>
   );
 }

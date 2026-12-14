@@ -1,9 +1,13 @@
 /**
- * Static constants and type definitions for the Son et al. 2023 walkthrough.
+ * Static constants for the Son et al. 2023 dog epigenome dataset.
  *
- * Heavy data lives in Parquet files queried server-side via DuckDB.
- * This file holds only shape constants, tissue metadata, and
- * chromatin state definitions that components need at import time.
+ * Heavy data lives in Parquet files queried server-side via DuckDB. This
+ * file holds only what a view needs before any query returns: the tissues,
+ * the histone marks and the headline counts.
+ *
+ * Chromatin state names are deliberately not here. The server owns them (the
+ * `chromatin_labels` table behind `chromatin_states_labeled`), and a second
+ * copy on the client is how the two drifted apart before.
  */
 
 export const TISSUE_CODES = [
@@ -26,39 +30,26 @@ export const TISSUE_NAMES: Record<TissueCode, string> = {
   ST: "Stomach",
 };
 
-export const HISTONE_MARKS = [
-  { id: "H3K4me3",  key: "k4me3",  role: "Active Promoter",     color: "hsl(140, 65%, 40%)" },
-  { id: "H3K4me1",  key: "k4me1",  role: "Poised Enhancer",     color: "hsl(40, 75%, 50%)" },
-  { id: "H3K27ac",  key: "k27ac",  role: "Active Enhancer",     color: "hsl(20, 80%, 55%)" },
-  { id: "H3K27me3", key: "k27me3", role: "Polycomb Repression", color: "hsl(270, 40%, 50%)" },
-  { id: "H3K36me3", key: "k36me3", role: "Transcribed Body",    color: "hsl(210, 55%, 50%)" },
-] as const;
+export function isTissueCode(value: string): value is TissueCode {
+  return (TISSUE_CODES as readonly string[]).includes(value);
+}
 
-export const CHROMATIN_STATES = [
-  { id: "E1",  name: "Active TSS" },
-  { id: "E2",  name: "Flanking TSS" },
-  { id: "E3",  name: "Strong Enhancer" },
-  { id: "E4",  name: "Weak Enhancer" },
-  { id: "E5",  name: "Enhancer/Gene" },
-  { id: "E6",  name: "Txn Elongation" },
-  { id: "E7",  name: "Weak Txn" },
-  { id: "E8",  name: "Insulator" },
-  { id: "E9",  name: "Heterochromatin" },
-  { id: "E10", name: "Bivalent TSS" },
-  { id: "E11", name: "Bivalent Enhancer" },
-  { id: "E12", name: "Polycomb Repressed" },
-  { id: "E13", name: "Quiescent" },
-] as const;
+/** A tissue's display name, or the raw code for one the study does not name. */
+export function tissueName(code: string): string {
+  return isTissueCode(code) ? TISSUE_NAMES[code] : code;
+}
 
 /**
- * Column label height for rotated axis labels.
- * height = longestLabel * charWidth * sin(angle) + padding
- * Matches --col-angle: 60deg in semantics.css.
+ * The five histone modifications the study profiled by ChIP-seq. `key` is the
+ * value in `chip_seq_qc.histone_mark`.
  */
-const COL_ANGLE_RAD = (60 * Math.PI) / 180;
-const CHAR_WIDTH = 7; // approximate px per char at text-label size in font-code
-const longestTissue = Object.values(TISSUE_NAMES).reduce((a, b) => a.length >= b.length ? a : b);
-export const COL_LABEL_HEIGHT = Math.ceil((longestTissue.length + 1) * CHAR_WIDTH * Math.sin(COL_ANGLE_RAD)) + 8;
+export const HISTONE_MARKS = [
+  { id: "H3K4me3",  key: "k4me3",  role: "Active promoters" },
+  { id: "H3K4me1",  key: "k4me1",  role: "Enhancers, primed and active" },
+  { id: "H3K27ac",  key: "k27ac",  role: "Active enhancers and promoters" },
+  { id: "H3K27me3", key: "k27me3", role: "Polycomb repression" },
+  { id: "H3K9me3",  key: "k9me3",  role: "Heterochromatin" },
+] as const;
 
 export const STUDY_STATS = {
   tissues: 11,

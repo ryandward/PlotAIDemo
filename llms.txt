@@ -16,21 +16,21 @@ The UI never owns the data — it reflects the river.
 
 ## Architecture
 
-Four CSS layers with strict one-directional dependency flow:
+Seven layers with strict one-directional dependency flow:
 
 ```
-Data → Contract → Structure → Primitives → Composition → Semantics → Exception
+Data → Contract → Structure → Tokens → Compositions → Blocks → Exceptions
 ```
 
 | # | Layer | Question | Where |
 |---|-------|----------|-------|
-| 1 | Data | What is the value? | Server / TanStack Query cache |
-| 2 | Contract | What values are valid? | TypeScript types |
+| 1 | Data | What is the value? | Server (DuckDB), cached by `useQuery` |
+| 2 | Contract | What values are valid? | TypeScript types, decoded at the boundary (`lib/rows.ts`) |
 | 3 | Structure | What is the DOM? | React components (.tsx) |
-| 4 | Primitives | What are the raw values and what does bare HTML look like? | primitives.css |
-| 5 | Composition | What is the spatial layout? | composition.css |
-| 6 | Semantics | What does it look like and how does it behave? | semantics.css |
-| 7 | Exception | What changes when data changes? | exceptions.css |
+| 4 | Tokens | What are the raw values and what does bare HTML look like? | tokens.css |
+| 5 | Compositions | What is the spatial layout? | compositions.css |
+| 6 | Blocks | What does a component look like? | blocks.css, utilities.css |
+| 7 | Exceptions | What changes when data changes? | exceptions.css |
 
 Each layer depends only on those to its left.
 
@@ -38,71 +38,97 @@ Each layer depends only on those to its left.
 - If changing a color requires editing a .tsx file, a boundary has leaked.
 - If changing a layout requires editing exceptions.css, a boundary has leaked.
 - If a data-attribute value has no corresponding rule in exceptions.css, the intent is undeclared.
-- If a CSS rule references a raw value (var(--neutral-200)) outside primitives.css, a boundary has leaked.
+- If a CSS rule holds a raw value (a hex, an `oklch()`, a pixel size) outside tokens.css, a boundary has leaked.
 
-## CSS Architecture: 4 Cascade Layers
+## Visual Language: shared with GenomeHub
+
+The tokens, the shell and the controls are ported from GenomeHub
+(`packages/client/src/styles`), so the two apps look like one product:
+the same seeds and ramps, the sidebar with its rail indicator, `.button`
+with `data-variant`, `.sigil`, `.segmented-control`, `.input`, `.card`,
+`.data-table`. When a block exists in GenomeHub, port it; do not invent
+a parallel one. Light and dark are both first-class: every colour is an
+intent alias that `:root[data-theme="dark"]` remaps.
+
+## CSS Architecture: 6 Cascade Layers
 
 ```css
-@layer primitives, composition, semantics, exceptions;
+@layer reset, tokens, compositions, blocks, utilities, exceptions;
 ```
 
-The browser enforces this order. Later layers always win.
-Exceptions beat semantics. Semantics beat composition. Composition beats primitives.
+The browser enforces this order. Later layers always win, whatever the
+specificity: an exception beats a block, a block beats the reset.
 
 ### File → Layer Mapping
 
 | File | Layer | Contains | Never contains |
 |------|-------|----------|----------------|
-| reset.css | primitives | Browser normalization | Opinions, tokens, classes |
-| primitives.css | primitives | Raw values, intent aliases, element styles (body, headings, links, focus) | Classes, component selectors |
-| composition.css | composition | Layout primitives (stack, grid, cluster, sidebar, center, region) | Color, background, shadow, font-* |
-| semantics.css | semantics | Blocks (card, badge, button) then utilities (hover-lift, status-tinted) | data-attribute state rules |
-| exceptions.css | exceptions | data-attribute state mappings ([data-status], [data-variant]) | Layout (display, grid, flex, gap) |
+| reset.css | reset | Browser normalization | Opinions, tokens, classes |
+| tokens.css | tokens | Raw values, ramps, intent aliases, data palettes, element styles (body, headings, focus) | Component selectors |
+| compositions.css | compositions | Layout (app-layout, page, stack, cluster, workbench, plot-card geometry) | Color, background, shadow, font-* |
+| blocks.css | blocks | What a component looks like (nav, button, card, data-table, tooltip, advisor) | data-attribute state rules |
+| utilities.css | utilities | Single-purpose overrides (visually-hidden, truncate, engage, ghost) | Component selectors |
+| exceptions.css | exceptions | State mapped from `[data-*]` and ARIA attributes | Layout (display, grid, flex, gap), media queries |
 
 ### Where does this CSS go?
 
 Ask one question: **what kind of CSS is this?**
 
-1. Raw value, intent alias, or element style? → **primitives.css**
-2. Layout geometry? → **composition.css**
-3. Component class or named behavior? → **semantics.css**
-4. Data-driven state (`[data-*]`)? → **exceptions.css**
+1. Raw value, intent alias, or element style? → **tokens.css**
+2. Layout geometry? → **compositions.css**
+3. What a component looks like? → **blocks.css**
+4. One job, usable anywhere? → **utilities.css**
+5. State driven by `[data-*]` or `[aria-*]`? → **exceptions.css**
 
-### Design Tokens (in primitives.css)
+### Design Tokens (in tokens.css)
 
-`primitives.css` has three sections:
-1. **Raw values** — hex colors, rem sizes, shadows, easing curves. Meaningless names (`--neutral-50`, `--indigo-600`).
-2. **Intent aliases** — names that answer WHY (`--color-danger: var(--red-600)`). Everything outside primitives.css references these.
-3. **Element styles** — bare HTML element rulesets (body, headings, links, focus). After this loads, a classless page looks good.
-
-### Semantics: Blocks then Utilities
-
-`semantics.css` has blocks first, then utilities. Source order within the
-layer gives utilities priority over blocks. This means `.hover-lift` on a
-`.card` works — the utility wins.
-
-Blocks: component defaults (.card, .badge, .button, .input, .table).
-Utilities: single-purpose overrides (.text-caption, .surface-raised, .hover-lift, .status-tinted).
+`tokens.css` has four sections:
+1. **Raw values and ramps** — seeds, the base/brand/secondary ramps, space, type, radius, timing, shadows.
+2. **Intent aliases** — names that answer WHY (`--color-interactive`, `--color-surface-raised`), once for light and remapped under `:root[data-theme="dark"]`. Everything outside tokens.css references these.
+3. **Data palettes** — every colour a plot encodes data with (`--viz-seq-*`, `--viz-div-*`, `--viz-state-*`). They were chosen with the dataviz palette validator against the real plot surface in each theme. Do not edit one by eye: re-run the validator.
+4. **Element styles** — bare HTML element rulesets (body, headings, focus).
 
 ### Custom Property Contracts
 
-Some utilities read a custom property that the consumer sets:
+A block can read a custom property that an exception sets:
 
 ```html
-<!-- status-tinted reads --status-color, exception sets it -->
-<span class="badge status-tinted" data-status="active">Active</span>
+<span class="swatch" data-state="5"></span>
 ```
 
 ```css
 /* exceptions.css */
-.badge[data-status="active"] { --status-color: var(--color-success); }
+.swatch[data-state="5"] { --swatch: var(--viz-state-5); }
 
-/* semantics.css */
-.status-tinted {
-  color: var(--status-color);
-  background-color: color-mix(in srgb, var(--status-color) 10%, transparent);
-}
+/* blocks.css */
+.swatch { background: var(--swatch, var(--color-data)); }
 ```
+
+## Canvas Plots
+
+Every chart is a canvas drawn by one toolkit. The split follows
+PathFinder's canvas core: pure layout, pure paint, one owner.
+
+- `src/plots/*.ts` — a plot is a `PlotSpec`: `layout(size) → scene` (geometry
+  and hit targets, pure) and `paint(context)` (one frame, pure). No state.
+- `src/lib/plot/PlotView.ts` — the owner: devicePixelRatio, the one animation
+  loop, springs, hover and focus, pointer and keyboard, tooltip position. It
+  holds listeners, so it has `destroy()`. Nothing else touches devicePixelRatio.
+- `src/lib/plot/tokens.ts` — reads the CSS tokens into a typed object once per
+  theme. A canvas gets every colour and font from it, so no colour literal
+  appears in a `.ts` file and a theme switch relights the plots.
+- `src/components/plot/` — `Plot` (canvas + tooltip), `PlotCard` (title, chart,
+  table view), `Legend`.
+
+Rules for a new plot:
+- Pick the form before the colour, and assign colour by its job: one hue for
+  magnitude, the diverging pair for polarity, the state palette for chromatin
+  states. Never a new hue.
+- Every mark is hoverable and keyboard-reachable, and the hit target is at
+  least as large as the mark. Give `Plot` a `tooltip`.
+- Every plot ships its table view (`PlotCard`'s `table`), so no value is
+  reachable only by hovering.
+- While a query is in flight the plot holds its last frame (`pending`), dimmed.
 
 ## State Transitions
 
@@ -110,7 +136,7 @@ Every state transition in the UI follows this path:
 
 ```
 Server response
-  → TanStack Query cache update
+  → useQuery state update
     → React re-render
       → data-attribute change (data-status="active" → "error")
         → exceptions.css maps new value to visual treatment
@@ -157,10 +183,15 @@ Structure declares intent. Exceptions map intent to treatment.
 
 | Attribute | Purpose | Example values |
 |-----------|---------|---------------|
-| data-status | Server-driven status | active, inactive, error, pending |
-| data-state | UI state | open, closed, loading, expanded |
-| data-variant | Visual variation | primary, secondary, ghost |
-| data-priority | Urgency level | low, medium, high, critical |
+| data-status | Server-driven status | ready, loading, error, pending, running, done |
+| data-variant | Visual variation | primary, ghost, command, component, danger |
+| data-view | Which of two mounted views shows | chart, table |
+| data-pending | A query is in flight | true |
+| data-state, data-series | Which data colour a swatch takes | 1..13, data, ghost, up, down |
+| aria-pressed, aria-current, aria-sort | State the platform already names | true, page, ascending |
+
+Prefer an ARIA attribute when one says the same thing: the state is then
+announced as well as styled.
 
 Every data-attribute value used in JSX MUST have a corresponding
 selector in exceptions.css. Orphaned intents are architectural errors.
@@ -201,17 +232,17 @@ selector in exceptions.css. Orphaned intents are architectural errors.
 </LoadingBoundary>
 ```
 
-### 4. No raw values outside primitives.css
+### 4. No raw values outside tokens.css
 
 ```css
-/* WRONG — semantics.css referencing a raw value */
-.card { background: var(--neutral-50); }
+/* WRONG — blocks.css reaching past the intent aliases to a ramp step */
+.card { background: var(--base-50); }
 
 /* CORRECT — referencing an intent alias */
 .card { background: var(--color-surface-raised); }
 ```
 
-### 5. No visual properties in composition.css
+### 5. No visual properties in compositions.css
 
 ```css
 /* WRONG — composition making visual decisions */
@@ -229,6 +260,16 @@ selector in exceptions.css. Orphaned intents are architectural errors.
 
 /* CORRECT — exception changes visuals only; geometry uses StableKit */
 .panel[data-state="expanded"] { opacity: 1; }
+```
+
+### 7. No colour in a canvas paint
+
+```ts
+// WRONG — a colour the theme cannot reach
+ctx.fillStyle = "hsl(210, 55%, 55%)";
+
+// CORRECT — the token, read through lib/plot/tokens.ts
+ctx.fillStyle = tokens.data;
 ```
 
 ## Enforcement

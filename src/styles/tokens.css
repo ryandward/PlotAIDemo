@@ -1,0 +1,608 @@
+/* ══════════════════════════════════════════════════════════════
+   TOKENS: design tokens and element defaults.
+
+   Ported from GenomeHub (packages/client/src/styles/tokens.css) so the
+   two apps share one visual language: the same seeds, ramps, intent
+   aliases, radii, timing and shadows. What is left out is what only
+   GenomeHub renders (card-grid pitches, login gradients, hash chips).
+   What is added is the DATA PALETTES section at the bottom, which the
+   canvas plots read through lib/plot/tokens.ts.
+
+   This is the only file that holds raw colour values, pixel sizes or
+   numeric literals. Every other layer references a token.
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Self-hosted fonts ───────────────────────────────────────── */
+
+/* Marund is GenomeHub's sans. Its file is not committed to this repo
+   (see .gitignore): a checkout without it falls through to the metric
+   matched fallback below, so layout holds either way. */
+@font-face {
+  font-family: 'Marund';
+  src: url('/fonts/MarundCorner-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Matches Marund's metrics so the swap does not shift layout. */
+@font-face {
+  font-family: 'Marund Fallback';
+  src: local('Helvetica Neue'), local('Arial'), local('Segoe UI');
+  size-adjust: 98%;
+  ascent-override: 80%;
+  descent-override: 19%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* ── Space scale ─────────────────────────────────────── */
+
+  --spacing: 0.5rem;
+
+  --space-1:  0.25rem;
+  --space-2:  0.5rem;
+  --space-4:  1rem;
+  --space-6:  1.5rem;
+  --space-12: 3rem;
+
+  /* ── Space intents ───────────────────────────────────── */
+
+  --space-tight:   var(--space-1);
+  --space-element: var(--space-2);
+  --space-block:   var(--space-4);
+  /* The inset of a panel that holds a list or a table: bigger than
+     --space-block (a component's inset), far smaller than --space-section
+     (the gap between regions of a page). */
+  --space-pane:    var(--space-6);
+  --space-section: var(--space-12);
+
+  /* ── Composition defaults ────────────────────────────── */
+
+  --stack-gap:         var(--space-block);
+  --cluster-gap:       var(--space-element);
+  --app-sidebar-width: 12rem;
+  /* A rail INSIDE a page: the controls beside the plot they drive. */
+  --rail-width:        17rem;
+  /* The advisor dock. Fluid between two bounds so the plot keeps the
+     larger share of a laptop screen and the transcript stays readable
+     on a wide one. */
+  --advisor-width: clamp(21rem, 27vw, 30rem);
+
+  /* ── Typography: Marund sans, Geist Mono ─────────────── */
+
+  --text-fine:    0.75rem;   /* 12px: captions, labels */
+  --text-body:    0.875rem;  /* 14px: body text */
+  --text-body-lg: 1.0625rem; /* 17px: subheadings */
+  --text-heading: 1.3125rem; /* 21px: section headings */
+  --text-title:   1.625rem;  /* 26px: page titles */
+  --text-display: 2.25rem;   /* 36px: the brand mark */
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+
+  --leading-none:   1;
+  --leading-tight:  1.15;
+  --leading-snug:   1.25;
+  --leading-normal: 1.5;
+
+  --font-sans: 'Marund', 'Marund Fallback', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Self-hosted family first: ui-monospace maps to the OS default and
+     wins wherever it is listed ahead. */
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+
+  --text-sidebar: var(--text-body-lg);
+
+  --tracking-tighter:  -0.04em;
+  --tracking-tight:    -0.025em;
+  --tracking-wide:      0.04em;
+  --tracking-wider:     0.1em;
+  --tracking-widest:    0.15em;
+  --tracking-overline:  0.1em;
+
+  /* ── Base ramp ───────────────────────────────────────────
+     Low-chroma stops driven by the paper seed and the warm and cool
+     neutral seeds. */
+  --base-50:  oklch(from var(--seed-paper) 0.985 0 h);
+  --base-100: oklch(from var(--seed-paper) 0.970 0 h);
+  --base-150: var(--seed-paper);
+  --base-200: oklch(0.910 0.004 var(--seed-neutral-warm-h));
+  --base-300: oklch(0.835 0.006 var(--seed-neutral-warm-h));
+  --base-400: oklch(0.700 0.007 var(--seed-neutral-warm-h));
+  --base-500: oklch(0.560 0.007 var(--seed-neutral-warm-h));
+  --base-600: oklch(var(--seed-neutral-warm-l) var(--seed-neutral-warm-c) var(--seed-neutral-warm-h));
+  --base-650: oklch(0.460 0.012 var(--seed-neutral-cool-h));
+  --base-700: oklch(var(--seed-neutral-cool-l) var(--seed-neutral-cool-c) var(--seed-neutral-cool-h));
+  --base-800: oklch(0.340 0.014 var(--seed-neutral-cool-h));
+  --base-900: oklch(0.230 0.013 var(--seed-neutral-cool-h));
+  --base-950: oklch(0.100 0.010 var(--seed-neutral-cool-h));
+  --white: #fff;
+  --black: #000;
+
+  /* ── Glows ───────────────────────────────────────────── */
+
+  --glow-interactive-sm: 0 0 12px color-mix(in oklch, var(--seed-brand) 20%, transparent);
+  --glow-focus: 0 0 0 2px color-mix(in oklch, var(--seed-brand) 50%, transparent),
+                0 0 16px color-mix(in oklch, var(--seed-brand) 15%, transparent);
+  --color-range-thumb-glow: color-mix(in oklch, var(--seed-brand) 25%, transparent);
+
+  /* ── Border width ────────────────────────────────────── */
+
+  --border-width: 1px;
+  --border-width-active: 2px;
+
+  /* ── Scale ───────────────────────────────────────────── */
+
+  /* Tactile press, applied on :active via .engage. Hover never grows a
+     control: state is carried by ring and fill, and by the rail in the nav. */
+  --scale-press: 0.98;
+
+  /* ── Border radius ───────────────────────────────────────
+     Deliberately tight. This is an instrument: sharp corners read as
+     trustworthy, pills as a consumer app. Control (sm), container (md),
+     large surface (lg). */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* ── Opacity ─────────────────────────────────────────── */
+
+  --opacity-1: 0.03;
+  --opacity-2: 0.055;
+  --opacity-3: 0.1;
+  --opacity-4: 0.18;
+  --opacity-5: 0.33;
+  --opacity-6: 0.6;
+
+  /* ── Data-layer canvas alpha ─────────────────────────────
+     Read by the canvas plots through getComputedStyle. Two axes that
+     multiply: FRAME is how live the data is, EMPHASIS is whether a mark
+     is the signal or the context behind it. */
+
+  --data-frame-fresh:   1;
+  --data-frame-loading: 0.55;
+
+  --data-alpha-signal:  1;    /* the mark the reader came for */
+  --data-alpha-context: 0.2;  /* marks pushed back while another is isolated */
+
+  /* ── Timing: phi x 160ms ─────────────────────────────── */
+
+  --t-instant: 61ms;
+  --t-fast: 99ms;
+  --t-base: 160ms;
+  --t-ease: 259ms;
+  --t-slow: 419ms;
+  --t-drift: 678ms;
+
+  /* Hover-intent gate: a control defers its whole hover transition by
+     this delay, so a fast sweep across a row does not trip each one. */
+  --t-hover-intent: 100ms;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.7, 0, 0.3, 1);
+  --ease-move: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ── Shadows ─────────────────────────────────────────────
+     Two layers from md up: contact (sharp, close) plus ambient (soft,
+     wide). At sm's 1px offset the two occupy the same band, so sm is one. */
+
+  --shadow-tint: oklch(0.05 calc(var(--seed-neutral-cool-c) * 0.5) var(--seed-neutral-cool-h));
+  --shadow-sm: 0 1px 2px color-mix(in srgb, var(--shadow-tint) 15%, transparent);
+  --shadow-md: 0 1px 3px color-mix(in srgb, var(--shadow-tint) 20%, transparent),
+               0 1px 1px color-mix(in srgb, var(--shadow-tint) 10%, transparent);
+  --shadow-lg: 0 4px 12px color-mix(in srgb, var(--shadow-tint) 25%, transparent),
+               0 1px 3px  color-mix(in srgb, var(--shadow-tint) 12%, transparent);
+
+  /* ── Control heights ─────────────────────────────────────
+     One source of truth: inputs, buttons and segmented controls compose
+     .control and read --control-h, so adjacent controls conform. */
+  --control-h-sm: 2rem;
+  --control-h-md: 2.5rem;
+
+  /* ── Container max-widths ────────────────────────────── */
+
+  --container-content: 1200px;
+  --container-table: 1440px;
+  /* A reading measure for the prose that introduces a page. */
+  --container-prose: 68ch;
+
+  /* ── Z-index ─────────────────────────────────────────── */
+
+  --z-index-sticky: 10;
+  --z-index-dropdown: 20;
+  --z-index-overlay: 30;
+  --z-index-popover: 50;
+  --z-index-modal: 70;
+  --z-index-toast: 75;
+  /* The top of the scale: a tooltip labels whatever is frontmost. */
+  --z-index-tooltip: 90;
+
+  /* ── Component values ────────────────────────────────── */
+
+  --range-thumb-size: 14px;
+  --scrollbar-size: 12px;
+  --nav-indicator-width: 3px;
+  --blur-glass: 20px;
+  --icon-size: 18px;
+  /* The swatch beside a legend entry or a tooltip row. */
+  --swatch-size: 0.625rem;
+
+  /* ═══════════════════════════════════════════════════════
+     PALETTE RAMPS
+     ═══════════════════════════════════════════════════════ */
+
+  /* ── Seeds ───────────────────────────────────────────── */
+  --seed-brand:         #4177B1;
+  --seed-brand-dark:    #2B3C61;
+  --seed-secondary:     #75B1C5;
+  --seed-warning:       #F5C47E;
+  --seed-danger-subtle: #F5B9B9;
+  /* The two neutrals are given as OKLCH numbers and not as colours: a
+     near-gray's hue is the one channel a browser may drop when it
+     converts a colour, and a hue written as a number is never converted. */
+  --seed-neutral-warm-l: 0.483961;
+  --seed-neutral-warm-c: 0.00774183;
+  --seed-neutral-warm-h: 17.4442;
+  --seed-neutral-cool-l: 0.440171;
+  --seed-neutral-cool-c: 0.0166732;
+  --seed-neutral-cool-h: 258.431;
+  --seed-paper:         #F1F1F1;
+
+  /* ── Brand ramp ──────────────────────────────────────── */
+  --brand-50:  oklch(from var(--seed-brand)      0.97 0.02 h);
+  --brand-100: oklch(from var(--seed-brand)      0.93 0.04 h);
+  --brand-200: oklch(from var(--seed-brand)      0.86 0.07 h);
+  --brand-300: oklch(from var(--seed-brand)      0.77 0.10 h);
+  --brand-400: oklch(from var(--seed-brand)      0.69 0.12 h);
+  --brand-500: oklch(from var(--seed-brand)      0.62 0.13 h);
+  --brand-600: var(--seed-brand);
+  --brand-700: oklch(from var(--seed-brand)      0.48 0.12 h);
+  --brand-800: oklch(from var(--seed-brand)      0.42 0.10 h);
+  --brand-900: var(--seed-brand-dark);
+  --brand-950: oklch(from var(--seed-brand-dark) 0.22 0.07 h);
+
+  /* ── Secondary ramp: the data hue ────────────────────── */
+  --secondary-42:  oklch(from var(--seed-secondary) 0.42 0.13  h);
+  --secondary-50:  oklch(from var(--seed-secondary) 0.50 0.14  h);
+  --secondary-58:  oklch(from var(--seed-secondary) 0.58 0.13  h);
+  --secondary-68:  oklch(from var(--seed-secondary) 0.68 0.12  h);
+  --secondary-80:  oklch(from var(--seed-secondary) 0.80 0.075 h);
+  --secondary-54d: oklch(from var(--seed-secondary) 0.54 0.06  h);
+  --secondary-65d: oklch(from var(--seed-secondary) 0.65 0.05  h);
+
+  /* ── Warning ramp ────────────────────────────────────── */
+  --warning-58:  oklch(from var(--seed-warning) 0.58 0.15  h);
+  --warning-80:  oklch(from var(--seed-warning) 0.80 0.15  h);
+  --warning-75b: oklch(from var(--seed-warning) 0.75 0.08  h);
+  --warning-54b: oklch(from var(--seed-warning) 0.54 0.08  h);
+  --warning-22w: oklch(from var(--seed-warning) 0.22 0.025 h);
+  --warning-95w: oklch(from var(--seed-warning) 0.95 0.025 h);
+
+  /* ── Red: danger (hue 25) ────────────────────────────── */
+  --red-55:  oklch(0.55 0.20 25);
+  --red-65:  oklch(0.65 0.20 25);
+  --red-75b: oklch(0.75 0.10 25);
+  --red-35b: oklch(0.35 0.10 25);
+
+  /* ── Green: success (hue 145) ────────────────────────── */
+  --green-55: oklch(0.55 0.17 145);
+  --green-64: oklch(0.64 0.17 145);
+
+  --space-inline: var(--space-4);
+
+  /* Neutral shimmer for skeletons. Resolves to the theme's surfaces at
+     use-time, so it needs no dark variant. */
+  --sk-shimmer-color: var(--color-surface-sunken);
+  --sk-shimmer-highlight: var(--color-surface-raised);
+  --sk-shimmer-radius: var(--radius-sm);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Intent aliases: light mode (default)
+   ══════════════════════════════════════════════════════════════ */
+
+:root {
+  color-scheme: light;
+
+  /* ── Surfaces ────────────────────────────────────────────
+     --color-surface paints the paper seed literally: it covers the
+     largest area. Sunken sits a half-step inset; raised and elevated
+     lift toward white. */
+  --color-surface-sunken:   var(--base-200);
+  --color-surface:          var(--seed-paper);
+  --color-surface-raised:   var(--base-50);
+  --color-surface-elevated: var(--white);
+  --color-surface-frosted:  color-mix(in srgb, var(--color-surface-raised) 70%, transparent);
+  /* Brand wash for transient interaction: table row hover. */
+  --color-surface-interactive: color-mix(in srgb, var(--color-interactive) 10%, transparent);
+
+  /* ── Text ────────────────────────────────────────────── */
+  --color-text:         var(--base-950);
+  --color-text-muted:   var(--base-600);
+  --color-text-faint:   var(--base-400);
+  --color-text-inverse: var(--white);
+
+  /* ── Borders ─────────────────────────────────────────────
+     A border is a seam, not a mark. Derived from --color-text mixed
+     toward transparent, so one declaration covers both themes and every
+     surface a seam can sit on. */
+  --color-border-subtle: color-mix(in oklch, var(--color-text)  7%, transparent);
+  --color-border:        color-mix(in oklch, var(--color-text) 14%, transparent);
+  --color-border-strong: color-mix(in oklch, var(--color-text) 28%, transparent);
+  --color-divider:       var(--color-border-subtle);
+
+  /* ── Controls and selection ──────────────────────────── */
+  --color-control:   var(--base-500);
+  --color-selection: var(--base-300);
+
+  /* ── Interactive ─────────────────────────────────────── */
+  --color-interactive:       var(--seed-brand);
+  --color-interactive-hover: var(--brand-700);
+  --color-interactive-dim:   var(--brand-400);
+
+  /* ── Data ────────────────────────────────────────────────
+     Derived at L 0.50 in light mode and L 0.68 in dark: a filled data
+     area has to be darker than a light canvas and lighter than a dark
+     one, and no single value does both. */
+  --color-data:       var(--secondary-50);
+  --color-data-hover: var(--secondary-58);
+  --color-data-dim:   var(--secondary-65d);
+  /* An achromatic reference layer that has to recede behind the data. */
+  --color-data-ghost: var(--base-600);
+
+  /* ── Annotation marks: strict greyscale ──────────────── */
+  --color-feature-primary:   var(--base-950);
+  --color-feature-secondary: var(--base-600);
+
+  /* ── Glass canopy ────────────────────────────────────── */
+  --color-canopy: color-mix(in srgb, var(--color-surface-sunken) 60%, transparent);
+
+  --filter-glow-interactive: drop-shadow(0 0 8px color-mix(in srgb, var(--color-interactive) 30%, transparent));
+
+  /* ── Status ──────────────────────────────────────────── */
+  --color-warning:        var(--seed-warning);
+  --color-warning-hover:  var(--warning-58);
+  --color-warning-border: var(--warning-75b);
+  --color-warning-subtle: var(--warning-95w);
+
+  --color-secondary: var(--seed-secondary);
+
+  --color-danger:        var(--red-55);
+  --color-danger-border: var(--red-75b);
+  --color-danger-subtle: var(--seed-danger-subtle);
+
+  --color-success: var(--green-55);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Dark mode: intent alias remaps only
+   ══════════════════════════════════════════════════════════════ */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Dark surfaces take the cool neutral's hue as a subtle tint while L
+     and C are forced into a canvas-appropriate progression. */
+  --color-surface-sunken:   oklch(0.10 0.010 var(--seed-neutral-cool-h));
+  --color-surface:          oklch(0.18 0.012 var(--seed-neutral-cool-h));
+  --color-surface-raised:   oklch(0.26 0.014 var(--seed-neutral-cool-h));
+  --color-surface-elevated: oklch(0.36 0.016 var(--seed-neutral-cool-h));
+  --color-surface-frosted:  color-mix(in srgb, var(--color-surface-raised) 40%, transparent);
+
+  --color-text:         var(--base-100);
+  --color-text-muted:   var(--base-300);
+  --color-text-faint:   var(--base-600);
+  --color-text-inverse: var(--base-950);
+
+  --color-control:   var(--base-500);
+  --color-selection: var(--base-700);
+
+  /* The brand seed sits too close to a dark canvas to carry a primary
+     control, so interactive pulls from the lighter ramp stops. */
+  --color-interactive:       var(--brand-400);
+  --color-interactive-hover: var(--brand-300);
+  --color-interactive-dim:   var(--seed-brand);
+
+  --color-data:       var(--secondary-68);
+  --color-data-hover: var(--secondary-80);
+  --color-data-dim:   var(--secondary-54d);
+  --color-data-ghost: var(--base-700);
+
+  --color-feature-primary:   var(--base-100);
+  --color-feature-secondary: var(--base-400);
+
+  --color-canopy: color-mix(in srgb, var(--color-surface-sunken) 72%, transparent);
+
+  --color-warning:        var(--seed-warning);
+  --color-warning-hover:  var(--warning-80);
+  --color-warning-border: var(--warning-54b);
+  --color-warning-subtle: var(--warning-22w);
+
+  --color-danger:        var(--red-65);
+  --color-danger-border: var(--red-35b);
+  --color-danger-subtle: oklch(from var(--seed-danger-subtle) 0.20 c h);
+
+  --color-success: var(--green-64);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   DATA PALETTES
+
+   Every colour a plot encodes data with. Each does one job, and the
+   canvas reads them through lib/plot/tokens.ts so a theme change
+   relights every plot.
+
+   The values were chosen with the dataviz palette validator against the
+   surface a plot actually sits on (--color-surface-raised: #fafafa
+   light, #20242b dark), not picked by eye. Dark mode is its own set of
+   steps from the same hues, not an inversion.
+   ══════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Sequential: magnitude, one hue ──────────────────────
+     Six stops on the data hue, near-zero receding toward the surface
+     and more reading darker. Expression heatmap, histone QC bars. */
+  --viz-seq-0: oklch(from var(--seed-secondary) 0.955 0.012 h);
+  --viz-seq-1: oklch(from var(--seed-secondary) 0.860 0.050 h);
+  --viz-seq-2: oklch(from var(--seed-secondary) 0.720 0.095 h);
+  --viz-seq-3: oklch(from var(--seed-secondary) 0.560 0.125 h);
+  --viz-seq-4: oklch(from var(--seed-secondary) 0.400 0.115 h);
+  --viz-seq-5: oklch(from var(--seed-secondary) 0.260 0.080 h);
+
+  /* ── Diverging: polarity, two hues and a neutral middle ──
+     The arms are mirrors: the same L and C at every step, only the hue
+     differs (255 down, 25 up), so neither pole reads stronger. The
+     midpoint is a gray one step off the surface: zero has to read as
+     nothing, yet still show as a cell. Tissue correlation, DMR direction. */
+  --viz-div-neg-2: oklch(0.44 0.21 255);
+  --viz-div-neg-1: oklch(0.70 0.16 255);
+  --viz-div-zero:  oklch(0.935 0.003 258);
+  --viz-div-pos-1: oklch(0.70 0.16 25);
+  --viz-div-pos-2: oklch(0.44 0.21 25);
+
+  /* ── Chromatin states: hue is the category, lightness the state ──
+     Thirteen states are more than hue can carry (eight is the ceiling),
+     so the encoding is composite. Six hue families name the functional
+     category; inside a family the states step in lightness.
+
+     Validated on #fafafa: the six family hues pass the categorical gate
+     in stack order (worst adjacent CVD dE 13.1, normal-vision 20.5);
+     each family passes the ordinal gate (monotone L, gaps >= 0.06, light
+     end >= 2:1); every family boundary that touches in a stack clears
+     CVD dE 8 and normal-vision 15. Four fills sit under 3:1 against the
+     surface, which is why every state plot ships a legend, a tooltip
+     that names the state, and a table view. */
+  --viz-state-1:  #ac011a; /* TssA         promoter, strongest */
+  --viz-state-2:  #f3958d; /* TssWk        promoter, weakest */
+  --viz-state-3:  #d72630; /* TssAFlnk1 */
+  --viz-state-4:  #eb6761; /* TssAFlnk2 */
+  --viz-state-5:  #976909; /* EnhA         enhancer, strongest */
+  --viz-state-6:  #e8a418; /* EnhWk        enhancer, weakest */
+  --viz-state-7:  #c48a11; /* EnhPd */
+  --viz-state-8:  #d43b86; /* TssEnhBiv    bivalent */
+  --viz-state-9:  #1162b9; /* ReprP        repressive, strongest */
+  --viz-state-10: #639be1; /* Repr */
+  --viz-state-11: #23aa8a; /* ZNF/Rpts */
+  --viz-state-12: #6b51db; /* Het */
+  --viz-state-13: #dcdee1; /* Quies        neutral: reads as nothing */
+
+  /* ── Annotation overlays in the locus browser ────────── */
+  --viz-enhancer: var(--color-feature-primary);
+  --viz-gene:     var(--color-feature-primary);
+}
+
+:root[data-theme="dark"] {
+  /* The ramp flips its anchor: near-zero recedes into the dark surface
+     and more reads lighter. */
+  --viz-seq-0: oklch(from var(--seed-secondary) 0.300 0.020 h);
+  --viz-seq-1: oklch(from var(--seed-secondary) 0.400 0.065 h);
+  --viz-seq-2: oklch(from var(--seed-secondary) 0.520 0.105 h);
+  --viz-seq-3: oklch(from var(--seed-secondary) 0.660 0.125 h);
+  --viz-seq-4: oklch(from var(--seed-secondary) 0.800 0.105 h);
+  --viz-seq-5: oklch(from var(--seed-secondary) 0.930 0.050 h);
+
+  --viz-div-neg-2: oklch(0.78 0.19 255);
+  --viz-div-neg-1: oklch(0.56 0.18 255);
+  --viz-div-zero:  oklch(0.335 0.012 258);
+  --viz-div-pos-1: oklch(0.56 0.18 25);
+  --viz-div-pos-2: oklch(0.78 0.19 25);
+
+  /* Validated on #20242b the same way: the family hues pass the
+     categorical gate (worst adjacent CVD dE 12.3, normal-vision 19.4),
+     each family passes the ordinal gate, every touching boundary clears
+     both floors. */
+  --viz-state-1:  #f97770;
+  --viz-state-2:  #9a3130;
+  --viz-state-3:  #e9504d;
+  --viz-state-4:  #ca3134;
+  --viz-state-5:  #cd9200;
+  --viz-state-6:  #906606;
+  --viz-state-7:  #ae7c06;
+  --viz-state-8:  #e14e8c;
+  --viz-state-9:  #5ca1f3;
+  --viz-state-10: #176ec8;
+  --viz-state-11: #20a688;
+  --viz-state-12: #9786ee;
+  --viz-state-13: #393d44;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Element defaults
+   ══════════════════════════════════════════════════════════════ */
+
+body {
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  text-rendering: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--color-surface);
+  color: var(--color-text);
+  height: 100dvh;
+  /* The app is a fixed-viewport shell whose scrollers are its own panes. */
+  overflow: hidden;
+  font-size: var(--text-body);
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+h1, h2, h3 {
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tighter);
+}
+
+h1 { font-size: var(--text-title); }
+h2 { font-size: var(--text-heading); }
+h3 { font-size: var(--text-body-lg); }
+h4 { font-size: var(--text-body); }
+
+/* Marund ships one upright cut. Emphasis in the advisor's prose still
+   has to show, so these two alone may slant the upright. */
+em, i {
+  font-style: italic;
+  font-synthesis: style;
+}
+
+select,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+textarea {
+  font: inherit;
+  color: inherit;
+  appearance: none;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--glow-focus);
+}
+
+::selection {
+  background-color: var(--color-selection);
+}
+
+/* Themed thin scrollbars for the app's own scroll panes. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}

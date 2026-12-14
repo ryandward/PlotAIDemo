@@ -1,0 +1,1117 @@
+/* ═══════════════════════════════════════════════════════════════
+   BLOCKS: component-scoped visual styles.
+
+   Background, colour, border, radius, shadow, font, transition, cursor.
+   Layout lives in compositions.css; state driven by a data-attribute or
+   an ARIA attribute lives in exceptions.css. Every value is a token.
+
+   The shell, the controls and the table are ported from GenomeHub
+   (packages/client/src/styles/blocks.css). The plot, the advisor and
+   the locus browser are this app's own, written in the same grammar.
+   ═══════════════════════════════════════════════════════════════ */
+
+
+/* ── Sidebar: the left-docked nav panel ───────────────────────── */
+
+.nav-sidebar {
+  width: var(--app-sidebar-width);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background-color: var(--color-surface-raised);
+  border-right: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-block);
+  /* A panel gap, not a page-region gap: brand, nav and footer are
+     already separated by the hairline each seam draws. */
+  --stack-gap: var(--space-pane);
+}
+
+.nav-sidebar nav {
+  --stack-gap: var(--space-tight);
+  padding-block: var(--space-tight);
+  flex: 1;
+}
+
+/* ── App nav link: the instrument rail ───────────────────────────
+   A nav row is navigation, not a call to action, so it never scales.
+   State is carried by contrast and a neutral wash, with one brand
+   accent:
+
+     hover / focus  →  neutral wash + brighter text          transient
+     aria-current   →  neutral wash + full-contrast text
+                       + a single brand rail                 persistent
+
+   Wash and text share one transition and one --engage-delay, so they
+   bloom as a single motion. */
+.app-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-element);
+  padding: var(--space-element);
+  margin-inline: var(--space-tight);
+  font-size: var(--text-sidebar);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast) var(--ease-out) var(--engage-delay, 0ms),
+    color var(--t-fast) var(--ease-out) var(--engage-delay, 0ms),
+    box-shadow var(--t-base) var(--ease-out) var(--engage-delay, 0ms);
+}
+
+.app-nav-link > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+}
+
+/* The accent rail: a brand tick at the leading edge that grows from a
+   short stub. It never re-declares transition, so it stays locked to
+   the row's gate. */
+.app-nav-link::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 50%;
+  width: var(--nav-indicator-width);
+  height: 60%;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-interactive);
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.3);
+  transform-origin: center;
+  pointer-events: none;
+  transition:
+    opacity var(--t-base) var(--ease-out) var(--engage-delay, 0ms),
+    transform var(--t-base) var(--ease-out) var(--engage-delay, 0ms);
+}
+
+.app-nav-link:hover {
+  --engage-delay: var(--t-hover-intent);
+}
+
+.app-nav-link:hover,
+.app-nav-link:focus-visible {
+  color: var(--color-text);
+  /* A foreground tint at low alpha is the one neutral wash that reads
+     in both themes. */
+  background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.app-nav-link:focus-visible {
+  --engage-delay: 0ms;
+  box-shadow: 0 0 0 var(--border-width-active) var(--color-interactive);
+  outline: none;
+}
+
+/* ── Sidebar brand ───────────────────────────────────── */
+
+.sidebar-brand {
+  font-family: var(--font-sans);
+  font-size: var(--text-display);
+  letter-spacing: var(--tracking-tighter);
+  line-height: var(--leading-none);
+  color: var(--color-interactive);
+  filter: var(--filter-glow-interactive);
+  padding-left: var(--space-element);
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding-block: var(--space-tight) var(--space-element);
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.sidebar-footer {
+  flex-shrink: 0;
+  padding-block-start: var(--space-element);
+  border-top: var(--border-width) solid var(--color-divider);
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+}
+
+/* On a narrow screen the sidebar lies down: a strip across the top with
+   the views in a row that scrolls sideways. */
+@media (max-width: 48rem) {
+  .nav-sidebar {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-bottom: var(--border-width) solid var(--color-border);
+    padding: var(--space-element);
+    --stack-gap: var(--space-element);
+  }
+  .nav-sidebar nav {
+    flex-direction: row;
+    padding-block: 0;
+  }
+  .sidebar-header,
+  .sidebar-footer {
+    border: none;
+    padding-block: 0;
+  }
+  .sidebar-brand {
+    font-size: var(--text-heading);
+  }
+  .app-nav-link::before {
+    display: none;
+  }
+}
+
+/* ── Status dot ──────────────────────────────────────── */
+
+.status-dot {
+  width: var(--space-element);
+  height: var(--space-element);
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-text-faint);
+}
+
+
+/* ── Page header ─────────────────────────────────────── */
+
+.page-title {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-tighter);
+  line-height: var(--leading-tight);
+  color: var(--color-text);
+}
+
+.page-lede {
+  font-size: var(--text-body-lg);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+
+/* ── Stat: a figure and what it counts ───────────────────
+   Proportional figures on purpose: tabular digits make a standalone
+   number look loose at this size. */
+
+.stat__value {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-tighter);
+  line-height: var(--leading-none);
+  color: var(--color-text);
+}
+
+.stat__label {
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+}
+
+
+/* ── Sigil control ───────────────────────────────────── */
+
+.sigil {
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-widest);
+  transition: color var(--t-fast), background var(--t-fast), border-color var(--t-fast);
+}
+
+.sigil:hover {
+  color: var(--color-interactive);
+  background: color-mix(in srgb, var(--color-interactive) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-interactive) 30%, transparent);
+}
+
+.sigil:active {
+  transform: scale(0.95);
+}
+
+/* The compact sigil, for chips that carry a name. */
+.sigil-sm {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+
+/* ── Segmented control ───────────────────────────────────
+   N options sharing one outer border. The first and last options take
+   the corner radius, so the group reads as one control without
+   overflow:hidden clipping the press transition. */
+
+.segmented-control {
+  background: var(--color-surface-raised);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.segmented-control__option {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-normal);
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+
+.segmented-control__option:not(:last-child) {
+  border-right: var(--border-width) solid var(--color-border);
+}
+.segmented-control__option:first-child {
+  border-top-left-radius: calc(var(--radius-sm) - var(--border-width));
+  border-bottom-left-radius: calc(var(--radius-sm) - var(--border-width));
+}
+.segmented-control__option:last-child {
+  border-top-right-radius: calc(var(--radius-sm) - var(--border-width));
+  border-bottom-right-radius: calc(var(--radius-sm) - var(--border-width));
+}
+
+
+/* ── Input ───────────────────────────────────────────────
+   Text inputs, textareas and the native select. Height comes from
+   composing .control; surfaces vary by [data-variant] in exceptions. */
+
+.input {
+  border: var(--border-width) solid var(--color-border);
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+  outline: none;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  background-color: var(--color-surface-sunken);
+  padding-block: var(--input-pad-block, var(--space-element));
+  padding-inline: var(--input-pad-inline, calc(var(--spacing) * 1.5));
+  transition:
+    border-color var(--t-fast) var(--ease-out),
+    box-shadow var(--t-base) var(--ease-out);
+}
+
+.input:focus {
+  border-color: var(--color-interactive);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-interactive) 15%, transparent),
+    var(--glow-interactive-sm);
+}
+
+/* The native select wearing the input's skin, with its own chevron. */
+.select {
+  cursor: pointer;
+  padding-inline-end: calc(var(--space-block) * 2);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-size: 5px 5px, 5px 5px;
+  background-position: right calc(var(--space-block) + 5px) center, right var(--space-block) center;
+  background-repeat: no-repeat;
+}
+
+
+/* ── Button ──────────────────────────────────────────────
+   The base carries layout, type and one transition list. The look of
+   each variant is a .button[data-variant] exception that supplies
+   --button-bg, --button-fg and --button-intent; state is the ring. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-tight);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-normal);
+  text-decoration: none;
+  white-space: nowrap;
+  backface-visibility: hidden;
+  /* --engage-delay (0 at rest) is the hover-intent gate, shared by every
+     animated property so fill and ring move as one. */
+  transition:
+    background var(--t-fast) var(--ease-out) var(--engage-delay, 0ms),
+    color var(--t-fast) var(--ease-out) var(--engage-delay, 0ms),
+    border-color var(--t-fast) var(--ease-out) var(--engage-delay, 0ms),
+    box-shadow var(--t-base) var(--ease-out) var(--engage-delay, 0ms);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: var(--opacity-5);
+}
+
+.button > svg {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
+.button:hover:not(:disabled) {
+  --engage-delay: var(--t-hover-intent);
+}
+
+/* One continuous ring shared by hover, press and keyboard focus, in the
+   variant's own colour. No lightness shift: on a saturated fill that
+   reads as a different colour, not a state. */
+.button:hover:not(:disabled),
+.button:active:not(:disabled),
+.button:focus-visible:not(:disabled) {
+  box-shadow: 0 0 0 var(--border-width-active) var(--button-intent);
+}
+
+.button:focus-visible:not(:disabled),
+.button:active:not(:disabled) {
+  --engage-delay: 0ms;
+  outline: none;
+}
+
+.button--xs {
+  padding-block: var(--space-tight);
+  padding-inline: var(--space-element);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-fine);
+}
+.button--sm {
+  padding-block: var(--space-tight);
+  padding-inline: calc(var(--spacing) * 1.5);
+  border-radius: var(--radius-sm);
+}
+.button--md {
+  padding-block: var(--space-element);
+  padding-inline: var(--space-block);
+  border-radius: var(--radius-sm);
+}
+/* Icon-only: square, equal padding. line-height:1 keeps a single glyph
+   on the vertical centre. */
+.button--icon {
+  padding: 0;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-sm);
+  line-height: 1;
+  flex-shrink: 0;
+}
+.button--icon > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+
+/* ── Card ────────────────────────────────────────────────
+   A raised surface. Compose with .stack or .cluster for the interior. */
+
+.card {
+  background-color: var(--color-surface-raised);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-block);
+}
+
+
+/* ── Data table ──────────────────────────────────────── */
+
+.data-table {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-body);
+}
+
+.data-table tr {
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.data-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.data-table thead {
+  background: var(--color-surface-raised);
+}
+
+/* Case and tracking carry the header: with one sans cut it would
+   otherwise read as a body cell. */
+.data-table th {
+  font-weight: var(--weight-medium);
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-overline);
+  white-space: nowrap;
+}
+
+.data-table td {
+  color: var(--color-text);
+  vertical-align: top;
+}
+
+.data-table__sort {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition: color var(--t-fast) var(--ease-out);
+}
+
+.data-table__sort:hover {
+  color: var(--color-text);
+}
+
+.data-table__sort > svg {
+  width: 0.875em;
+  height: 0.875em;
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out), transform var(--t-base) var(--ease-move);
+}
+
+.tbl-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-action {
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease-out);
+}
+
+.row-action:hover,
+.row-action:focus-visible {
+  background-color: var(--color-surface-interactive);
+}
+
+
+/* ── Dropdown and menu item ──────────────────────────── */
+
+.dropdown {
+  background: var(--color-surface-elevated);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+.menu-item {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-body);
+  color: var(--color-text);
+  transition: background-color var(--t-fast) var(--ease-out);
+}
+
+.menu-item:hover {
+  background: var(--color-surface-interactive);
+}
+
+.menu-item__meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+
+/* ── Tooltip ─────────────────────────────────────────── */
+
+.tooltip-content {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-element) calc(var(--spacing) * 1.5);
+  font-family: var(--font-sans);
+  font-size: var(--text-fine);
+  line-height: var(--leading-normal);
+  z-index: var(--z-index-tooltip);
+}
+
+/* The plot tooltip: the value leads and the label follows, because here
+   the reader already has the series and wants the number. */
+.plot-tooltip {
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease-out);
+  will-change: transform;
+}
+
+.plot-tooltip__title {
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+
+.plot-tooltip__key {
+  color: var(--color-text-muted);
+}
+
+.plot-tooltip__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.plot-tooltip__note {
+  color: var(--color-text-muted);
+}
+
+/* A tooltip without rows or without a note should not keep their gap. */
+.plot-tooltip__rows:empty,
+.plot-tooltip__note:empty {
+  display: none;
+}
+
+
+/* ── Plot card ───────────────────────────────────────── */
+
+.plot-card__title {
+  font-size: var(--text-body-lg);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
+}
+
+.plot-card__subtitle {
+  font-size: var(--text-body);
+  color: var(--color-text-muted);
+}
+
+.plot-card__foot {
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+}
+
+.plot__canvas {
+  cursor: crosshair;
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.plot__canvas:focus-visible {
+  box-shadow: var(--glow-focus);
+}
+
+.plot__sticky {
+  background: var(--color-surface-raised);
+}
+
+.matrix-header__label {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+  transition: color var(--t-fast) var(--ease-out);
+}
+
+/* While a query is in flight the plot holds its last frame, dimmed.
+   No skeleton and no jump: the frame is still the best answer on screen. */
+.plot {
+  transition: opacity var(--t-ease) var(--ease-out);
+}
+
+
+/* ── Legend ──────────────────────────────────────────── */
+
+.legend__item {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid transparent;
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+  transition:
+    color var(--t-fast) var(--ease-out),
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    opacity var(--t-fast) var(--ease-out);
+}
+
+.legend__item:hover {
+  color: var(--color-text);
+  background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.legend__label {
+  font-size: var(--text-fine);
+  color: var(--color-text-faint);
+}
+
+/* A swatch mirrors the mark it keys: a filled square for a bar or a
+   segment. Its colour arrives through --swatch, set by a data-attribute
+   in exceptions.css. */
+.swatch {
+  border-radius: 2px;
+  background: var(--swatch, var(--color-data));
+}
+
+.scale-legend {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.scale-legend__bar {
+  border-radius: var(--radius-sm);
+}
+
+
+/* ── Field ───────────────────────────────────────────── */
+
+.field__label {
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+}
+
+.field__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.field__hint {
+  font-size: var(--text-fine);
+  color: var(--color-text-faint);
+}
+
+/* ── Range ───────────────────────────────────────────────
+   The native input, restyled: a hairline groove and a round thumb with
+   a ring in the surface colour, as on GenomeHub's filter sliders. */
+
+.range {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+  accent-color: var(--color-interactive);
+}
+
+.range::-webkit-slider-runnable-track {
+  height: var(--border-width-active);
+  border-radius: var(--radius-sm);
+  background: var(--color-border-strong);
+}
+
+.range::-moz-range-track {
+  height: var(--border-width-active);
+  border-radius: var(--radius-sm);
+  background: var(--color-border-strong);
+}
+
+.range::-moz-range-progress {
+  height: var(--border-width-active);
+  border-radius: var(--radius-sm);
+  background: var(--color-interactive);
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--range-thumb-size);
+  height: var(--range-thumb-size);
+  margin-top: calc((var(--range-thumb-size) - var(--border-width-active)) / -2);
+  border-radius: 50%;
+  background: var(--color-interactive);
+  border: 2px solid var(--color-surface-raised);
+  transition: transform var(--t-fast) var(--ease-move), box-shadow var(--t-fast) var(--ease-move);
+}
+
+.range::-moz-range-thumb {
+  width: var(--range-thumb-size);
+  height: var(--range-thumb-size);
+  border-radius: 50%;
+  background: var(--color-interactive);
+  border: 2px solid var(--color-surface-raised);
+  transition: transform var(--t-fast) var(--ease-move), box-shadow var(--t-fast) var(--ease-move);
+}
+
+.range:hover::-webkit-slider-thumb,
+.range:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 3px var(--color-range-thumb-glow);
+}
+
+.range:hover::-moz-range-thumb,
+.range:focus-visible::-moz-range-thumb {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 3px var(--color-range-thumb-glow);
+}
+
+.range:focus-visible {
+  box-shadow: none;
+}
+
+
+/* ── Selection bar ───────────────────────────────────── */
+
+.selection-bar {
+  font-size: var(--text-body);
+  color: var(--color-text-muted);
+  border-top: var(--border-width) solid var(--color-divider);
+  padding-top: var(--space-element);
+}
+
+.selection-bar__name {
+  font-family: var(--font-mono);
+  color: var(--color-text);
+}
+
+.selection-bar__hint {
+  font-size: var(--text-fine);
+  color: var(--color-text-faint);
+}
+
+.selection-bar__fact {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+
+/* ── Text roles ──────────────────────────────────────── */
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-title {
+  font-size: var(--text-body-lg);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
+}
+
+.caption {
+  font-size: var(--text-fine);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+  max-width: var(--container-prose);
+}
+
+.code-block {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  line-height: var(--leading-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+}
+
+.text-link {
+  color: var(--color-interactive);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-interactive) 40%, transparent);
+  text-underline-offset: 2px;
+  transition: color var(--t-fast) var(--ease-out);
+}
+
+.text-link:hover {
+  color: var(--color-interactive-hover);
+}
+
+/* A short inline token: a table value, a survey item. */
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-tight);
+  padding: 1px var(--space-element);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  color: var(--color-text);
+}
+
+.chip__count {
+  color: var(--color-text-faint);
+}
+
+
+/* ── Advisor dock ────────────────────────────────────── */
+
+.advisor {
+  background: var(--color-surface-raised);
+  border-left: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.advisor__head {
+  border-bottom: var(--border-width) solid var(--color-divider);
+}
+
+.advisor__title {
+  font-size: var(--text-body-lg);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-text);
+}
+
+.advisor__composer {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.advisor__empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-body);
+  text-align: center;
+  align-items: center;
+}
+
+.advisor__key {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  color: var(--color-text-faint);
+}
+
+.bubble {
+  border-radius: var(--radius-md);
+  font-size: var(--text-body);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.bubble-self {
+  background: color-mix(in srgb, var(--color-interactive) 14%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-interactive) 10%, var(--color-border));
+  white-space: pre-wrap;
+}
+
+/* The advisor's own prose: no bubble, so a long answer reads as text. */
+.prose {
+  font-size: var(--text-body);
+  line-height: var(--leading-normal);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.prose > * + * {
+  margin-block-start: var(--space-element);
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  font-size: var(--text-body-lg);
+  letter-spacing: var(--tracking-tight);
+  margin-block-start: var(--space-block);
+}
+
+.prose ul,
+.prose ol {
+  padding-inline-start: var(--space-block);
+}
+
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+
+.prose code {
+  font-size: var(--text-fine);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+  padding: 1px var(--space-tight);
+}
+
+.prose table {
+  width: 100%;
+  font-size: var(--text-fine);
+}
+
+.prose th,
+.prose td {
+  border: var(--border-width) solid var(--color-border);
+  padding: var(--space-tight) var(--space-element);
+  text-align: left;
+}
+
+.prose th {
+  background: var(--color-surface);
+  font-weight: var(--weight-medium);
+}
+
+.note {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+  padding: var(--space-element) calc(var(--spacing) * 1.5);
+  border-inline-start: var(--border-width-active) solid var(--color-interactive);
+  background: color-mix(in srgb, var(--color-interactive) 6%, transparent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.tool-card {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: var(--text-body);
+  transition: border-color var(--t-base) var(--ease-out);
+}
+
+.tool-card__section {
+  color: var(--color-text-muted);
+}
+
+.tool-card__section + .tool-card__section,
+.tool-card details,
+.tool-card__actions {
+  border-top: var(--border-width) solid var(--color-divider);
+}
+
+.tool-card__title {
+  color: var(--color-text);
+}
+
+.tool-card summary {
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  padding: var(--space-tight) calc(var(--spacing) * 1.5);
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  letter-spacing: var(--tracking-widest);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  transition: color var(--t-fast) var(--ease-out);
+}
+
+.tool-card summary:hover {
+  color: var(--color-text);
+}
+
+.tool-card__status {
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  letter-spacing: var(--tracking-widest);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.thinking {
+  font-size: var(--text-fine);
+  color: var(--color-text-muted);
+}
+
+.thinking__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-interactive);
+  animation: pulse var(--t-drift) var(--ease-in-out) infinite alternate;
+}
+
+.thinking__dot:nth-child(2) { animation-delay: calc(var(--t-drift) / 3); }
+.thinking__dot:nth-child(3) { animation-delay: calc(var(--t-drift) * 2 / 3); }
+
+.advisor__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-element);
+}
+
+/* In the transcript the column labels sit on the tool card's own surface. */
+.advisor__figure .matrix-header {
+  background: transparent;
+}
+
+
+/* ── Floating plot viewer ────────────────────────────── */
+
+.plot-popout {
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--color-border);
+  box-shadow: var(--shadow-lg);
+  background: var(--color-surface-raised);
+}
+
+.plot-popout__titlebar {
+  cursor: grab;
+  user-select: none;
+  border-bottom: var(--border-width) solid var(--color-divider);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.plot-popout__titlebar:active {
+  cursor: grabbing;
+}
+
+.plot-popout__title {
+  font-size: var(--text-body);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* R draws on white whatever the theme, so the frame stays white too. */
+.plot-popout__body {
+  background: var(--white);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.plot-popout__body img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity var(--t-base) var(--ease-out);
+}
+
+.plot-popout__grip {
+  cursor: nwse-resize;
+}
+
+.plot-popout__menu {
+  background: var(--color-surface-elevated);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+
+/* ── Sandbox ─────────────────────────────────────────── */
+
+/* R draws on white whatever the theme, so its frame stays white too. */
+.sandbox__output {
+  background: var(--white);
+  border-left: var(--border-width) solid var(--color-border);
+}
+
+.sandbox__output img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ── Banner ──────────────────────────────────────────── */
+
+.banner {
+  background: var(--color-danger);
+  color: var(--color-text-inverse);
+  font-size: var(--text-body);
+}
+
+
+/* ── Keyframes ───────────────────────────────────────── */
+
+@keyframes pulse {
+  from { opacity: var(--opacity-5); }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s;
+    transition-duration: 0s;
+  }
+}

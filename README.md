@@ -52,6 +52,26 @@ The sanitizer has a test suite (`historySanitizer.test.ts`, 26 tests) covering a
 
 On the first message of a session, context is prepended to the user's message in the history array (not the system prompt). If no prior notes exist: `"Session initialized. No prior data exists."`. If notes exist from a resumed session: the findings are included inline. The system prompt remains static — it defines persona and rules, not runtime state.
 
+## Frontend
+
+The shell is GenomeHub's: a left sidebar with a rail indicator, a scrolling content pane, and the advisor docked on the right. Each view is a hash route (`#/expression`, `#/locus?gene=GFAP`), and only the active one is mounted.
+
+| View | What it plots | Source |
+|------|---------------|--------|
+| Expression | Tissue-specific genes as a heatmap, and tissue-to-tissue correlation | `expression_wide`, `gene_percentiles` |
+| Histones | ChIP-seq QC for the five marks across tissues, with replicate detail | `chip_seq_qc` |
+| Chromatin | Genome share of each ChromHMM state per tissue | `chromatin_states_labeled` |
+| Locus | A pan-and-zoom browser: genes, chromatin states per tissue, super-enhancers, methylation | `chromatin_bed_raw`, `gene_names`, `super_enhancers`, `methylome` |
+| Variants | Human GWAS traits tested for enrichment, filtered by domain | `human_gwas`, `dog_gwas` |
+| Conservation | Expression breadth, tissue-specific methylation, gene clusters by tissue | `gene_categories`, `tsdmr_stats`, `tissue_specific_genes` |
+| Tables | Column profiles, paging and ad hoc SQL over every table | all |
+
+Every plot is a canvas drawn by one toolkit, split the way PathFinder's canvas core is: a plot is a pair of pure functions (`src/plots/*.ts`: layout to geometry, paint one frame), and `src/lib/plot/PlotView.ts` owns everything stateful (devicePixelRatio, the animation loop, springs, hover and focus, pointer and keyboard, the tooltip). Each plot has hover and keyboard readouts and a table view of the same data, and clicking a mark sends it to the advisor.
+
+Styles are CUBE CSS in six cascade layers (`src/styles/`), with the tokens, shell and controls ported from GenomeHub. Colours live only in `tokens.css`; the canvases read them through `src/lib/plot/tokens.ts`, so the light and dark themes cover the plots too. `llms.txt` has the rules.
+
+**Fonts.** Geist Mono is committed under `public/fonts/` with its OFL licence. GenomeHub's sans, Marund, is not: `public/fonts/Marund*` is gitignored because this repo is public. Copy `MarundCorner-500.woff2` there to get it; without the file the app falls back to a metric-matched system sans.
+
 ## R packages
 
 R packages are managed through a single source of truth: `r-packages.txt` (one package per line).

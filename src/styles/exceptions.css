@@ -1,214 +1,287 @@
-/*
- * Exceptions — data-attribute state variations
- *
- * CUBE "E" layer. The highest-priority style layer.
- *
- * This is the ONLY place where data drives visuals.
- * React declares intent via data-attributes.
- * This file maps that intent to visual treatment.
- *
- * Pattern: set --status-color on the container, let
- * the .status-tinted or .status-solid utility consume it.
- * Children inherit via currentColor.
- *
- * Rules:
- *   1. Every selector here targets a [data-*] attribute.
- *   2. Reference intent aliases only. Never raw values.
- *   3. Set properties on the [data-*] CONTAINER.
- *      Let children inherit via currentColor / inherit.
- *   4. No layout properties here (display, grid, flex, gap).
- *      If data changes geometry, that's a StableKit concern.
- *
- * Intent vocabulary:
- *
- *   data-status   — server-driven status (active, inactive, error, pending)
- *   data-state    — UI state (open, closed, loading, expanded)
- *   data-variant  — visual variation (primary, secondary, ghost)
- *   data-priority — urgency level (low, medium, high, critical)
- */
+/* ── Exceptions: state driven by data ────────────────────────────
+   The only layer where a data-attribute or an ARIA attribute changes
+   how something looks. React declares the state; this file maps it to
+   a treatment. No layout here. */
 
-
-/* ═══════════════════════════════════════════
- * Status → --status-color contract
- *
- * Consumed by .status-tinted and .status-solid utilities.
- * The utility decides HOW to render. The exception decides
- * WHICH color based on the data-attribute value.
- * ═══════════════════════════════════════════ */
-
-/* ── Confirmed: computation succeeded ── */
-.badge[data-status="active"] {
-  --status-color: var(--color-success);
-}
-
-/* ── Alarming: something failed ── */
-.badge[data-status="error"] {
-  --status-color: var(--color-danger);
-}
-
-/* ── Waiting: computation in progress ── */
-.badge[data-status="pending"],
-.badge[data-status="computing"] {
-  --status-color: var(--color-warning);
-}
-
-/* ── Dormant: not in play ── */
-.badge[data-status="inactive"] {
-  --status-color: var(--color-text-muted);
-}
-
-
-/* ═══════════════════════════════════════════
- * Button variants
- * ═══════════════════════════════════════════ */
-
-.button[data-variant="secondary"] {
-  background-color: transparent;
+/* ── Active nav row ──────────────────────────────────────
+   The signal is contrast: text steps to full --color-text on a wash one
+   step stronger than hover. The lone brand touch is the leading rail. */
+.app-nav-link[aria-current="page"] {
+  background-color: color-mix(in srgb, var(--color-text) 10%, transparent);
   color: var(--color-text);
-  border-color: var(--color-border);
+}
+.app-nav-link[aria-current="page"]::before {
+  opacity: 1;
+  height: 72%;
+  transform: translateY(-50%) scaleY(1);
+  box-shadow: var(--glow-interactive-sm);
 }
 
-.button[data-variant="secondary"]:hover {
-  background-color: var(--color-surface-sunken);
+/* ── Button variants ─────────────────────────────────────
+   Each variant supplies three tokens the .button block consumes:
+   --button-bg, --button-fg and --button-intent (the ring). Adding a
+   variant means declaring those three, never writing a :hover rule. */
+
+.button[data-variant="primary"] {
+  --button-bg:     var(--color-interactive);
+  --button-fg:     var(--color-text-inverse);
+  --button-intent: var(--color-interactive);
+  background: var(--button-bg);
+  color: var(--button-fg);
 }
 
+/* Command: inline data manipulation. Typography only. */
+.button[data-variant="command"] {
+  --button-bg:     transparent;
+  --button-fg:     var(--color-text-muted);
+  --button-intent: var(--color-interactive);
+  font-family: var(--font-mono);
+  font-size: var(--text-fine);
+  letter-spacing: var(--tracking-widest);
+  text-transform: uppercase;
+  background: var(--button-bg);
+  color: var(--button-fg);
+}
+
+/* A pressed command lights its label and holds the ring: it reads as
+   "on" with no change to geometry. */
+.button[data-variant="command"][aria-pressed="true"] {
+  --button-fg: var(--button-intent);
+  color: var(--button-intent);
+  box-shadow: 0 0 0 var(--border-width-active) var(--button-intent);
+}
+
+/* Ghost: outlined and transparent, for the subordinate action. */
 .button[data-variant="ghost"] {
-  background-color: transparent;
-  color: var(--color-text);
-  border-color: transparent;
+  --button-bg:     transparent;
+  --button-fg:     var(--color-text-muted);
+  --button-intent: var(--color-text-muted);
+  background: var(--button-bg);
+  color: var(--button-fg);
+  border: var(--border-width) solid var(--color-border-strong);
 }
 
-.button[data-variant="ghost"]:hover {
-  background-color: var(--color-surface-sunken);
+/* Component: a raised surface, for controls embedded in a panel. */
+.button[data-variant="component"] {
+  --button-bg:     var(--color-surface-raised);
+  --button-fg:     var(--color-text);
+  --button-intent: var(--color-text);
+  background: var(--button-bg);
+  color: var(--button-fg);
+  border: var(--border-width) solid var(--color-border);
 }
 
 .button[data-variant="danger"] {
-  background-color: var(--color-danger);
+  --button-bg:     var(--color-danger);
+  --button-fg:     var(--color-text-inverse);
+  --button-intent: var(--color-danger);
+  background: var(--button-bg);
+  color: var(--button-fg);
+}
+
+/* On the banner the button sits on a danger fill, so it inverts. */
+.banner .button {
+  --button-intent: var(--color-text-inverse);
+  background: var(--color-text-inverse);
+  color: var(--color-danger);
+}
+
+/* ── Input variants ──────────────────────────────────── */
+.input[data-variant="surface"] {
+  background-color: var(--color-surface-raised);
+}
+.input[data-variant="mono"] {
+  font-family: var(--font-mono);
+}
+/* The advisor's input doubles as the API key field. */
+.input[data-mode="key"] {
+  font-family: var(--font-mono);
+  border-color: var(--color-warning-border);
+  background-color: var(--color-warning-subtle);
+}
+
+/* ── Segmented control ───────────────────────────────── */
+.segmented-control__option[aria-pressed="false"] {
+  color: var(--color-text-muted);
+}
+.segmented-control__option[aria-pressed="false"]:hover {
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+}
+.segmented-control__option[aria-pressed="true"] {
+  background: var(--color-interactive);
   color: var(--color-text-inverse);
 }
-
-.button[data-variant="danger"]:hover {
-  background-color: color-mix(in srgb, var(--color-danger) 85%, var(--color-text));
+.segmented-control__option[aria-pressed="true"]:hover {
+  background: var(--color-interactive-hover);
 }
 
-
-/* ═══════════════════════════════════════════
- * Priority
- * ═══════════════════════════════════════════ */
-
-[data-priority="high"],
-[data-priority="critical"] {
-  --status-color: var(--color-danger);
+/* ── Sigil ───────────────────────────────────────────── */
+.sigil[aria-pressed="true"] {
+  background: var(--color-interactive);
+  color: var(--color-text-inverse);
+  border-color: var(--color-interactive);
+  font-weight: var(--weight-medium);
+}
+.sigil[aria-pressed="true"]:hover {
+  background: var(--color-interactive-hover);
+  border-color: var(--color-interactive-hover);
 }
 
-[data-priority="medium"] {
-  --status-color: var(--color-warning);
+/* ── Status dot ──────────────────────────────────────── */
+.status-dot[data-status="ready"]   { background: var(--color-success); }
+.status-dot[data-status="error"]   { background: var(--color-danger); }
+.status-dot[data-status="loading"] {
+  background: var(--color-warning);
+  animation: pulse var(--t-drift) var(--ease-in-out) infinite alternate;
 }
 
-[data-priority="low"] {
-  --status-color: var(--color-text-muted);
+/* ── Table sort ──────────────────────────────────────── */
+th[aria-sort="ascending"] .data-table__sort,
+th[aria-sort="descending"] .data-table__sort {
+  color: var(--color-text);
 }
-
-
-/* ═══════════════════════════════════════════
- * Chevron rotation
- * ═══════════════════════════════════════════ */
-
-.chevron[data-expanded="true"] {
+th[aria-sort="ascending"] .data-table__sort > svg,
+th[aria-sort="descending"] .data-table__sort > svg {
+  opacity: 1;
+}
+th[aria-sort="descending"] .data-table__sort > svg {
   transform: rotate(180deg);
 }
 
+tr[data-selected="true"] {
+  background-color: var(--color-surface-interactive);
+  box-shadow: inset var(--nav-indicator-width) 0 0 var(--color-interactive);
+}
 
-/* ═══════════════════════════════════════════
- * Tab button active state
- * ═══════════════════════════════════════════ */
+/* ── Plot card: chart or its table twin ──────────────────
+   Both stay mounted. The hidden one keeps its box, so switching never
+   resizes the card. */
+.plot-card[data-view="chart"] .plot-card__table,
+.plot-card[data-view="table"] .plot-card__chart {
+  visibility: hidden;
+}
 
-.tab-btn[data-active="true"] {
-  border-bottom: 2px solid var(--color-interactive);
+/* ── Plot state ──────────────────────────────────────── */
+.plot[data-pending="true"] {
+  opacity: var(--data-frame-loading);
+}
+
+.matrix-header__cell[data-active="true"] .matrix-header__label {
   color: var(--color-text);
 }
 
+.plot__canvas[data-cursor="grab"]     { cursor: grab; }
+.plot__canvas[data-cursor="grabbing"] { cursor: grabbing; }
+.plot__canvas[data-cursor="pointer"]  { cursor: pointer; }
 
-/* ═══════════════════════════════════════════
- * Input error state
- * ═══════════════════════════════════════════ */
-
-.input[data-error] {
-  border-color: color-mix(in srgb, var(--color-danger) 60%, transparent);
+.plot-tooltip[data-show="true"] {
+  opacity: 1;
 }
 
-
-/* ═══════════════════════════════════════════
- * UI state
- * ═══════════════════════════════════════════ */
-
-[data-state="loading"] {
-  opacity: 0.6;
-  pointer-events: none;
+/* ── Ghost ───────────────────────────────────────────── */
+.ghost[data-awake="true"] {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-[data-state="expanded"] > .card {
-  border-color: var(--color-interactive);
+/* ── Legend ──────────────────────────────────────────────
+   Isolating an entry pushes the others back; the isolated one takes a
+   hairline so the state reads without colour. */
+.legend__item[aria-pressed="true"] {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+  background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+.legend[data-isolating="true"] .legend__item[aria-pressed="false"] {
+  opacity: var(--opacity-5);
 }
 
+/* ── Swatch colours ──────────────────────────────────────
+   A swatch's colour is data, so it arrives through an attribute and is
+   resolved here: the component never names a colour. */
+.swatch[data-state="1"]  { --swatch: var(--viz-state-1); }
+.swatch[data-state="2"]  { --swatch: var(--viz-state-2); }
+.swatch[data-state="3"]  { --swatch: var(--viz-state-3); }
+.swatch[data-state="4"]  { --swatch: var(--viz-state-4); }
+.swatch[data-state="5"]  { --swatch: var(--viz-state-5); }
+.swatch[data-state="6"]  { --swatch: var(--viz-state-6); }
+.swatch[data-state="7"]  { --swatch: var(--viz-state-7); }
+.swatch[data-state="8"]  { --swatch: var(--viz-state-8); }
+.swatch[data-state="9"]  { --swatch: var(--viz-state-9); }
+.swatch[data-state="10"] { --swatch: var(--viz-state-10); }
+.swatch[data-state="11"] { --swatch: var(--viz-state-11); }
+.swatch[data-state="12"] { --swatch: var(--viz-state-12); }
+.swatch[data-state="13"] { --swatch: var(--viz-state-13); }
 
-/* ═══════════════════════════════════════════
- * Badge selection state
- * ═══════════════════════════════════════════ */
+.swatch[data-series="data"]     { --swatch: var(--color-data); }
+.swatch[data-series="ghost"]    { --swatch: var(--color-data-ghost); }
+.swatch[data-series="down"]     { --swatch: var(--viz-div-neg-2); }
+.swatch[data-series="up"]       { --swatch: var(--viz-div-pos-2); }
+.swatch[data-series="enhancer"] { --swatch: var(--viz-enhancer); }
 
-.badge[data-state="active"] {
-  background-color: var(--color-interactive);
-  color: var(--color-text-inverse);
-  border-color: transparent;
-  --glass-specular:
-    linear-gradient(135deg, var(--glass-tint-dim) 0%, transparent 60%);
+/* A swatch mirrors its mark: round for a dot. */
+.swatch[data-shape="dot"] {
+  border-radius: 50%;
 }
 
-
-
-/* ═══════════════════════════════════════════
- * Heatmap z-score gradient
- *
- * Data-driven color ramp matching the heatmapColor()
- * canvas function: pale steel → saturated blue → deep navy.
- * ═══════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════
- * Tab-group panel visibility
- *
- * CSS owns which tab panel is visible.
- * React sets data-active-tab on the container.
- * ═══════════════════════════════════════════ */
-
-.tab-group[data-active-tab="raw"] [data-tab="correlation"] { display: none; }
-.tab-group[data-active-tab="correlation"] [data-tab="raw"] { display: none; }
-
-
-/* ═══════════════════════════════════════════
- * Canvas interactivity cursor
- * ═══════════════════════════════════════════ */
-
-canvas[data-interactive] {
-  cursor: crosshair;
+/* The ghost series is a reference layer, drawn at the context alpha. */
+.swatch[data-series="ghost"] {
+  opacity: var(--opacity-5);
 }
 
-
-.heatmap-legend__gradient {
+/* ── Scale legend ramps ──────────────────────────────── */
+.scale-legend__bar[data-ramp="seq"] {
   background: linear-gradient(
-    to right,
-    var(--palette-seq-low),
-    var(--palette-seq-mid),
-    var(--palette-seq-high)
+    to right in oklab,
+    var(--viz-seq-0),
+    var(--viz-seq-1),
+    var(--viz-seq-2),
+    var(--viz-seq-3),
+    var(--viz-seq-4),
+    var(--viz-seq-5)
+  );
+}
+.scale-legend__bar[data-ramp="div"] {
+  background: linear-gradient(
+    to right in oklab,
+    var(--viz-div-neg-2),
+    var(--viz-div-neg-1),
+    var(--viz-div-zero),
+    var(--viz-div-pos-1),
+    var(--viz-div-pos-2)
   );
 }
 
-.heatmap-legend__gradient--div {
-  background: linear-gradient(
-    to right,
-    var(--palette-div-neg),
-    var(--palette-div-zero),
-    var(--palette-div-pos)
-  );
+/* ── Advisor ─────────────────────────────────────────── */
+.tool-card[data-status="done"]    { border-color: var(--color-border); }
+.tool-card[data-status="pending"] { border-color: var(--color-interactive); }
+.tool-card[data-status="running"],
+.tool-card[data-status="rendering"] { border-color: var(--color-warning-border); }
+.tool-card[data-status="error"]   { border-color: var(--color-danger-border); }
+
+.tool-card__status[data-state="done"]    { color: var(--color-text-muted); }
+.tool-card__status[data-state="running"] { color: var(--color-interactive); }
+.tool-card__status[data-state="error"]   { color: var(--color-danger); }
+
+.caption[data-tone="error"] {
+  color: var(--color-danger);
 }
 
+.menu-item[data-active="true"] {
+  background: var(--color-surface-interactive);
+}
 
+.note[data-tone="error"] {
+  color: var(--color-danger);
+  border-inline-start-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+}
+
+.plot-popout[data-maximized] {
+  border-radius: 0;
+  border: none;
+}
+.plot-popout__body img[data-stale="true"] {
+  opacity: var(--opacity-5);
+}

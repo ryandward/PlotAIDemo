@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { LuDownload, LuMaximize2, LuMinimize2, LuPanelRightClose, LuX } from "react-icons/lu";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { AdvisorBlock, PendingToolCall, PlotBlock } from "../lib/agent";
+import { StateSwap } from "stablekit.ts";
+import type { AdvisorBlock, HeatmapBlock, PendingToolCall, PlotBlock, RStatBlock, SqlBlock } from "../lib/agent";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
+import { Button } from "./ui/controls";
 
 interface AdvisorPanelProps {
   blocks: AdvisorBlock[];
@@ -24,6 +27,34 @@ interface AdvisorPanelProps {
   setModel: (model: string) => void;
   clearApiKey: () => void;
   testPlot: (sql: string, code: string) => Promise<void>;
+  /** Closed, the dock leaves the layout and its width goes to the plots. */
+  open: boolean;
+  onClose: () => void;
+}
+
+// ── Plot export ─────────────────────────────────────────────────────
+
+type ExportFormat = "png" | "svg" | "pdf";
+
+function isHttpgd(url: string | undefined): boolean {
+  return url !== undefined && url.startsWith("/api/httpgd/");
+}
+
+function exportPlot(block: PlotBlock, format: ExportFormat): void {
+  if (!block.imageUrl) return;
+  const slug = block.title.replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
+  const link = document.createElement("a");
+  if (isHttpgd(block.imageUrl)) {
+    // Streamed straight from the server: &download tells the proxy to add
+    // Content-Disposition, so nothing is buffered into a blob here.
+    link.href = `${block.imageUrl.replace(/renderer=\w+/, "").replace(/&$/, "")}&renderer=${format}&download=${slug}.${format}`;
+    link.download = `${slug}.${format}`;
+  } else {
+    // Without httpgd the image is already a PNG blob URL.
+    link.href = block.imageUrl;
+    link.download = `${slug}.png`;
+  }
+  link.click();
 }
 
 function ExportMenu({ block }: { block: PlotBlock }) {
@@ -32,608 +63,625 @@ function ExportMenu({ block }: { block: PlotBlock }) {
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    const close = (event: globalThis.PointerEvent) => {
+      if (ref.current && event.target instanceof Node && !ref.current.contains(event.target)) setOpen(false);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
 
-  const isHttpgd = block.imageUrl?.startsWith("/api/httpgd/");
+  const pick = (format: ExportFormat) => {
+    setOpen(false);
+    exportPlot(block, format);
+  };
+
+  // Vector formats exist only when R renders through httpgd.
+  const formats: { format: ExportFormat; kind: string }[] = isHttpgd(block.imageUrl)
+    ? [
+        { format: "png", kind: "raster" },
+        { format: "svg", kind: "vector" },
+        { format: "pdf", kind: "vector" },
+      ]
+    : [{ format: "png", kind: "raster" }];
+
+  const menu = open ? (
+    <div className="plot-popout__menu">
+      {formats.map(({ format, kind }) => (
+        <button key={format} type="button" className="menu-item" onClick={() => pick(format)}>
+          {format.toUpperCase()}
+          <span className="menu-item__meta">{kind}</span>
+        </button>
+      ))}
+    </div>
+  ) : null;
 
   return (
-    <div className="plot-popout__export" ref={ref}>
-      <button
-        className="plot-popout__action"
-        title="Save as..."
-        onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
+    <div className="dropdown-anchor" ref={ref}>
+      <Button
+        variant="command"
+        size="icon"
+        aria-label="Save plot as"
+        aria-expanded={open}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => setOpen(!open)}
       >
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 2v8M5 7l3 3 3-3" /><path d="M3 11v2a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-2" />
-        </svg>
-      </button>
-      {open && (
-        <div className="plot-popout__export-menu">
-          <button onClick={() => { setOpen(false); exportPlot(block, "png"); }}>
-            PNG <span className="plot-popout__menu-hint">raster</span>
-          </button>
-          {isHttpgd && (<>
-            <button onClick={() => { setOpen(false); exportPlot(block, "svg"); }}>
-              SVG <span className="plot-popout__menu-hint">vector</span>
-            </button>
-            <button onClick={() => { setOpen(false); exportPlot(block, "pdf"); }}>
-              PDF <span className="plot-popout__menu-hint">vector</span>
-            </button>
-          </>)}
-        </div>
-      )}
+        <LuDownload />
+      </Button>
+      {menu}
     </div>
   );
 }
 
-// ── Floating plot viewer (portaled to body, draggable + resizable) ──
+// ── Floating plot viewer: portaled to body, draggable and resizable ──
 
 const PLOT_MIN_W = 360;
 const PLOT_MIN_H = 280;
 
-const FORMAT_EXT: Record<string, string> = { png: "png", svg: "svg", pdf: "pdf" };
-
-function exportPlot(block: PlotBlock, format: "png" | "svg" | "pdf") {
-  if (!block.imageUrl) return;
-  const slug = block.title.replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
-  const ext = FORMAT_EXT[format];
-  const isHttpgd = block.imageUrl.startsWith("/api/httpgd/");
-
-  if (isHttpgd) {
-    // Stream download directly from server — no JS blob buffering.
-    // &download=<filename> tells the Express proxy to add Content-Disposition.
-    const url = block.imageUrl.replace(/renderer=\w+/, "").replace(/&$/, "")
-      + `&renderer=${format}&download=${slug}.${ext}`;
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${slug}.${ext}`;
-    a.click();
-  } else {
-    // PNG fallback (no httpgd) — blob URL is already a PNG
-    const a = document.createElement("a");
-    a.href = block.imageUrl;
-    a.download = `${slug}.png`;
-    a.click();
-  }
-}
-
-function PlotPopout({ block, reRenderPlot, onClose }: {
+interface PlotPopoutProps {
   block: PlotBlock;
   reRenderPlot: AdvisorPanelProps["reRenderPlot"];
   onClose: () => void;
-}) {
-  const [pos, setPos] = useState(() => {
+}
+
+function PlotPopout({ block, reRenderPlot, onClose }: PlotPopoutProps) {
+  const [box, setBox] = useState(() => {
     const w = Math.min(720, window.innerWidth);
     const h = Math.min(540, window.innerHeight);
-    return {
-      x: Math.max(0, (window.innerWidth - w) / 2),
-      y: Math.max(0, (window.innerHeight - h) / 2),
-      w, h,
-    };
+    return { x: Math.max(0, (window.innerWidth - w) / 2), y: Math.max(0, (window.innerHeight - h) / 2), w, h };
   });
   const [stale, setStale] = useState(false);
   const [readyUrl, setReadyUrl] = useState(block.imageUrl);
   const [maximized, setMaximized] = useState(false);
-  const restoreRef = useRef({ x: 0, y: 0, w: 720, h: 540 });
-  const renderedSizeRef = useRef({ w: 600, h: 450 });
+  const restoreRef = useRef(box);
+  const renderedRef = useRef({ w: 600, h: 450 });
   const debounceRef = useRef(0);
 
-  // When block.imageUrl changes, preload offscreen then swap
+  // A new image is loaded off-screen first, so the frame never goes blank.
   useEffect(() => {
-    if (!block.imageUrl || block.imageUrl === readyUrl) return;
+    const next = block.imageUrl;
+    if (!next || next === readyUrl) return;
     setStale(true);
-    const img = new Image();
-    img.onload = () => { setReadyUrl(block.imageUrl!); setStale(false); };
-    img.onerror = () => { setReadyUrl(block.imageUrl!); setStale(false); };
-    img.src = block.imageUrl;
+    const image = new Image();
+    const swap = () => {
+      setReadyUrl(next);
+      setStale(false);
+    };
+    image.onload = swap;
+    image.onerror = swap;
+    image.src = next;
   }, [block.imageUrl, readyUrl]);
 
   const toggleMaximize = useCallback(() => {
     if (maximized) {
-      setPos(restoreRef.current);
+      setBox(restoreRef.current);
       setMaximized(false);
     } else {
-      restoreRef.current = pos;
-      setPos({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
+      restoreRef.current = box;
+      setBox({ x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
       setMaximized(true);
     }
-  }, [maximized, pos]);
+  }, [maximized, box]);
 
-  // Drag the title bar to move — clamped so titlebar is always reachable
-  const onDragStart = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    const startX = e.clientX - pos.x;
-    const startY = e.clientY - pos.y;
-    const onMove = (ev: PointerEvent) =>
-      setPos((p) => ({
-        ...p,
-        x: Math.max(0, Math.min(window.innerWidth - p.w, ev.clientX - startX)),
-        y: Math.max(0, Math.min(window.innerHeight - p.h, ev.clientY - startY)),
-      }));
+  /** Runs `onMove` for every pointer move until the pointer is released. */
+  const track = (onMove: (event: globalThis.PointerEvent) => void) => {
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-  }, [pos.x, pos.y]);
+  };
 
-  // Drag the corner handle to resize
-  const onResizeStart = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startW = pos.w;
-    const startH = pos.h;
-    const onMove = (ev: PointerEvent) =>
-      setPos((p) => ({
-        ...p,
-        w: Math.min(window.innerWidth - p.x, Math.max(PLOT_MIN_W, startW + ev.clientX - startX)),
-        h: Math.min(window.innerHeight - p.y, Math.max(PLOT_MIN_H, startH + ev.clientY - startY)),
-      }));
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }, [pos.w, pos.h]);
+  // Clamped so the title bar can always be reached.
+  const onDragStart = (event: PointerEvent) => {
+    event.preventDefault();
+    const offsetX = event.clientX - box.x;
+    const offsetY = event.clientY - box.y;
+    track((move) =>
+      setBox((current) => ({
+        ...current,
+        x: Math.max(0, Math.min(window.innerWidth - current.w, move.clientX - offsetX)),
+        y: Math.max(0, Math.min(window.innerHeight - current.h, move.clientY - offsetY)),
+      })),
+    );
+  };
 
-  // Re-render when size stabilizes (httpgd: instant URL swap; PNG: re-execute)
+  const onResizeStart = (event: PointerEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const startW = box.w;
+    const startH = box.h;
+    track((move) =>
+      setBox((current) => ({
+        ...current,
+        w: Math.min(window.innerWidth - current.x, Math.max(PLOT_MIN_W, startW + move.clientX - startX)),
+        h: Math.min(window.innerHeight - current.y, Math.max(PLOT_MIN_H, startH + move.clientY - startY)),
+      })),
+    );
+  };
+
+  // Re-render once the size settles. With httpgd that is a URL swap; without
+  // it R runs again.
   useEffect(() => {
     if (!block.code) return;
-    const cw = Math.round(pos.w - 24);
-    const ch = Math.round(pos.h - 56);
-    if (cw < PLOT_MIN_W || ch < PLOT_MIN_H) return;
-    if (Math.abs(cw - renderedSizeRef.current.w) < 20 && Math.abs(ch - renderedSizeRef.current.h) < 20) return;
+    const width = Math.round(box.w - 24);
+    const height = Math.round(box.h - 56);
+    if (width < PLOT_MIN_W || height < PLOT_MIN_H) return;
+    if (Math.abs(width - renderedRef.current.w) < 20 && Math.abs(height - renderedRef.current.h) < 20) return;
 
     setStale(true);
-    clearTimeout(debounceRef.current);
-    debounceRef.current = window.setTimeout(async () => {
-      renderedSizeRef.current = { w: cw, h: ch };
-      await reRenderPlot(block.toolUseId, cw, ch);
-      // stale clears when the preloader finishes in the imageUrl effect
+    window.clearTimeout(debounceRef.current);
+    debounceRef.current = window.setTimeout(() => {
+      renderedRef.current = { w: width, h: height };
+      // `stale` clears when the preloader above finishes with the new URL.
+      void reRenderPlot(block.toolUseId, width, height);
     }, 400);
+    return () => window.clearTimeout(debounceRef.current);
+  }, [box.w, box.h, block.toolUseId, block.data, block.code, reRenderPlot]);
 
-    return () => clearTimeout(debounceRef.current);
-  }, [pos.w, pos.h, block.toolUseId, block.data, block.code, reRenderPlot]);
+  // A maximized viewer fills the screen, so it has no corner to drag.
+  const grip = maximized ? null : <div className="plot-popout__grip" onPointerDown={onResizeStart} />;
 
   return createPortal(
     <div
       className="plot-popout"
+      role="dialog"
+      aria-label={block.title}
       data-maximized={maximized || undefined}
-      style={{ left: pos.x, top: pos.y, width: pos.w, height: pos.h }}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
     >
       <div className="plot-popout__titlebar" onPointerDown={onDragStart}>
-        <div className="plot-popout__dots">
-          <button
-            className="plot-popout__dot plot-popout__dot--close"
-            title="Close"
-            onClick={onClose}
-          />
-          <button
-            className="plot-popout__dot plot-popout__dot--maximize"
-            title={maximized ? "Restore" : "Maximize"}
-            onClick={toggleMaximize}
-          />
-        </div>
         <span className="plot-popout__title">{block.title}</span>
         <ExportMenu block={block} />
+        <Button
+          variant="command"
+          size="icon"
+          aria-label={maximized ? "Restore size" : "Maximize"}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={toggleMaximize}
+        >
+          <StateSwap state={maximized} true={<LuMinimize2 />} false={<LuMaximize2 />} />
+        </Button>
+        <Button
+          variant="command"
+          size="icon"
+          aria-label="Close plot"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={onClose}
+        >
+          <LuX />
+        </Button>
       </div>
       <div className="plot-popout__body">
-        <img
-          src={readyUrl}
-          alt={block.title}
-          className={stale ? "plot-popout__img--stale" : undefined}
-        />
+        <img src={readyUrl} alt={block.title} data-stale={stale} />
       </div>
-      <div className="plot-popout__grip" onPointerDown={onResizeStart} />
+      {grip}
     </div>,
     document.body,
   );
 }
 
-/** Inline trigger — opens the plot in the floating viewer. */
 function PlotImage({ block, reRenderPlot }: { block: PlotBlock; reRenderPlot: AdvisorPanelProps["reRenderPlot"] }) {
-  const [popped, setPopped] = useState(false);
-
+  const [open, setOpen] = useState(false);
+  const popout = open ? <PlotPopout block={block} reRenderPlot={reRenderPlot} onClose={() => setOpen(false)} /> : null;
   return (
-    <>
-      <button
-        className="button plot-popout__open-btn"
-        onClick={() => setPopped(true)}
-      >
-        View Plot
-      </button>
-      {popped && (
-        <PlotPopout block={block} reRenderPlot={reRenderPlot} onClose={() => setPopped(false)} />
-      )}
-    </>
+    <div className="tool-card__actions">
+      <Button variant="primary" size="sm" onClick={() => setOpen(true)}>View plot</Button>
+      {popout}
+    </div>
   );
 }
 
-function renderToolBlock(
-  block: AdvisorBlock & { kind: "sql" | "heatmap" },
-  pending: PendingToolCall | null,
-  processing: boolean,
-  approveTool: () => void,
-) {
+// ── Tool cards ──────────────────────────────────────────────────────
+
+function Disclosure({ label, open = false, children }: { label: string; open?: boolean; children: ReactNode }) {
   return (
-    <>
-      <div className="advisor__sql-reasoning">{block.reasoning}</div>
-      <details className="advisor__sql-details">
-        <summary className="advisor__sql-summary">{block.kind === "heatmap" ? "SQL VIZ" : "SQL"}</summary>
-        <div className="advisor__sql-code">{block.sql}</div>
-      </details>
-      {pending?.toolUseId === block.toolUseId && (
-        <div className="advisor__sql-footer">
-          <button
-            className="button advisor__run-btn"
-            disabled={processing}
-            onClick={() => approveTool()}
-          >
-            {block.kind === "heatmap" ? "Render Heatmap" : "Approve Query"}
-          </button>
-        </div>
-      )}
-      {block.status === "running" && (
-        <div className="advisor__sql-footer">
-          <span className="advisor__sql-badge" data-state="running">Running...</span>
-        </div>
-      )}
-      {block.status === "done" && block.kind === "sql" && (
-        <div className="advisor__sql-footer">
-          <span className="advisor__sql-badge" data-state="done">Complete</span>
-        </div>
-      )}
-      {block.status === "error" && (
-        <div className="advisor__sql-footer">
-          <span className="advisor__sql-badge" data-state="error">Error</span>
-        </div>
-      )}
-      {block.kind === "sql" && block.status === "done" && block.result && (
-        <details className="advisor__sql-details">
-          <summary className="advisor__sql-summary">View Results</summary>
-          <div className="advisor__sql-result">{block.result}</div>
-        </details>
-      )}
-      {block.kind === "heatmap" && block.status === "done" && block.data && (
-        <>
-          <ClaudeHeatmap block={block} />
-          <details className="advisor__sql-details">
-            <summary className="advisor__sql-summary">Figure legend</summary>
-            <div className="advisor__sql-result">{block.reasoning}</div>
-          </details>
-        </>
-      )}
-      {block.status === "error" && block.error && (
-        <div className="advisor__sql-error">{block.error}</div>
-      )}
-    </>
+    <details open={open}>
+      <summary>{label}</summary>
+      <pre className="code-block tool-card__code">{children}</pre>
+    </details>
   );
 }
 
-export function AdvisorPanel({ blocks, pending, processing, needsKey, keyError, model, modelOptions, apiKeyMasked, serverHasKey, approveTool, feedbackPlot, plotAction, reRenderPlot, send, setApiKey, setModel, clearApiKey, testPlot }: AdvisorPanelProps) {
-  const advisorRef = useRef<HTMLDivElement>(null);
-  const [keyDraft, setKeyDraft] = useState("");
-  const [chatDraft, setChatDraft] = useState("");
-  const [showKeyForm, setShowKeyForm] = useState(false);
+function StatusLine({ state, children }: { state: "running" | "done" | "error"; children: ReactNode }) {
+  return (
+    <div className="tool-card__section">
+      <span className="tool-card__status" data-state={state}>{children}</span>
+    </div>
+  );
+}
 
-  const runTestPlot = useCallback(() => {
-    testPlot(
-      "SELECT tissue_code, fpkm FROM expression_long WHERE gene_id = (SELECT gene_id FROM expression_wide ORDER BY GREATEST(CL,CR,CO,KI,LI,LU,MG,OV,PA,SP,ST) DESC LIMIT 1) ORDER BY tissue_code",
-      `ggplot(df, aes(x = reorder(tissue_code, -fpkm), y = fpkm, fill = tissue_code)) +
+function ErrorLine({ message }: { message: string | undefined }) {
+  if (!message) return null;
+  return <div className="tool-card__section color-danger text-mono text-fine">{message}</div>;
+}
+
+interface ApprovalProps {
+  awaiting: boolean;
+  processing: boolean;
+  label: string;
+  onApprove: () => void;
+}
+
+function Approval({ awaiting, processing, label, onApprove }: ApprovalProps) {
+  if (!awaiting) return null;
+  return (
+    <div className="tool-card__actions">
+      <Button variant="primary" size="sm" disabled={processing} onClick={onApprove}>{label}</Button>
+    </div>
+  );
+}
+
+function runState(status: "pending" | "running" | "done" | "error", running: string): ReactNode {
+  if (status === "running") return <StatusLine state="running">{running}</StatusLine>;
+  if (status === "done") return <StatusLine state="done">Complete</StatusLine>;
+  if (status === "error") return <StatusLine state="error">Failed</StatusLine>;
+  return null;
+}
+
+interface ToolProps {
+  awaiting: boolean;
+  processing: boolean;
+  approveTool: () => void;
+}
+
+function SqlCard({ block, awaiting, processing, approveTool }: ToolProps & { block: SqlBlock }) {
+  const result = block.status === "done" && block.result ? <Disclosure label="Results">{block.result}</Disclosure> : null;
+  return (
+    <div className="tool-card" data-status={block.status}>
+      <div className="tool-card__section">{block.reasoning}</div>
+      <Disclosure label="SQL">{block.sql}</Disclosure>
+      <Approval awaiting={awaiting} processing={processing} label="Run query" onApprove={approveTool} />
+      {runState(block.status, "Running query")}
+      {result}
+      <ErrorLine message={block.error} />
+    </div>
+  );
+}
+
+function HeatmapCard({ block, awaiting, processing, approveTool }: ToolProps & { block: HeatmapBlock }) {
+  const figure = block.status === "done" && block.data ? <ClaudeHeatmap block={block} /> : null;
+  const running = block.status === "running" ? <StatusLine state="running">Running query</StatusLine> : null;
+  return (
+    <div className="tool-card" data-status={block.status}>
+      <div className="tool-card__section">{block.reasoning}</div>
+      <Disclosure label="SQL">{block.sql}</Disclosure>
+      <Approval awaiting={awaiting} processing={processing} label="Render heatmap" onApprove={approveTool} />
+      {running}
+      {figure}
+      <ErrorLine message={block.error} />
+    </div>
+  );
+}
+
+function RStatCard({ block, awaiting, processing, approveTool }: ToolProps & { block: RStatBlock }) {
+  const output = block.status === "done" && block.result ? <Disclosure label="R output" open>{block.result}</Disclosure> : null;
+  return (
+    <div className="tool-card" data-status={block.status}>
+      <div className="tool-card__section">{block.reasoning}</div>
+      <Disclosure label="SQL">{block.sql}</Disclosure>
+      <Disclosure label="R code">{block.code}</Disclosure>
+      <Approval awaiting={awaiting} processing={processing} label="Run R" onApprove={approveTool} />
+      {runState(block.status, "Running R")}
+      {output}
+      <ErrorLine message={block.error} />
+    </div>
+  );
+}
+
+interface FigureCardProps {
+  block: PlotBlock;
+  awaiting: boolean;
+  feedbackPlot: AdvisorPanelProps["feedbackPlot"];
+  plotAction: AdvisorPanelProps["plotAction"];
+  reRenderPlot: AdvisorPanelProps["reRenderPlot"];
+}
+
+function FigureCard({ block, awaiting, feedbackPlot, plotAction, reRenderPlot }: FigureCardProps) {
+  const act = (action: "retry" | "different" | "reject" | "keep_going") => () => plotAction(block.toolUseId, action);
+
+  const code = block.code ? <Disclosure label="R (illustrator)">{block.code}</Disclosure> : null;
+  const vote =
+    block.status === "pending" && awaiting ? (
+      <div className="tool-card__actions">
+        <Button variant="primary" size="sm" onClick={() => feedbackPlot("up")}>Illustrate</Button>
+        <Button variant="ghost" size="sm" onClick={() => feedbackPlot("down")}>Skip</Button>
+      </div>
+    ) : null;
+  const rendering = block.status === "rendering" ? <StatusLine state="running">Rendering plot</StatusLine> : null;
+  const image = block.imageUrl ? <PlotImage block={block} reRenderPlot={reRenderPlot} /> : null;
+  const followUp =
+    block.status === "done" && block.imageUrl && block.feedback === "up" ? (
+      <div className="tool-card__actions">
+        <Button variant="ghost" size="sm" onClick={act("keep_going")}>Keep going</Button>
+        <Button variant="ghost" size="sm" onClick={act("retry")}>Try again</Button>
+        <Button variant="ghost" size="sm" onClick={act("different")}>Different angle</Button>
+        <Button variant="ghost" size="sm" onClick={act("reject")}>Reject</Button>
+      </div>
+    ) : null;
+  const recover =
+    block.status === "error" ? (
+      <div className="tool-card__actions">
+        <Button variant="ghost" size="sm" onClick={act("retry")}>Try again</Button>
+        <Button variant="ghost" size="sm" onClick={act("different")}>Different angle</Button>
+      </div>
+    ) : null;
+  const rejected = block.feedback === "down" ? <StatusLine state="done">Rejected</StatusLine> : null;
+
+  return (
+    <div className="tool-card" data-status={block.status}>
+      <div className="tool-card__section tool-card__title">{block.title}</div>
+      <Disclosure label="SQL">{block.sql}</Disclosure>
+      {code}
+      {vote}
+      {rendering}
+      {image}
+      {followUp}
+      <ErrorLine message={block.error} />
+      {recover}
+      {rejected}
+    </div>
+  );
+}
+
+// ── Transcript export ───────────────────────────────────────────────
+
+function transcriptEntry(block: AdvisorBlock): string {
+  const failure = (error: string | undefined) => (error ? `\n--- Error ---\n${error}` : "");
+  switch (block.kind) {
+    case "text":
+      return block.content;
+    case "user":
+      return `[YOU] ${block.content}`;
+    case "error":
+      return `[ERROR] ${block.content}`;
+    case "note":
+      return `[NOTE] ${block.content}`;
+    case "sql":
+      return `[SQL] ${block.reasoning}\n${block.sql}${block.result ? `\n--- Result ---\n${block.result}` : ""}${failure(block.error)}`;
+    case "rstat":
+      return `[R STATS] ${block.reasoning}\n\n-- SQL\n${block.sql}\n\n-- R code\n${block.code}${block.result ? `\n\n--- Output ---\n${block.result}` : ""}${failure(block.error)}`;
+    case "plot":
+      return `[FIGURE] ${block.title}\n\n-- SQL\n${block.sql}${block.code ? `\n\n-- R (illustrator)\n${block.code}` : ""}`;
+    case "heatmap": {
+      let entry = `[HEATMAP] ${block.title}\nReasoning: ${block.reasoning}\n\n-- SQL\n${block.sql}`;
+      if (block.data && block.columns) {
+        const columns = block.columns;
+        const header = ["label", ...columns].join("\t");
+        const rows = block.data.map((row) => [row.label, ...columns.map((column) => row.values[column])].join("\t"));
+        entry += `\n\n-- Data (TSV)\n${header}\n${rows.join("\n")}`;
+      }
+      return entry;
+    }
+  }
+}
+
+function downloadTranscript(blocks: AdvisorBlock[]): void {
+  const blob = new Blob([blocks.map(transcriptEntry).join("\n\n---\n\n")], { type: "text/plain" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+// ── Panel ───────────────────────────────────────────────────────────
+
+const TEST_PLOT_SQL =
+  "SELECT tissue_code, fpkm FROM expression_long WHERE gene_id = (SELECT gene_id FROM expression_wide ORDER BY GREATEST(CL,CR,CO,KI,LI,LU,MG,OV,PA,SP,ST) DESC LIMIT 1) ORDER BY tissue_code";
+
+const TEST_PLOT_R = `ggplot(df, aes(x = reorder(tissue_code, -fpkm), y = fpkm, fill = tissue_code)) +
   geom_col(show.legend = FALSE) +
   scale_fill_viridis_d() +
   theme_minimal(base_size = 14) +
   labs(title = "Test Plot: Top Gene Expression by Tissue",
        subtitle = "R worker pipeline test",
        x = "Tissue", y = "FPKM") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1))`,
-    );
-  }, [testPlot]);
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))`;
 
-  // Keep scrolled to bottom
+const WRAP_UP =
+  "Wrap it up. Summarize your key findings and conclusions from this exploration session. What did you discover, what's most interesting, and what would you investigate next?";
+
+export function AdvisorPanel({
+  blocks,
+  pending,
+  processing,
+  needsKey,
+  model,
+  modelOptions,
+  apiKeyMasked,
+  serverHasKey,
+  approveTool,
+  feedbackPlot,
+  plotAction,
+  reRenderPlot,
+  send,
+  setApiKey,
+  setModel,
+  clearApiKey,
+  testPlot,
+  open,
+  onClose,
+}: AdvisorPanelProps) {
+  const logRef = useRef<HTMLDivElement>(null);
+  const [keyDraft, setKeyDraft] = useState("");
+  const [chatDraft, setChatDraft] = useState("");
+  const [showKeyForm, setShowKeyForm] = useState(false);
+
+  // Stay pinned to the newest block as the transcript streams in.
   useEffect(() => {
-    const el = advisorRef.current;
-    if (!el) return;
+    const log = logRef.current;
+    if (!log) return;
     const observer = new MutationObserver(() => {
-      el.scrollTop = el.scrollHeight;
+      log.scrollTop = log.scrollHeight;
     });
-    observer.observe(el, { childList: true, subtree: true, characterData: true });
+    observer.observe(log, { childList: true, subtree: true, characterData: true });
     return () => observer.disconnect();
   }, []);
 
-  return (
-    <div className="advisor" ref={advisorRef}>
-      <div className="advisor__header">
-        <span>Advisor</span>
-        <span className="advisor__key-badge">
-          <select className="advisor__model-select" value={model} onChange={(e) => setModel(e.target.value)}>
-            {modelOptions.map((opt) => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </select>
-          {apiKeyMasked ? (
-            <code className="advisor__key-masked">{apiKeyMasked}</code>
-          ) : serverHasKey ? (
-            <code className="advisor__key-masked">hosted key</code>
-          ) : null}
-          <button className="advisor__key-action" onClick={() => setShowKeyForm((v) => !v)}>
-            {apiKeyMasked || serverHasKey ? "Change" : "Set key"}
-          </button>
-          {(apiKeyMasked || serverHasKey) && (
-            <button
-              className="advisor__key-action advisor__key-action--revoke"
-              onClick={() => { clearApiKey(); setShowKeyForm(false); }}
-            >
-              Revoke
-            </button>
-          )}
-        </span>
-      </div>
-      <div className="stack advisor__log">
-        {blocks.map((block, i) =>
-          block.kind === "user" ? (
-            <div key={i} className="advisor__user-message">{block.content}</div>
-          ) : block.kind === "error" ? (
-            <div key={i} className="advisor__error-block">{block.content}</div>
-          ) : block.kind === "text" ? (
-            <div key={i} className="advisor__message"><Markdown remarkPlugins={[remarkGfm]}>{block.content}</Markdown></div>
-          ) : block.kind === "note" ? (
-            <div key={i} className="advisor__note">{block.content}</div>
-          ) : block.kind === "plot" ? (
-            <div key={i} className="advisor__plot-block">
-              <div className="advisor__plot-title">{block.title}</div>
-              <details className="advisor__sql-details">
-                <summary className="advisor__sql-summary">SQL</summary>
-                <div className="advisor__sql-code">{block.sql}</div>
-              </details>
-              {block.code && (
-                <details className="advisor__sql-details">
-                  <summary className="advisor__sql-summary">R (illustrator)</summary>
-                  <pre className="advisor__plot-code">{block.code}</pre>
-                </details>
-              )}
-              {block.status === "pending" && pending?.toolUseId === block.toolUseId && (
-                <div className="advisor__plot-feedback">
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    data-vote="up"
-                    onClick={() => feedbackPlot("up")}
-                  >
-                    Illustrate
-                  </button>
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    data-vote="down"
-                    onClick={() => feedbackPlot("down")}
-                  >
-                    Skip
-                  </button>
-                </div>
-              )}
-              {block.status === "rendering" && (
-                <div className="advisor__sql-footer">
-                  <span className="advisor__sql-badge" data-state="running">Rendering plot...</span>
-                </div>
-              )}
-              {block.imageUrl && (
-                <PlotImage block={block} reRenderPlot={reRenderPlot} />
-              )}
-              {block.status === "done" && block.imageUrl && block.feedback === "up" && (
-                <div className="advisor__plot-feedback">
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    data-vote="up"
-                    onClick={() => plotAction(block.toolUseId, "keep_going")}
-                  >
-                    Keep going
-                  </button>
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    onClick={() => plotAction(block.toolUseId, "retry")}
-                  >
-                    Try again
-                  </button>
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    onClick={() => plotAction(block.toolUseId, "different")}
-                  >
-                    Different angle
-                  </button>
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    data-vote="down"
-                    onClick={() => plotAction(block.toolUseId, "reject")}
-                  >
-                    Reject
-                  </button>
-                </div>
-              )}
-              {block.status === "error" && block.error && (
-                <div className="advisor__sql-error">{block.error}</div>
-              )}
-              {block.status === "error" && (
-                <div className="advisor__plot-feedback">
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    onClick={() => plotAction(block.toolUseId, "retry")}
-                  >
-                    Try again
-                  </button>
-                  <button
-                    className="button button--secondary advisor__feedback-btn"
-                    onClick={() => plotAction(block.toolUseId, "different")}
-                  >
-                    Different angle
-                  </button>
-                </div>
-              )}
-              {block.feedback === "down" && (
-                <div className="advisor__plot-verdict" data-vote="down">
-                  Rejected
-                </div>
-              )}
-            </div>
-          ) : block.kind === "rstat" ? (
-            <div key={i} className="advisor__sql-block" data-status={block.status}>
-              <div className="advisor__sql-reasoning">{block.reasoning}</div>
-              <details className="advisor__sql-details">
-                <summary className="advisor__sql-summary">SQL</summary>
-                <div className="advisor__sql-code">{block.sql}</div>
-              </details>
-              <details className="advisor__sql-details">
-                <summary className="advisor__sql-summary">R code</summary>
-                <pre className="advisor__plot-code">{block.code}</pre>
-              </details>
-              {pending?.toolUseId === block.toolUseId && (
-                <div className="advisor__sql-footer">
-                  <button
-                    className="button advisor__run-btn"
-                    disabled={processing}
-                    onClick={() => approveTool()}
-                  >
-                    Run R
-                  </button>
-                </div>
-              )}
-              {block.status === "running" && (
-                <div className="advisor__sql-footer">
-                  <span className="advisor__sql-badge" data-state="running">Running R...</span>
-                </div>
-              )}
-              {block.status === "done" && (
-                <div className="advisor__sql-footer">
-                  <span className="advisor__sql-badge" data-state="done">Complete</span>
-                </div>
-              )}
-              {block.status === "done" && block.result && (
-                <details className="advisor__sql-details" open>
-                  <summary className="advisor__sql-summary">R output</summary>
-                  <pre className="advisor__sql-result">{block.result}</pre>
-                </details>
-              )}
-              {block.status === "error" && block.error && (
-                <div className="advisor__sql-error">{block.error}</div>
-              )}
-            </div>
-          ) : (
-            <div key={i} className="advisor__sql-block" data-status={block.status}>
-              {renderToolBlock(block, pending, processing, approveTool)}
-            </div>
-          ),
-        )}
-        {processing && !pending && (
-          <div className="advisor__thinking">
-            <span className="advisor__thinking-dot" />
-            <span className="advisor__thinking-dot" />
-            <span className="advisor__thinking-dot" />
-            <span className="advisor__thinking-label">Analyzing</span>
-          </div>
-        )}
-        {blocks.length === 0 && !processing && (
-          <div className="advisor__placeholder">
-            <p>Adjust the parameters to begin exploration.</p>
-            <button
-              className="button advisor__test-plot-btn"
-              onClick={runTestPlot}
-            >
-              Render Test Plot
-            </button>
-          </div>
-        )}
-      </div>
-      {(() => {
-        const keyMode = !!(needsKey || showKeyForm);
-        const keyValid = keyMode && keyDraft.trim().startsWith("sk-ant-") && keyDraft.trim().length > 20;
-        const canCancel = keyMode && (!needsKey || (needsKey === "error" && serverHasKey));
+  const hasKey = apiKeyMasked !== null || serverHasKey;
+  const keyMode = needsKey !== null || showKeyForm;
+  const keyValid = keyDraft.trim().startsWith("sk-ant-") && keyDraft.trim().length > 20;
+  const canCancelKey = keyMode && (needsKey === null || (needsKey === "error" && serverHasKey));
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    if (keyMode) {
+      if (!keyValid) return;
+      setApiKey(keyDraft.trim());
+      setKeyDraft("");
+      setShowKeyForm(false);
+    } else if (chatDraft.trim()) {
+      send(chatDraft.trim());
+      setChatDraft("");
+    }
+  }
+
+  function cancelKey(): void {
+    setShowKeyForm(false);
+    setKeyDraft("");
+    if (needsKey === "error") clearApiKey();
+  }
+
+  function renderBlock(block: AdvisorBlock, index: number): ReactNode {
+    const awaiting = "toolUseId" in block && pending?.toolUseId === block.toolUseId;
+    const tool = { awaiting, processing, approveTool };
+    switch (block.kind) {
+      case "user":
+        return <div key={index} className="bubble bubble-self">{block.content}</div>;
+      case "text":
         return (
-          <div className="advisor__chat-bar" data-mode={keyMode ? "key" : undefined}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (keyMode) {
-                  if (keyValid) { setApiKey(keyDraft.trim()); setKeyDraft(""); setShowKeyForm(false); }
-                } else if (chatDraft.trim()) {
-                  send(chatDraft.trim()); setChatDraft("");
-                }
-              }}
-              className="advisor__chat-form"
-            >
-              <input
-                type={keyMode ? "password" : "text"}
-                className="advisor__chat-input"
-                data-mode={keyMode ? "key" : undefined}
-                placeholder={keyMode ? "Anthropic API key (sk-ant-...)" : "Ask the biologist..."}
-                value={keyMode ? keyDraft : chatDraft}
-                onChange={(e) => keyMode ? setKeyDraft(e.target.value) : setChatDraft(e.target.value)}
-                autoFocus={keyMode}
-              />
-              <button type="submit" className="button advisor__chat-send" disabled={keyMode ? !keyValid : !chatDraft.trim()}>
-                {keyMode ? "Go" : "Send"}
-              </button>
-              {canCancel && (
-                <button type="button" className="button button--secondary advisor__chat-send" onClick={() => {
-                  setShowKeyForm(false); setKeyDraft("");
-                  if (needsKey === "error") clearApiKey();
-                }}>
-                  {needsKey === "error" ? "Use hosted key" : "Cancel"}
-                </button>
-              )}
-            </form>
-          {blocks.length > 0 && (
-            <div className="advisor__quick-actions">
-              <button
-                className="button button--secondary advisor__quick-btn"
-                onClick={() => send("Wrap it up. Summarize your key findings and conclusions from this exploration session. What did you discover, what's most interesting, and what would you investigate next?")}
-              >
-                Wrap it up
-              </button>
-              <button
-                className="button button--secondary advisor__quick-btn"
-                onClick={() => {
-                  const lines = blocks.map((b) => {
-                    if (b.kind === "text") return b.content;
-                    if (b.kind === "error") return `[ERROR] ${b.content}`;
-                    if (b.kind === "note") return `[NOTE] ${b.content}`;
-                    if (b.kind === "heatmap") {
-                      let out = `[HEATMAP] ${b.title}\nReasoning: ${b.reasoning}\n\n-- SQL\n${b.sql}`;
-                      if (b.data && b.columns) {
-                        const header = ["label", ...b.columns].join("\t");
-                        const rows = b.data.map((r) =>
-                          [r.label, ...b.columns!.map((c) => r.values[c])].join("\t"),
-                        );
-                        out += `\n\n-- Data (TSV)\n${header}\n${rows.join("\n")}`;
-                      }
-                      return out;
-                    }
-                    if (b.kind === "rstat") return `[R STATS] ${b.reasoning}\n\n-- SQL\n${b.sql}\n\n-- R code\n${b.code}${b.result ? `\n\n--- Output ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
-                    if (b.kind === "plot") return `[FIGURE] ${b.title}\n\n-- SQL\n${b.sql}${b.code ? `\n\n-- R (illustrator)\n${b.code}` : ""}`;
-                    if (b.kind === "user") return `[YOU] ${b.content}`;
-                    return `[SQL] ${b.reasoning}\n${b.sql}${b.result ? `\n--- Result ---\n${b.result}` : ""}${b.error ? `\n--- Error ---\n${b.error}` : ""}`;
-                  });
-                  const blob = new Blob([lines.join("\n\n---\n\n")], { type: "text/plain" });
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(blob);
-                  a.download = `advisor-transcript-${new Date().toISOString().slice(0, 10)}.txt`;
-                  a.click();
-                  URL.revokeObjectURL(a.href);
-                }}
-              >
-                Export
-              </button>
-            </div>
-          )}
+          <div key={index} className="prose">
+            <Markdown remarkPlugins={[remarkGfm]}>{block.content}</Markdown>
           </div>
         );
-      })()}
-    </div>
+      case "error":
+        return <div key={index} className="note" data-tone="error">{block.content}</div>;
+      case "note":
+        return <div key={index} className="note">{block.content}</div>;
+      case "sql":
+        return <SqlCard key={index} block={block} {...tool} />;
+      case "heatmap":
+        return <HeatmapCard key={index} block={block} {...tool} />;
+      case "rstat":
+        return <RStatCard key={index} block={block} {...tool} />;
+      case "plot":
+        return (
+          <FigureCard
+            key={index}
+            block={block}
+            awaiting={awaiting}
+            feedbackPlot={feedbackPlot}
+            plotAction={plotAction}
+            reRenderPlot={reRenderPlot}
+          />
+        );
+    }
+  }
+
+  const keyLabel = apiKeyMasked ?? (serverHasKey ? "hosted key" : "no key");
+  const keyAction = hasKey ? "Change key" : "Set key";
+  const revoke = hasKey ? (
+    <Button
+      variant="command"
+      size="xs"
+      onClick={() => {
+        clearApiKey();
+        setShowKeyForm(false);
+      }}
+    >
+      Revoke
+    </Button>
+  ) : null;
+
+  const thinking =
+    processing && !pending ? (
+      <div className="thinking" role="status">
+        <span className="thinking__dot" />
+        <span className="thinking__dot" />
+        <span className="thinking__dot" />
+        Analyzing
+      </div>
+    ) : null;
+
+  const empty =
+    blocks.length === 0 && !processing ? (
+      <div className="advisor__empty">
+        <p>Change a plot or click a value, and the advisor will read it with you. You can also ask it anything about the dataset.</p>
+        <Button variant="ghost" size="sm" onClick={() => void testPlot(TEST_PLOT_SQL, TEST_PLOT_R)}>Render a test plot</Button>
+      </div>
+    ) : null;
+
+  const cancel = canCancelKey ? (
+    <Button variant="ghost" onClick={cancelKey}>
+      <StateSwap state={needsKey === "error"} true="Use hosted key" false="Cancel" />
+    </Button>
+  ) : null;
+
+  const quickActions =
+    blocks.length > 0 ? (
+      <div className="cluster">
+        <Button variant="command" size="xs" onClick={() => send(WRAP_UP)}>Wrap it up</Button>
+        <Button variant="command" size="xs" onClick={() => downloadTranscript(blocks)}>Export transcript</Button>
+      </div>
+    ) : null;
+
+  return (
+    <aside className="advisor" id="advisor" aria-label="Advisor" hidden={!open}>
+      <div className="advisor__head">
+        <h2 className="advisor__title">Advisor</h2>
+        <div className="cluster">
+          <select
+            className="input select control control-sm"
+            data-variant="surface"
+            aria-label="Model"
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+          >
+            {modelOptions.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+          <Button variant="command" size="icon" aria-label="Close advisor" onClick={onClose}>
+            <LuPanelRightClose />
+          </Button>
+        </div>
+      </div>
+
+      <div className="advisor__log" ref={logRef}>
+        {blocks.map(renderBlock)}
+        {thinking}
+        {empty}
+      </div>
+
+      <div className="advisor__composer">
+        <form className="advisor__form" onSubmit={submit}>
+          <input
+            className="input control advisor__input"
+            type={keyMode ? "password" : "text"}
+            data-mode={keyMode ? "key" : undefined}
+            aria-label={keyMode ? "Anthropic API key" : "Message the advisor"}
+            placeholder={keyMode ? "Anthropic API key (sk-ant-...)" : "Ask about the data"}
+            value={keyMode ? keyDraft : chatDraft}
+            onChange={(event) => (keyMode ? setKeyDraft(event.target.value) : setChatDraft(event.target.value))}
+            autoFocus={keyMode}
+          />
+          <Button type="submit" variant="primary" disabled={keyMode ? !keyValid : !chatDraft.trim()}>
+            <StateSwap state={keyMode} true="Save key" false="Send" />
+          </Button>
+          {cancel}
+        </form>
+        <div className="cluster spread">
+          <div className="cluster">
+            <span className="advisor__key">{keyLabel}</span>
+            <Button variant="command" size="xs" onClick={() => setShowKeyForm(!showKeyForm)}>{keyAction}</Button>
+            {revoke}
+          </div>
+          {quickActions}
+        </div>
+      </div>
+    </aside>
   );
 }

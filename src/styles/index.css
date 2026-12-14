@@ -1,17 +1,38 @@
 /*
- * PlotAI CSS Architecture — 4 layers
+ * PlotAI styles: CUBE CSS in six cascade layers.
  *
- * primitives  — raw values, intent aliases, element styles
- * composition — layout geometry only (stack, grid, cluster, sidebar)
- * semantics   — blocks (components) + utilities (named behaviors)
- * exceptions  — data-attribute state variations ([data-status], [data-variant])
+ * The layer order IS the cascade: each layer overrides the ones before
+ * it whatever the specificity, so an exception always beats a block and
+ * a block always beats the reset.
+ *
+ *   reset         the preflight
+ *   tokens        raw values, intent aliases, data palettes, element defaults
+ *   compositions  layout geometry only
+ *   blocks        what a component looks like
+ *   utilities     single-purpose overrides
+ *   exceptions    state driven by a data-attribute or an ARIA attribute
+ *
+ * The tokens, the shell and the controls are ported from GenomeHub, so
+ * the two apps speak one visual language.
  */
 
-@layer primitives, composition, semantics, exceptions;
+@layer reset, tokens, compositions, blocks, utilities, exceptions;
 
-@import "./reset.css" layer(primitives);
-@import "./primitives.css" layer(primitives);
-@import "./palettes.css" layer(primitives);
-@import "./composition.css" layer(composition);
-@import "./semantics.css" layer(semantics);
+@import "./reset.css" layer(reset);
+@import "./tokens.css" layer(tokens);
+@import "./compositions.css" layer(compositions);
+@import "./blocks.css" layer(blocks);
+@import "./utilities.css" layer(utilities);
 @import "./exceptions.css" layer(exceptions);
+
+/*
+ * Outside every layer, on purpose.
+ *
+ * `hidden` has to win against any block that sets `display`, and inside the
+ * layers it cannot: the reset is the first layer, so every later one beats
+ * it whatever the specificity. An unlayered rule beats all layered rules,
+ * which is exactly the guarantee the attribute needs.
+ */
+[hidden]:where(:not([hidden="until-found"])) {
+  display: none;
+}

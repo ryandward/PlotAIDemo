@@ -1,0 +1,64 @@
+/* ── Utilities: single-purpose overrides ─────────────────────────
+   Ported from GenomeHub, trimmed to what this app uses. A utility does
+   one job and applies one token. */
+
+/* Present to a screen reader, absent to the eye. Never display:none:
+   that removes the element from the accessibility tree, which is the
+   one thing this class exists to keep. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Text colour ─────────────────────────────────────── */
+.color-text        { color: var(--color-text); }
+.color-text-muted  { color: var(--color-text-muted); }
+.color-text-faint  { color: var(--color-text-faint); }
+.color-interactive { color: var(--color-interactive); }
+.color-danger      { color: var(--color-danger); }
+
+/* ── Typography ──────────────────────────────────────── */
+.text-mono    { font-family: var(--font-mono); }
+.text-fine    { font-size: var(--text-fine); }
+.text-body    { font-size: var(--text-body); }
+.text-body-lg { font-size: var(--text-body-lg); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.truncate     { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wrap-anywhere { overflow-wrap: anywhere; }
+.nowrap       { white-space: nowrap; }
+
+/* ── Layout ──────────────────────────────────────────── */
+.w-full   { width: 100%; }
+.min-w-0  { min-width: 0; }
+.flex-1   { flex: 1 1 0%; }
+.shrink-0 { flex-shrink: 0; }
+.spread   { justify-content: space-between; }
+
+/* ── Engage: marks a surface as interactive ──────────────
+   Cursor and a tactile press, nothing else. Hover belongs to the block:
+   a universal hover would paint the wrong grammar onto whatever it
+   landed on. The press is an instant snap, so glyphs stay
+   integer-rasterized. */
+.engage {
+  cursor: pointer;
+  text-decoration: none;
+}
+:where(.engage:active) {
+  transform: scale(var(--scale-press));
+}
+
+/* ── Ghost: a conditional affordance ─────────────────────
+   Zero visual footprint until it is wanted, without leaving the layout:
+   toggling it never moves what is around it. */
+.ghost {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease-out);
+}
