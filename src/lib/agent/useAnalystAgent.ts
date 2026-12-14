@@ -17,6 +17,8 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { claude, describeAiError, keyHeaders } from "../aiClient";
+import { findDeferredWork } from "./deferredWork";
+import { CUT_OFF_MESSAGE, MAX_FOLLOW_UPS, decideTurnEnd } from "./stopCheck";
 import { clearAiError, reportAiError } from "../aiErrorStore";
 import { clearSharedAiApiKey, setSharedAiApiKey } from "../aiKeyStore";
 import { AGENT_MODEL_OPTIONS, DEFAULT_AGENT_MODEL, type AgentModel } from "../claudeModels";
@@ -131,6 +133,10 @@ export function useAnalystAgent() {
   const apiKeyRef = useRef<string>("");
   const modelRef = useRef<AgentModel>(DEFAULT_AGENT_MODEL);
   const sqlSinceVizRef = useRef(0);
+  // The question being answered, and how many times it has already sent the
+  // advisor back to finish. Both restart with each thing the reader asks.
+  const questionRef = useRef("");
+  const followUpsRef = useRef(0);
   const rPackagesRef = useRef<string[]>([]);
 
   const setModel = useCallback((nextModel: string) => {
@@ -191,7 +197,9 @@ export function useAnalystAgent() {
     const stream = claude.beta.messages.stream(
       {
         model: modelRef.current,
-        max_tokens: 16384,
+        // The reply streams, so a large ceiling cannot time out. Thinking counts
+        // toward it, and a long write-up at high effort needs the room.
+        max_tokens: 64000,
         betas: ["thinking-binding-controls-2026-08-01"],
         // The system prompt is rebuilt every request and sanitizeHistory trims and
         // merges turns, both of which invalidate earlier thinking blocks. drop_block
@@ -374,6 +382,65 @@ export function useAnalystAgent() {
     }
   }, [callClaude, updateBlocks]);
 
+  // ── A turn the advisor ended: let it end, or send it back ───────────
+
+  /**
+   * The advisor ending its turn is a claim that the work is finished, and the
+   * loop checks the claim instead of trusting it. A reply cut off by the
+   * output limit is continued. A reply that names work it could have done is
+   * sent back to do it (see stopCheck.ts). Both are bounded per question.
+   */
+  const endTurnOrContinue = useCallback(
+    async (response: BetaMessage): Promise<void> => {
+      const sendBack = async (message: string, note: string): Promise<void> => {
+        followUpsRef.current++;
+        updateBlocks((prev) => [...prev, { kind: "note", content: note }]);
+        appendToHistory({ role: "user", content: message });
+        await continueLoop();
+      };
+      const canFollowUp = followUpsRef.current < MAX_FOLLOW_UPS;
+
+      if (response.stop_reason === "max_tokens") {
+        if (canFollowUp) {
+          await sendBack(CUT_OFF_MESSAGE, "The reply reached the output limit, so the advisor was asked to continue it.");
+        } else {
+          updateBlocks((prev) => [...prev, { kind: "note", content: "The reply reached the output limit and was cut off." }]);
+        }
+        return;
+      }
+
+      if (response.stop_reason !== "end_turn" || !canFollowUp) return;
+      const reply = response.content
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("\n")
+        .trim();
+      if (reply === "") return;
+
+      let deferred: string[];
+      try {
+        deferred = await findDeferredWork({
+          model: modelRef.current,
+          question: questionRef.current,
+          reply,
+          apiKey: apiKeyRef.current || undefined,
+        });
+      } catch (err) {
+        // The reply itself arrived, so a failed review must not turn it into
+        // an error. The turn ends as the advisor left it.
+        console.warn("Stop check failed:", err);
+        return;
+      }
+
+      const end = decideTurnEnd(deferred, followUpsRef.current);
+      if (end.action === "finish") return;
+      // The reader asked something new while the review ran. Their question
+      // comes first, and the follow-up would only delay it.
+      if (loopRef.current.queue.length > 0) return;
+      await sendBack(end.message, end.note);
+    },
+    [updateBlocks, appendToHistory, continueLoop],
+  );
+
   // ── Process a Claude response: generic tool dispatch ────────────────
 
   const processResponse = useCallback(
@@ -387,16 +454,13 @@ export function useAnalystAgent() {
         return;
       }
 
-      if (response.stop_reason === "max_tokens") {
-        updateBlocks((prev) => [...prev, { kind: "text", content: "(Response was cut short — continuing...)" }]);
-      }
-
       const toolUse = response.content.find(
         (b): b is BetaToolUseBlock => b.type === "tool_use",
       );
 
       if (!toolUse || response.stop_reason !== "tool_use") {
         appendToHistory({ role: "assistant", content: response.content });
+        await endTurnOrContinue(response);
         return;
       }
 
@@ -448,7 +512,7 @@ export function useAnalystAgent() {
       // Push assistant message but NOT the tool_result — that comes after approval
       appendToHistory({ role: "assistant", content: response.content });
     },
-    [updateBlocks, buildToolContext, continueLoop, appendToHistory],
+    [updateBlocks, buildToolContext, continueLoop, appendToHistory, endTurnOrContinue],
   );
 
   processResponseRef.current = processResponse;
@@ -488,6 +552,8 @@ export function useAnalystAgent() {
 
     (async () => {
       for (const text of items) {
+        questionRef.current = text;
+        followUpsRef.current = 0;
         updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
 
         if (messagesRef.current.length === 0) {

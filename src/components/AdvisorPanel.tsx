@@ -5,7 +5,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { StateSwap } from "stablekit.ts";
 import type { AdvisorBlock, HeatmapBlock, PendingToolCall, PlotBlock, RStatBlock, SqlBlock } from "../lib/agent";
-import { followAfterScroll } from "../lib/followLog";
+import { READER_SCROLL_WINDOW_MS, SCROLL_UP_KEYS, followAfterScroll } from "../lib/followLog";
 import { ClaudeHeatmap } from "./ClaudeHeatmap";
 import { Button } from "./ui/controls";
 
@@ -531,10 +531,33 @@ export function AdvisorPanel({
     const log = logRef.current;
     const transcript = transcriptRef.current;
     if (!log || !transcript) return;
+    // The reader's own upward input, as distinct from scrolling the browser
+    // does when the transcript changes height (see followAfterScroll).
+    let readerScrollsUpUntil = 0;
+    const readerScrollsUp = () => {
+      readerScrollsUpUntil = performance.now() + READER_SCROLL_WINDOW_MS;
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) readerScrollsUp();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (SCROLL_UP_KEYS.has(event.key)) readerScrollsUp();
+    };
+    // A press on the scrollbar targets the scroller itself. A press on
+    // anything in the transcript, such as an approval button, does not scroll.
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (event.target === log) readerScrollsUp();
+    };
+
     let lastTop = log.scrollTop;
     const onScroll = () => {
       const top = log.scrollTop;
-      const next = followAfterScroll(followingRef.current, lastTop, { top, height: log.scrollHeight, viewport: log.clientHeight });
+      const next = followAfterScroll(
+        followingRef.current,
+        lastTop,
+        { top, height: log.scrollHeight, viewport: log.clientHeight },
+        performance.now() < readerScrollsUpUntil,
+      );
       lastTop = top;
       if (next === followingRef.current) return;
       followingRef.current = next;
@@ -549,9 +572,17 @@ export function AdvisorPanel({
     observer.observe(transcript);
     observer.observe(log);
     log.addEventListener("scroll", onScroll, { passive: true });
+    log.addEventListener("wheel", onWheel, { passive: true });
+    log.addEventListener("touchmove", readerScrollsUp, { passive: true });
+    log.addEventListener("keydown", onKeyDown);
+    log.addEventListener("pointerdown", onPointerDown);
     return () => {
       observer.disconnect();
       log.removeEventListener("scroll", onScroll);
+      log.removeEventListener("wheel", onWheel);
+      log.removeEventListener("touchmove", readerScrollsUp);
+      log.removeEventListener("keydown", onKeyDown);
+      log.removeEventListener("pointerdown", onPointerDown);
     };
   }, []);
 

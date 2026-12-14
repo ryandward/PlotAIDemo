@@ -24,6 +24,8 @@ Express server (server.js)
 
 The analyst agent runs an agentic loop: send messages to Claude, receive tool calls, execute them, feed results back. The loop pauses for human approval on SQL queries and figure votes.
 
+The loop does not take the model's word that a turn is finished. When a reply ends a turn, one small extra request (`src/lib/agent/deferredWork.ts`) lists any work the reply names but did not do, such as "the next step would be" or "I haven't tested". If there is any, the loop sends the advisor back to do it and shows a note in the transcript saying so (`src/lib/agent/stopCheck.ts`). A question can trigger at most two of these follow-ups, so the loop is bounded even if the replies never stop naming work. A reply cut off by the output limit is continued the same way.
+
 **Tool handler registry** (`src/lib/agent/handlers/`) — each tool is a self-contained file implementing one of three handler types:
 
 | Type | Behavior | Tools |
