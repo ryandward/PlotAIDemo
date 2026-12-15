@@ -1,0 +1,20 @@
+**What defines the category.** The database holds only the six category counts, with no per-gene labels or definitions. The scheme is the Human Protein Atlas (HPA) one: Expressed-In-All, Tissue-Enriched, Group-Enriched, Tissue-Enhanced, Mixed and Not-Expressed. By that convention, "Expressed in all" means detected above a minimum threshold in every tissue, which is usually FPKM/TPM ≥ 1 in all 11 tissues. I tested this rule against expression_wide.
+
+- **Threshold reproduces the size, roughly.** The rule min FPKM ≥ 1 across all 11 tissues gives 9,160 genes, against the reported 8,536. The category's exact cutoff isn't recoverable. It probably differs in units, replicate handling or the gene universe.
+- **Denominator caveat.** The 26% figure uses 33,347 genes, but only 24,644 are in expression_wide. The other 8,703 are essentially all "Not-Expressed". Among genes that have expression data, EIA is about 35%.
+- **The category is stable.** Dropping any one tissue adds only 25–210 genes, so one tissue isn't driving it. The count is sensitive to the cutoff: 10,266 genes at ≥ 0.5 and 7,706 at ≥ 2.
+
+**What kinds of genes land in it.**
+- **Mostly protein-coding.** 9,007 of 9,160 proxy-EIA genes (98%) are protein-coding. That is 48% of all 18,688 protein-coding genes. Only 48 lncRNAs qualify, out of 5,261.
+- **Classic housekeeping genes.** ACTB, GAPDH, UBB, PGK1, HPRT1, SDHA, TBP, TFRC and HMBS are all in. So are 126 RPL/RPS ribosomal genes and the mitochondrial genome-encoded genes (MT-CO1/2/3, MT-ATP6/8, MT-ND3).
+- **Abundant small RNAs.** The most highly expressed members are Metazoa_SRP, RNase_MRP, U1 and other snRNA/snoRNA/scaRNA genes.
+- **Not uniformly flat.** Median max/min is about 5× across tissues, and the 99th percentile is about 190×. The median coefficient of variation (CV) is 0.55, against 1.55 for other expressed genes. Some genes pass the threshold in every tissue yet are strongly tissue-biased, for example B2M (107 to 4,668 FPKM) and RPLP0.
+- **Annotation.** 91% of EIA genes have names, against 63% overall. That fits conserved core machinery being easier to annotate.
+
+**Chromatin check.** An independent layer agrees. 81% of EIA gene-tissue pairs overlap a promoter chromatin state, against 18% for non-expressed genes. Gene bodies are mostly labelled "Other" in both groups, so I used any-overlap rather than the dominant state. This is a coarse check, but it shows the category reflects real regulatory activity and not just an expression threshold.
+
+**Comparison with human and mouse.** The numbers below are from my memory of the HPA and mouse atlases. They are not in this database, so treat them as approximate.
+- **Human (HPA).** About 7–8k genes are expressed in all tissues, out of about 20k protein-coding genes (roughly 40%). The human atlas has more tissues, 30–50, which shrinks the category.
+- **Mouse.** Published mouse atlases give a broadly similar figure of about 6–8k, depending on the tissue panel.
+- **Dog here.** The dog figure, about 8.5–9k genes or 48% of protein-coding genes, is at the high end. This is the expected effect of having only 11 tissues, with no tissues such as testis, which has a very distinctive expression profile, and few highly specialised ones. A panel of only 11 tissues makes it easier for a gene to be detected in all of them. Fewer tissues also mean more genes pass the "in all" test by chance.
+- **Conclusion.** The size is not unusual. The core set of constitutively expressed genes is about 7–9k in all three species. The residual difference is mostly down to tissue panel and threshold choices, not dog biology. I can't make a quantitative comparison without the matched human and mouse data.

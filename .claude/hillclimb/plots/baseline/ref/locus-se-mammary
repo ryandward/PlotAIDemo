@@ -1,0 +1,39 @@
+I ran the check. The dataset has no SE signal scores or rank values, so I couldn't re-call SEs with a stricter threshold. As a stand-in, I ranked MG's 6,299 SEs by how much active chromatin sits under them and kept the number a peak-normalised rate would allow. This SE does not survive.
+
+**Peak-normalised cutoff**
+- The other ten tissues have a median of 9.2 SEs per 1,000 pooled H3K27ac peaks.
+- MG has 26.3 per 1,000, about 2.9 times that rate. Only PA is similar, at 26.9.
+- At the typical rate, MG would have about 2,200 SEs. That is the top 35% of its current calls.
+
+**Where this SE ranks among MG's 6,299 SEs (about 2,200 pass)**
+
+| Ranking metric | Rank | Percentile | Passes? |
+|---|---|---|---|
+| Active-state bp (TssA, TssAFlnk, EnhA) | 2,771 | 44th | No |
+| Active-state fraction | 3,416 | 54th | No |
+| SE size | 2,230 | 35th | Borderline miss |
+
+- Under the SE there is 1,600 bp of active state, which is 3.6% of its length.
+- The SE size rank (35th percentile) sits right at the cutoff, so size alone doesn't rescue it.
+
+**Tissue-matched threshold**
+- Against SEs pooled from the other ten tissues, this one's active fraction is at the 15th percentile.
+- Its active bp is at the 21st percentile. Its quiescent fraction (72%) is higher than 90% of those SEs.
+- MG's median SE is itself very weak: 4.1% active, against 10–40% in most other tissues. This SE is typical for MG but weak for a super-enhancer in general.
+
+**Neighbouring MG SEs at the locus**
+
+| SE (chr9) | Active bp | Active fraction | Rank by active bp (percentile) | Passes? |
+|---|---|---|---|---|
+| 18.41–18.44 Mb (near NMT1) | 4,200 | 15.9% | 20th | Yes |
+| 18.455–18.519 Mb | 4,641 | 7.3% | 18th | Yes |
+| 18.534–18.579 Mb (the GFAP SE) | 1,600 | 3.6% | 44th | No |
+| 18.70–18.75 Mb | 1,800 | 3.6% | 41st | No |
+
+The two upstream SEs pass, so this locus may still have real enhancer signal. It sits near NMT1 and DCAKD, which are broadly expressed, not near GFAP.
+
+**Conclusion.** The GFAP-overlapping SE is a lenient-threshold call. It drops out once MG is normalised to a typical SE-per-peak rate. The expression result is unchanged: none of the genes at it is MG-specific, and GFAP is brain-specific.
+
+**Caveats**
+- My ranking proxy uses ChromHMM states, which come from the same histone marks as the SE calls. It approximates the true H3K27ac signal ranking, and it isn't independent of it.
+- The 9.2 per 1,000 peaks reference rate is a median over tissues with very different peak-calling depths. A cutoff anywhere from 1,500 to 3,000 SEs gives the same answer, because this SE ranks beyond 2,770 on the active-state metrics.

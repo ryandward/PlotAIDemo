@@ -1,0 +1,48 @@
+**Neither follow-up supports the "pancreas secretory program" reading of PA's poised-enhancer expansion.** I'm withdrawing that hypothesis. The headline numbers still stand: PA has 3.0% EnhPd, second only to CL.
+
+**1. Pancreas-specific genes are not enriched for EnhPd.**
+- I defined specific genes as those where PA is the top tissue, z ≥ 2.5 and max FPKM ≥ 5. That gives 1,495 genes, expressed at FPKM ≥ 1 in PA.
+- 57% of these carry at least 1 kb of PA EnhPd, against 60% of other expressed genes. The odds ratio is 0.89 (Fisher p = 0.04, in the depleted direction).
+- In a logistic model with expression level and promoter state, the specificity term is not significant (β = −0.11, p = 0.11).
+- The only strong predictor is having an active promoter (β = 1.69, z = 32). The same pattern holds in CL, CO and KI. In LI, specific genes are depleted (OR 0.51).
+- This also undercuts my earlier observation that EnhPd genes are more often PA-maximal (24% in PA vs 8–16% elsewhere). PA simply has many specific genes (1,495, against 137–1,324 in the other five tissues I tested), so that comparison was confounded.
+- Canonical secretory genes carry little or no PA EnhPd. PLA2G1B has 0.4 kb, CLPS, SYCN, ZG16 and TFF2 have none, and CEL, GP2, SPINK1 and CUZD1 have 0.2–0.6 kb. These are compact genes dominated by promoter states.
+- Two gene bodies do carry substantial EnhPd (with NR5A2 having the most):
+  - PNLIP: 7.8 kb of EnhPd.
+  - CPA1: 12 kb.
+  - NR5A2: 40.8 kb, with 18.6 kb of EnhA.
+  - HNF4A: 13.4 kb.
+  - ONECUT1: 11 kb.
+  - Most of these are long, or lie in regulator-rich regions, and several are lowly expressed in PA (HNF4A has FPKM 15 in PA against 115 elsewhere).
+- The large EnhPd footprint is mostly sitting near long genes and active promoters, not on pancreas identity genes. Long gene bodies catch more of it by chance.
+
+**2. PA EnhPd regions mostly go quiescent in other tissues, and they do not become repressive.**
+I took the genomic intervals that are EnhPd in PA and measured their chromatin state in each other tissue.
+
+| Other tissue | Quiescent | EnhPd | EnhA | EnhWk | ReprP |
+|---|---|---|---|---|---|
+| CL | 59% | 16.6% | 10.0% | 2.0% | 2.3% |
+| LI | 72% | 8.3% | 6.2% | 10.8% | 0.7% |
+| CO | 81% | 7.1% | 5.0% | 4.7% | 0.3% |
+| KI | 73% | 6.3% | 6.4% | 10.2% | 1.0% |
+| CR | 88% | 4.8% | 1.1% | — | — |
+| LU | 78% | 4.6% | 5.4% | 11.1% | 0.3% |
+| MG | 83% | 2.5% | 3.8% | 6.3% | 0.4% |
+| OV | 93% | 1.5% | 0.6% | 4.4% | 0.1% |
+| SP | 88% | 1.4% | 1.6% | 8.8% | 0.3% |
+| ST | 95% | 1.0% | 0.2% | 2.7% | 0.1% |
+
+- Polycomb-repressive states (ReprP and Repr) are at most about 2%. So these regions are not "poised" in the sense of being held by K27me3 and later resolved.
+- They are 4–10 times enriched for EnhPd in every other tissue compared with that tissue's genome-wide EnhPd fraction (for example LI 8.3% vs 0.86%, CL 16.6% vs 3.2%). So they are shared, mostly constitutive K4me1-type elements, not pancreas-private ones.
+- Quiescence is lower than the tissue background in most tissues, which fits a mild enrichment for enhancer-like states. Only CL and, to a lesser extent, LI, KI, LU and CO convert a noticeable share of these regions into EnhA or EnhWk. That is the pattern of an enhancer repertoire shared across tissues.
+
+**Revised interpretation of PA's EnhPd expansion**
+- PA's EnhPd (and CL's) is best read as a large, mostly K4me1-driven enhancer-like annotation, shared with other tissues and enriched around active promoters and long genes. I don't see evidence for a tissue-specific poised program.
+- It is not specific to pancreas identity genes.
+- Together with the earlier QC result (EnhPd Mb tracks pooled K4me1 peak count across tissues, rho = 0.80), a large part of the difference between tissues likely reflects K4me1 signal depth and replicate quality. I can't separate that from biology with this dataset.
+- A direct test of "poised" would require K27me3 and K4me1 co-occurrence at the same loci in PA. The chromatin states here are already collapsed, so I can't re-derive that from them.
+
+**Remaining limitations**
+- The specificity tests use FPKM thresholds, which are somewhat arbitrary.
+- The gene-overlap tests use gene bodies, not enhancer-to-gene links.
+- Only six tissues were tested for specificity, since the others have too few specific genes.

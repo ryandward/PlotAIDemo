@@ -1,0 +1,37 @@
+I ran all three checks. None of them rescues GFAP's chromatin calls, and none changes the earlier conclusion that the window is EFTUD2's promoter.
+
+**1. Dilution and brain vs non-brain chromatin at TSSs**
+- I took every protein-coding TSS and compared the ChromHMM state in cerebellum (CL) and cortex (CR) against expression in that tissue.
+- Highly expressed genes mostly carry promoter states, but not all of them do. At more than 100 FPKM, 75% of CL genes and 74% of CR genes have a promoter-class state at the TSS. About 15–21% are called Quies.
+- I picked 173 brain-specific genes (at least 50 FPKM in brain and at least 20× the mean of the other tissues). About 63–65% of them have a promoter-class state at the TSS, and 14–25% are Quies. So GFAP is not an outlier. Roughly one in five strongly brain-specific genes gets a Quies call at its TSS.
+- The glial and astrocyte markers mostly look like GFAP:
+
+| Gene | Cell type | CL call | CR call |
+|---|---|---|---|
+| GFAP | astrocyte | ReprP | Quies |
+| AQP4 | astrocyte | Quies | Quies |
+| PLP1 | oligodendrocyte | Quies | Quies |
+| MBP | oligodendrocyte | Quies | Quies |
+| S100B | astrocyte | TssAFlnk2 | TssA |
+| SLC1A2 | astrocyte | TssA | TssA |
+| SLC1A3 | astrocyte | TssEnhBiv | TssWk |
+
+- The neuronal markers SNAP25 (TssA in both) and NEFL (TssEnhBiv in CL, TssA in CR) look cleaner. GAD1 is TssEnhBiv in both. SYT1 is weak (EnhPd in CL, Quies in CR), so the neuronal markers are not uniformly clean.
+- This fits dilution or a cell-type effect, but it does not prove it. Only AQP4, PLP1 and MBP clearly match the pattern, and the astrocyte markers are mixed. I can't separate dilution from model failure without single-cell data, which this dataset doesn't have.
+
+**2. ChIP-seq quality**
+- Library quality is the same in brain and non-brain tissues. Median RSC is 1.38 in brain and 1.39 elsewhere. NSC is 1.04 in both. NRF is 0.91 in brain and 0.86 elsewhere. So poor assays do not explain GFAP's weak calls.
+- Replicate agreement (Pearson correlation) is not worse in brain. CL's correlations are among the highest of any tissue (k27ac 0.88, k4me3 0.96). CR is weaker for the histone marks other than k4me3 (k27ac 0.40, k27me3 0.10, k4me1 0.15).
+- Mammary gland, ovary and stomach have the weakest replicate agreement overall. For example, MG k27me3 is 0.008 and k4me1 is 0.002. The enhancer-like calls over GFAP in MG, which were my "spurious enhancer signal" cases, come from the least reproducible data. I would not trust them as real regulatory signal.
+- So cerebellum's weak GFAP call is not a data-quality problem. It is more likely cell-type dilution or limits of the ChromHMM model.
+
+**3. Methylation**
+- The methylome table has no tissue column. The MBD CMR features are merged across tissues, so I can't test whether methylation tracks tissue-specific regulation.
+- Within that limit, I found no tsDMR (tissue-specific differentially methylated region) of either direction within 18.565–18.590 Mb. That span includes the GFAP gene body and the EFTUD2 window.
+- The EFTUD2 promoter window (18,585,600–18,587,000) has no CMR feature. The nearest CMR ends at 18,584,800, which is consistent with an unmethylated constitutive promoter.
+- GFAP's gene body is densely covered by CMR features. Its covered fraction is 0.36, at the 32nd percentile of chr9 protein-coding genes (median 0.45). That is ordinary, so GFAP's body methylation looks typical and is not a marker of its brain specificity. The data do not say which tissues the features come from.
+
+**Conclusion**
+- The EFTUD2/CCDC103 promoter is an unmethylated, ubiquitously TssA promoter. Chromatin differences between tissues at its edges are small.
+- GFAP's brain specificity is not readable from the ChromHMM calls, and this is a common pattern for glial genes in this dataset, not a quirk of one gene. I can't say whether the cause is dilution or model limits.
+- The remaining limits are that there is no tissue-resolved methylation, no single-cell data, and no direct view of histone signal tracks at GFAP.

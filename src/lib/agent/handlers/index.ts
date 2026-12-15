@@ -5,5 +5,7 @@ export type {
   GatedToolHandler,
   VoteToolHandler,
   ToolContext,
+  ToolOutput,
+  FigureImage,
   InterceptResult,
 } from "./types";

@@ -39,7 +39,7 @@ export const requestFigureHandler: VoteToolHandler = {
         status: "error",
         error: `Illustrator rejected: ${result.reason}`,
       });
-      return `Illustrator REJECTED your figure request: ${result.reason}. This observation belongs in a note or show_heatmap, not a complex figure. Move on to deeper analysis.`;
+      return `The illustrator could not draw this: ${result.reason}. Request it again as one relationship, naming which column goes on which axis.`;
     }
 
     // Step 3: Render the figure (with one retry on R errors)
@@ -48,9 +48,18 @@ export const requestFigureHandler: VoteToolHandler = {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const { imageUrl, plotIndex } = await ctx.renderGgplot(block.sql, code);
-        ctx.updateBlock(toolUseId, { status: "done", imageUrl, plotIndex, code });
-        return "Figure rendered successfully. Move on to a NEW biological question.";
+        const rendered = await ctx.renderGgplot(block.sql, code);
+        ctx.updateBlock(toolUseId, { status: "done", imageUrl: rendered.imageUrl, plotIndex: rendered.plotIndex, code });
+        const image = await ctx.figureImage(rendered);
+        if (!image) {
+          return "The figure rendered and the reader can see it, but it could not be sent to you as an image. Describe it from the data you queried, and say that you are doing so.";
+        }
+        return {
+          text:
+            "The figure rendered. It is attached exactly as the reader sees it. Look at it before you write: say what it shows, " +
+            "and if it does not show the finding you are reporting, or its labels cannot be read, request it once more and name the specific fix.",
+          image,
+        };
       } catch (renderErr) {
         const errMsg =
           renderErr instanceof Error ? renderErr.message : String(renderErr);
@@ -70,7 +79,7 @@ export const requestFigureHandler: VoteToolHandler = {
         }
 
         ctx.updateBlock(toolUseId, { status: "error", error: errMsg });
-        return `Figure failed to render after retry: ${errMsg}. Move on — do not retry.`;
+        return `The figure failed to render twice: ${errMsg}. Request it again with a simpler description of the same comparison, or draw it with show_heatmap.`;
       }
     }
 

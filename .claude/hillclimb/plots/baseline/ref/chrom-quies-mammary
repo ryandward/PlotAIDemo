@@ -1,0 +1,40 @@
+I ran all three checks. Two had to be proxies, because the dataset has no raw reads or peak files, so I could not re-call peaks or chromatin states. The results below come from the chromatin segments and SE coordinates that are in the database.
+
+**1. MG's low DMR count does not point to a weak methylation signal.**
+- MG has 80 tissue-specific DMRs (29 hyper, 51 hypo), ranking 9th of 11. The median across tissues is 215.
+- CL (15,481) and OV (3,173) are the outliers. LU (17), ST (66) and CR (83) are just as low or lower than MG.
+- MG has the lowest MBD-seq replicate Pearson correlation (0.913, against 0.94–0.98 elsewhere) and the lowest rep1 PBC2 (8.5). Its read depth, pooled peak count and coverage are ordinary.
+- Across tissues, DMR count does not track replicate concordance (ρ = 0.34, p = 0.31), pooled peaks (ρ = 0.47, p = 0.15) or coverage (ρ = 0.22, p = 0.52).
+- So MG's DMR count is unremarkable. I cannot say whether MG methylation is truly weak or only noisier, because 11 tissues give too little power to separate those. The measurable defect is slightly lower replicate agreement.
+
+**2. The SE excess mostly disappears when SEs must have enhancer-state support.** This is a proxy for stricter peak filtering, using the fraction of each SE that overlaps enhancer or promoter chromatin states.
+
+| Filter | MG count | MG rank | MG vs best other tissue |
+|---|---|---|---|
+| All SEs | 6,299 | 1 | 2.1× |
+| ≥25% of length in enhancer/promoter states | 2,195 | 2 | 0.77× |
+| ≥50% active | 367 | 7 | 0.20× (PA has 1,822) |
+| ≥50% active and ≥10 kb long | 208 | 9 | 0.17× |
+| ≥5 kb of active chromatin | 3,569 | 1 | 1.7× |
+
+- The median MG SE has only 20% of its length in active states, the lowest of any tissue (the others are 33–65%).
+- Once SEs need majority enhancer or promoter support, MG falls to mid-pack or below.
+- The few SEs that pass these filters are probably real. The remaining ~6,000 look like broad K27ac-enriched regions that the chromatin model labels quiescent.
+- The ≥5 kb filter keeps MG on top, which is expected because MG SEs are long and mostly large regions with a modest active core. That filter does not argue against the point above.
+- This does not show the excess is an artifact. Real biology, such as broad K27ac domains in a hormone-responsive tissue, would look the same in this proxy. It does show the excess is not supported by the enhancer-state calls.
+
+**3. MG Quies fragmentation is partly caused by short isolated blips, but some remains.** I merged non-Quies segments of 400 bp or less that sit between two Quies neighbours, which is a stand-in for filtering out replicate-discordant calls.
+
+- MG goes from 244,770 to 139,266 Quies segments (−43%). About 27% of MG's non-Quies segments are such isolated blips.
+- At a 200 bp cutoff, MG loses only 3,681 segments, so the effect depends on the 400 bp threshold.
+- After merging, MG (139k) is level with LI (133k) and LU (132k), but still about 2.5× ST, SP and OV (41–58k).
+- The share of Quies sequence in blocks of 50 kb or more is 24% in MG, against 43–60% in ST, SP, CO and OV and 10–15% in CL and KI.
+- MG is not unique here. KI and CL are fragmented too and have good replicate concordance for several marks. LU and CR also show blips. So noisy replicates are not the only cause of fragmentation.
+
+**Overall.**
+- MG's 91% Quies is ordinary.
+- Its apparent SE excess is mostly an SE-calling effect: most MG SEs have little enhancer-state support. The cause is probably the high pooled K27ac peak count (240k) combined with poor replicate concordance, though I could not link SE count to peak count across tissues (ρ = 0.44, p = 0.18).
+- Fragmentation is partly a short-blip effect, and a fraction of it persists in MG as in KI, CL and LU.
+- The high bivalent fraction (0.52%) still has no independent support. K27me3 and K4me1 replicates in MG correlate at about 0 (0.008 and 0.002), so I would not call it biology without data from another MG cohort.
+
+**Remaining limitation:** a true test would re-call peaks and SEs from the raw reads with an irreproducible-discovery-rate filter, and the database has no peak files or reads to do that with.

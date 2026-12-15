@@ -1,0 +1,21 @@
+**Short answer:** I expect spleen to carry most of the signal, with liver and lung next. The dataset doesn't contain the tissue-level enrichment result, so this is inference from dog expression, not a readout. The `human_gwas` table gives only a yes/no flag for neutrophil count, with no tissue column or effect size.
+
+**What I checked**
+- **Expression of neutrophil and myeloid genes.** I used 22 genes: CSF3R, CXCR2, CEBPE, ELANE, MPO, SPI1, ITGAM, S100A8, LYZ, PTPRC and others.
+  - Mean per-gene z-score across tissues: spleen 1.82, liver 1.07, lung 0.60. Mammary gland is near zero, and cortex, cerebellum, stomach and colon are negative.
+  - Spleen has the highest expression for 18 of the 22 genes. Liver is highest for 3 and lung for 1.
+- **Super enhancers over those genes.** Spleen has 3 of 20, liver 2 and mammary gland 2, with none in the other tissues. These counts are too small to rank tissues.
+- **Active promoter/enhancer states over the gene bodies, against genome background.** This did not support the expression ranking. The ratio was about 1.08 in spleen, 0.70 in lung and 0.62 in liver. Gene-body overlap is a crude measure, and the ratios mostly track baseline differences between tissues. I'd treat it as uninformative, not as contradicting the expression result.
+- **RNA-seq QC for liver, lung and spleen.** Read depth, mapping and TIN look normal, so the liver signal isn't an obvious bad-sample artifact. There are only two dogs (one male, one female) and one replicate pair per tissue.
+
+**Interpretation**
+- **Why spleen, liver and lung.** The spleen is a large reservoir of immune cells and blood. The lung and liver also hold many tissue-resident myeloid cells and a lot of blood. The enhancer and expression signal in these tissues most likely reflects the immune cells they contain, not the parenchymal cells.
+- **Odd liver result.** ELANE and MPO are marrow-stage neutrophil genes. They are almost as high in liver (about 5.3 and 4.1 log2 FPKM) as in spleen (5.8 and 4.6), but near zero in lung. That could be blood or progenitor content, or a dog-specific quirk of the liver sample. With two animals I can't separate those explanations.
+- **Missing tissue.** Bone marrow and whole blood weren't sampled, and they are the most relevant tissues for neutrophil count. The eleven tissues can only give a proxy for it.
+- **What the enrichment says about transfer.** A significant result suggests that conserved regulatory sequence carries the neutrophil-count heritability even across species. In that case the signal comes from deeply conserved immune regulation, such as myeloid transcription-factor binding and CSF3R/CEBP-type programs. This is consistent with 11 of 11 immunological traits being enriched in the table.
+- **Caveat on transfer.** The 11-of-11 pattern could also mean the test is permissive. The table includes 5 non-significant neoplasm traits, so it isn't significant for everything, but I haven't seen the null model. Without per-tissue effect sizes I can't say how strongly the dog annotation transfers, only that it does.
+
+**Limitations that remain**
+- I have no per-tissue enrichment statistics, so the spleen > liver ≈ lung ordering is my prediction, not a measured result.
+- My chromatin check was crude and didn't confirm the expression pattern.
+- Expression and enhancer signal from a mixed-cell tissue can't tell cell-intrinsic regulation from tissue composition.

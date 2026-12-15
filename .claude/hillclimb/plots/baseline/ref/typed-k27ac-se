@@ -1,0 +1,23 @@
+**H3K27ac peak count doesn't track SE count across these 11 tissues. The apparent correlation comes from mammary gland (MG).**
+
+I ran the permutation and bootstrap tests in SQL, because the R worker was disabled on every attempt. The scatter plot could not be drawn for the same reason, since the illustrator needs R. The data for it are the 11 per-tissue values listed in the first table above.
+
+**Permutation tests (10,000 shuffles of SE counts against peak counts)**
+
+| Tissues | n | Pearson | perm p | Spearman | perm p |
+|---|---|---|---|---|---|
+| All | 11 | 0.75 | 0.03 | 0.44 | 0.18 |
+| Without MG | 10 | 0.18 | 0.63 | 0.25 | 0.48 |
+| Without MG and stomach | 9 | 0.02 | 0.94 | −0.02 | 0.97 |
+
+**Bootstrap 95% CIs (5,000 resamples of tissues), Spearman**
+- All 11 tissues: [−0.38, 0.88].
+- Without MG: [−0.62, 0.80].
+- Without MG and stomach: [−0.81, 0.77].
+
+**What this shows**
+- **Only one test is significant.** It is the Pearson correlation with all 11 tissues (p = 0.03), and MG leverage drives it. The rank-based test on the same data gives p = 0.18. Once MG is removed, nothing comes close.
+- **Every bootstrap interval spans zero widely.** With 9–11 tissues, the data can't exclude a moderate positive relationship (ρ up to about 0.8). They give no evidence for one either. So the claim is that there is no detectable relationship, not that none exists.
+- **The earlier results agree.** The Fisher-z intervals and the hand-calculated p-value gave the same picture.
+- **Total SE span is a separate question.** Its link to peak count (Spearman 0.66 without MG, 0.53 without MG and stomach) is partly built in, because SEs are stitched from H3K27ac peaks. I did not run permutation or bootstrap tests on it.
+- **Stomach pooled peak count is unreliable.** Its rep1 library has low complexity (RSC 3.82). Dropping it moves the estimate to about zero.

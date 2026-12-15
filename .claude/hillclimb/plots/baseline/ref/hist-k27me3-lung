@@ -1,0 +1,22 @@
+Lung's Polycomb landscape is real at the gene level, and it is more informative than the peak count. The ReprP/Repr calls from ChromHMM mark the right genes, even though the pooled peak set is weak.
+
+**Developmental TFs are strongly enriched for repressive states in Lung**
+- I tested 171 HOX, PAX, SOX, FOX, NKX, TBX, GATA, LHX, DLX, PITX, SIX, HAND, IRX and WNT genes that had expression data. Of these, 32% have at least 10% of the gene body in ReprP or Repr. Only 1.8% of other genes do (OR ≈ 25, Fisher p ≈ 1e-49).
+- Repressed genes are silent in Lung. Only 7% of them reach FPKM ≥ 1, against 52% of non-repressed genes (Wilcoxon p ≈ 6e-95). Among developmental TFs, the median log2 FPKM is 0 for repressed genes and 1.18 for the rest.
+- Lung's most covered TFs include SIX6 (79% of the gene body), HOXC12, HOXA11, HOXC8, NKX2-4, LHX1, FOXI3 and HAND2. These are body-plan, neural and other non-lung regulators.
+
+**The HOX pattern matches lung biology**
+- Six HOX genes are expressed in Lung at FPKM ≥ 1: HOXA5 (9.7), HOXA4, HOXA3, HOXB5, HOXB6 and HOXB4. All six have 0% repressive-state overlap in Lung.
+- The HOX genes with at least 10% repressive coverage are 19 of 19 silent in Lung. They include posterior HOX genes (HOXC12/13, HOXA10/11, HOXD10) and the HOXD, HOXC and HOXB9 clusters. Among the 15 HOX genes without that coverage, 6 are expressed.
+- HOXA5 and the anterior HOXA/B genes are the known lung and airway developmental HOX genes. So Lung is selectively de-repressed at the right HOX genes, not globally.
+- The HOXA3–5 and HOXB4–6 genes have 0% repressive overlap in liver as well, so de-repression is not unique to Lung. Expression is the lung-specific part: HOXA5 is 9.7 in Lung versus 0.31 in liver.
+
+**How this fits the QC picture**
+- Lung's repressed fraction of developmental TFs is mid-range. By mean repressive coverage across these 178 genes, Lung (0.12) ranks 6th, behind CL (0.33), SP (0.21), KI, LI and CR (about 0.15), and PA (0.13). Ovary (0.02), stomach (0.05), mammary gland (0.06) and colon (0.09) have the least.
+- This agrees with the genome-wide ranking from the earlier ChromHMM check. Lung is a typical Polycomb tissue. It has no unusual Polycomb load, and the 29K peak count doesn't mark it as special.
+
+**Limits**
+- ChromHMM states are inferred from several marks together, so the overlaps support H3K27me3-linked repression but don't prove it. I did not re-derive the signal from the raw H3K27me3 tracks.
+- The expression link partly follows from how repressed states are defined. Silent genes and Polycomb domains go together, so this is consistent rather than independent evidence.
+- The TF set came from a gene-name regex, and 37% of genes have no name. Some developmental TFs will be missing.
+- With no replicate-level states, the weak replicate r (0.22) still limits how far to trust individual gene calls. The pattern is clear in aggregate, and I would not lean on any single borderline gene.

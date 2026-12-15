@@ -1,0 +1,26 @@
+Neither test gave a clean answer for COL11A1, and the second can't be run on this dataset. The first test also showed I misread COL9A1 in my last reply.
+
+**Test 1: stromal or neural signal for COL9A1 and COL11A1**
+
+I first need to correct a mistake. I grouped COL9A1 and COL11A1 together in "brain and ovary". COL9A1 is not expressed in the ovary (0.05 FPKM). It is in CR/CL (1.9 and 0.75) and MG (1.2). Only COL11A1 is ovary-high (3.5), and it is also in CR (2.2).
+
+- **Brain:** The stromal explanation fits poorly.
+  - Stromal markers in CR/CL are about 20–50 times lower than in ovary. DCN is 12.6 in CR against 369 in OV, and COL1A2 is 10.6 against 305.
+  - COL11A1 in CR is still 2.2, compared with 3.5 in ovary.
+  - The COL11A1/DCN ratio is about 0.17 in CR and 0.009 in OV, so brain COL11A1 is not riding on fibroblast content.
+  - Across the 11 tissues, COL11A1 tracks the neuronal gene SYT1 (rho 0.65) and RBFOX3 (0.47). That is suggestive only, because the neuronal genes are expressed in just the two brain tissues.
+- **Ovary:** Stromal content alone doesn't explain COL11A1 either.
+  - OV has the most stromal markers (PDGFRA 51, COL1A2 305), but MG and LU have similar DCN, at 358 and 415.
+  - Their COL11A1 is only 0.4 and 0.2.
+  - So COL11A1 is specific to the ovary, not a general stromal gene. A cell type such as theca/granulosa is possible, but bulk RNA can't resolve it.
+- **COL9A1:** Correlations are weak and inconsistent. Neural markers average rho 0.25 and stromal markers 0.02, with THY1 the outlier at 0.75. With n=11 tissues I wouldn't call it either way.
+
+Bulk RNA from 11 tissues can't separate cell types. The brain COL11A1 signal looks neural or glial, not stromal. The ovary signal is ovary-specific, but its cell type is unresolved. Neither is cartilage-like, since COL2A1 and ACAN are about 0 in the ovary (0.2 and 0.1). This supports my earlier point that cartilage-gene expression in these tissues says nothing about a cartilage regulatory signal.
+
+My per-tissue "score" rows in that run printed zeros because of a bug in my code. I didn't use them. The conclusions above come from the raw FPKM values and correlations.
+
+**Test 2: dog-human conservation at cartilage enhancers**
+
+This can't be done with the dataset. It has no dog-human alignments or liftover chains, and no conservation scores such as phastCons or phyloP. It also has no human GWAS variant coordinates, only the per-trait Yes/No flag. It has no cartilage, bone or synovium enhancer calls either. Without those, I can't compare conservation at cartilage enhancers with other enhancers.
+
+So conservation stays an untested explanation. The data does support one point: the OA and "Other arthritis" non-significance matches the missing joint tissue. It can't tell you whether lower enhancer conservation also contributes.

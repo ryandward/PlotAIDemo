@@ -1,0 +1,58 @@
+The first reply's conclusion holds: Kidney is not special at this window, and nothing I ran changes that. The four follow-up checks refine the picture of why chromatin state tracks GFAP and KIF18B expression poorly.
+
+**Answer to the original question**
+- Over chr9:18,546,200–18,556,000, 9 of 11 tissues are Quiescent/Low (Quies) throughout. These are KI, CO, CR, LI, LU, OV, PA, SP and ST.
+- Cerebellum has ReprP (Polycomb) over the first ~1.8 kb of the window, then Quies.
+- Mammary has Quies except a 0.8 kb EnhWk (weak enhancer) at 18,551,800–18,552,600.
+- Kidney's segment is just the shortest Quies stretch, so there is no Kidney-specific regulation here.
+- The window sits inside KIF18B, which is essentially off in Kidney (0.05 FPKM). GFAP starts about 14 kb downstream.
+
+**1. GFAP gene-body states, recomputed with no shared-segment artifact**
+The earlier counts undercounted GFAP in LI, LU, SP, OV and ST. Corrected values for the 9.57 kb GFAP body:
+
+| Tissue | Quies | Other states |
+|---|---|---|
+| OV | 100% | none |
+| ST | 96% | 4% ReprP |
+| LI | 94% | 6% EnhWk |
+| LU | 89% | 11% EnhWk |
+| KI | 87% | 13% EnhWk |
+| CO | 87% | EnhWk, EnhPd and TssEnhBiv |
+| CR | 81% | 10% TssWk, 4% EnhWk, 4% TssEnhBiv |
+| CL | 70% | 20% ReprP, 10% TssEnhBiv |
+| PA | 70% | 22% EnhA, 8% EnhPd |
+| SP | 64% | 32% EnhWk, 4% EnhA |
+| MG | 47% | 45% EnhWk, 4% EnhA, 4% EnhPd |
+
+The corrections shift LI, LU, SP, OV and ST upward, and the Quies-dominant picture holds. The only GFAP-expressing tissues, CL and CR, still have no active promoter state over most of the gene.
+
+**2. ChIP-seq QC**
+- **Library quality.** Library quality is fine across the board (NRF about 0.8 or higher, RSC mostly above 1), apart from Stomach's low-NRF libraries (NRF 0.44–0.53 for k27ac, k4me1 and k4me3).
+- **Cortex histone marks.** Cortex marks reproduce poorly. Pearson correlation of the replicate signals is 0.10 for k27me3, 0.15 for k4me1, 0.28 for k9me3 and 0.40 for k27ac. Cortex k27me3 also has a replicate with RSC 0.67. Only k4me3 is good (0.85).
+- **Cerebellum.** Cerebellum is much better: k27ac 0.88, k27me3 0.81, k4me3 0.96, k4me1 0.67.
+- **Mammary.** Mammary k27me3, k4me1 and k9me3 have Pearson correlation near 0 (0.008, 0.002, 0.023). The Mammary EnhWk call at 18.5518 Mb therefore rests on weakly reproducible marks and shouldn't be over-read.
+- **Kidney.** Kidney marks are acceptable (k27me3 0.38, k9me3 0.39, k4me3 0.89).
+- **Limit of this check.** The dataset only gives QC summaries and ChromHMM calls, not per-base signal tracks. I could check library and replicate quality, but not the raw signal at this locus.
+
+**3. Does the dilution explanation hold?**
+I could not test it directly, because the dataset has no single-cell or cell-type-resolved data. A genome-wide check across all genes did argue against dilution as the main cause for Cortex:
+
+| Group | Genes with >0.8 of body in Quies |
+|---|---|
+| Cortex, >100 FPKM | 42% (of 496 genes) |
+| Cortex, <0.1 FPKM | 85% |
+| Cerebellum, >100 FPKM | 14% (of 469 genes) |
+| Cerebellum, <0.1 FPKM | 65% |
+
+- **Cortex.** A GFAP body that is 81% Quies is ordinary for a highly expressed Cortex gene. It is not an outlier. That points to weak Cortex chromatin calls, consistent with the poor replicate correlations, and not to a GFAP-specific cell-fraction effect.
+- **Cerebellum.** Cerebellum calls are far more expression-informative, so GFAP at 70% Quies in Cerebellum is a real discrepancy. It is in the tail of the distribution, roughly the top 14%. Dilution by astrocyte fraction remains plausible there, but this dataset can't confirm it.
+- **KIF18B in Spleen.** Spleen KIF18B is 3.8 FPKM against 0.0–0.8 in the other tissues, yet its body is 100% Quies. Moderate expression with little chromatin signal is common in this dataset, and I could not explain it further.
+
+**4. Super enhancers and methylation**
+- **Super enhancers.** The only super enhancers within 100 kb are in Mammary (chr9:18,455,959–18,519,439 and 18,534,184–18,578,892). The second spans both KIF18B and GFAP, yet Mammary expresses neither (GFAP 0.49 FPKM). Cerebellum and Cortex have no super enhancer here, so super enhancers do not explain their GFAP expression.
+- **Methylation.** The methylome table has no tissue labels. The 42 hits near the locus are all from the pooled CMR-hyper set, which is not tissue-resolved, and the tsDMR hyper and hypo sets have no entries within 40 kb. Tissue-specific methylation therefore cannot be tied to the high GFAP expression in Cerebellum and Cortex. I can't test it with this dataset.
+
+**Conclusions and limits**
+- The Kidney Quies call at this window is a shared default, not a regulatory difference.
+- High GFAP expression in brain is not matched by an active promoter or enhancer call. In Cortex this is largely a data-quality issue. In Cerebellum it is a real mismatch whose cause I could not identify.
+- I could not test cell-type dilution (no single-cell data), the raw histone signal (no tracks), or tissue-specific methylation (no tissue labels).

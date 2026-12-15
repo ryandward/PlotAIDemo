@@ -1,0 +1,24 @@
+**No peak-level overlap is possible in this dataset, so the regions where K27ac and K4me1 disagree can't be listed. The nearest test I could run is per super enhancer (SE): how ChromHMM, which uses K4me1, labels each of the 1,403 K27ac-defined spleen SEs.**
+
+**Why a peak overlap can't be done:** The catalogue has no peak-level table. The tables are QC summaries, ChromHMM segments (`chromatin_bed`, `chromatin_bed_raw`, which holds only segments), SE intervals, and gene and expression tables. There are no K27ac or K4me1 narrowPeak or BED files.
+
+**Per-SE result in spleen**
+- Every spleen SE has at least 10% of its length in an enhancer state (median 45%). No SE is entirely quiescent or entirely unrecognised.
+- 534 SEs (38%) are more than 50% enhancer-labelled. The other 869 (62%) are 10–50% enhancer-labelled and mostly quiescent or weak.
+- Bigger SEs are less enhancer-labelled (Spearman ρ=−0.18, p=3e-11). Median size is 38 kb for the 10–50% group and 30 kb for the >50% group. Quiescent share is 62% and 35% respectively.
+- This fits the idea that the K4me1 signal is patchy and covers only part of a long K27ac domain. ChromHMM then labels the rest quiescent. It doesn't prove it, because I can't see the K4me1 signal directly.
+
+**Does disagreement matter for gene expression?**
+- 87% of spleen SEs overlap a gene, and most of those genes are expressed at ≥1 FPKM.
+- The median maximum FPKM of overlapped genes is identical (14.1) for SEs with 10–50% enhancer labelling and those with more than 50%.
+- Using a 25% cut-off instead, the high-label SEs have somewhat higher expression: median 14.5 versus 9.7 FPKM, p=4e-4, with only 83 SEs in the low group.
+- The K4me1-informed states add little to what the K27ac SEs already show. The K27ac calls are the reliable layer. The partial K4me1 labelling is a coverage problem, not a sign that these SEs are false.
+
+**Where this leaves the earlier conclusion**
+- It holds. K27ac in spleen is high quality (r=0.71, NSC 1.16). K4me1 is weak (NSC 1.02, lowest of 11). ChromHMM enhancer labels are therefore a partial and biased view of spleen enhancers.
+- For spleen, use K27ac peaks and SEs over the K4me1 peak count or ChromHMM enhancer fraction.
+
+**Limitations that remain**
+- I can't say which individual K27ac peaks lack K4me1. The study's peak files would be needed.
+- The per-SE view uses only spleen and has no matched comparison in another tissue. I didn't repeat it in other tissues, so I can't say whether this partial labelling is unusually strong in spleen.
+- The expression comparison is modest. Bulk-tissue dilution and the poorly assembled immunoglobulin loci still can't be separated from a calling threshold with this dataset.

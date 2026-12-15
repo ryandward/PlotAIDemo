@@ -1,0 +1,31 @@
+The heatmap matrix matches the subgroup summaries I reported earlier. I re-queried the matrix as numbers and compared the two.
+
+| Check | Heatmap matrix | Earlier summary | Match |
+|---|---|---|---|
+| Group A, OV/MG mean | (1.46 + 0.92) / 2 = 1.19 | 1.19 | yes |
+| Group A, PA and LI | -0.56 and -0.87 | -0.56 and -0.87 | yes |
+| Group B, PA and LI | 1.72 and 0.50 | 1.72 and 0.50 | yes |
+| Group B, OV/MG mean | (-0.41 + 0.06) / 2 = -0.18 | -0.18 | yes |
+| Fibroblast marker score by tissue | OV 1.18, LU 0.91, MG 0.84, CL -1.02 | the same values | yes |
+| Gene counts | 134 + 138 + 293 | 134, 138, and 21 + 272 = 293 for C + D | yes |
+
+The "other" row merges my earlier groups C and D.
+
+The matrix shows two things the summary numbers hid:
+- **Group A leans toward Ovary more than Mammary Gland.** Its mean z is 1.46 in OV against 0.92 in MG. Group A is also nearly flat in Lung (+0.19), while the fibroblast markers score +0.91 in Lung. So group A follows the stromal profile only partly, and its ovary-restricted steroid and germline genes pull it toward OV. This agrees with the fibroblast correlation test, where only 21% of group A genes had r > 0.7.
+- **Group "other" (293 genes) peaks in Cortex (+0.44) and Cerebellum (+0.30) and is low in Liver.** It is a neural-leaning set, not an ovary or mammary one. Cluster 3 is therefore at least three populations: ovary-leaning (A), pancreas-leaning (B) and brain-leaning (other).
+
+**Conclusions**
+- **Which tissue cluster 3 characterizes:** Ovary, with Mammary Gland second. This applies to group A (134 genes) only. The cluster as a whole is a weak, mixed signal: mean z is +0.35 in OV and +0.11 in PA.
+- **Most representative genes:**
+  - Ovary-restricted: FSHR, CYP19A1, PGR, ASTL, ZAR1L, TEX15.
+  - Mammary-leaning: TRPS1 and EBF2.
+  - Stromal: THBS2, THBS4, COL5A2, SFRP4, TGFBR3, LAMA2.
+- **Shared biology:** stromal matrix remodeling with TGF-β/BMP/WNT modulation, plus ovarian steroid and oocyte genes. The matrix and signaling genes track stroma-rich tissue and may mostly reflect fibroblast content. The ovarian genes don't.
+- **Your premise:** cluster 3 has 565 genes, not 242, and its PA mean is +0.11, not -0.54. Group A (PA = -0.56) is the closest match to your figure. I can't tell how your 242-gene filter was defined.
+
+**Limitations**
+- The data is bulk tissue with one sample per tissue.
+- The enrichment families are regex patterns on gene names, and about 37% of genes have no name.
+- The subgroup thresholds are arbitrary.
+- The R worker stayed down, so there is no publication figure. I checked the heatmap against the numbers above, but I can't see the rendered image.

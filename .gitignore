@@ -9,3 +9,13 @@ sciadv.ade3399_data_s1_to_s12/
 # public, so the file stays local. src/lib/fonts.ts registers it when it is
 # here at build time, and a build without it falls back to a system sans.
 src/assets/fonts/Marund*
+
+# Eval output that is bulky or derived. The cases, the runner, the split and
+# the per-case results are tracked; transcripts, figures and reports are not.
+.claude/hillclimb/**/traces/
+.claude/hillclimb/**/figs/
+.claude/hillclimb/**/pilot*/
+.claude/hillclimb/**/judge-check/
+.claude/hillclimb/**/progress.txt
+.claude/hillclimb/**/report.html
+.claude/hillclimb/**/trajectory/

@@ -1,0 +1,54 @@
+**GFAP expression is not explained by gene-body chromatin state. The two tissues that express it, cerebellum (CL) and cortex (CR), look like the tissues that don't.** The two checks I had left open are now done, and neither changes that answer. They sharpen the genome-wide baseline.
+
+**Spearman correlations, all 11 tissues, n = 24,222 genes each**
+
+I computed these as Pearson correlation on average-ranked values, which handles ties properly. The FPKM-versus-chromatin ranks are on the full gene set.
+
+| Tissue | ρ (promoter fraction) | ρ (Quiescent fraction) |
+|---|---|---|
+| CL | 0.59 | −0.33 |
+| CO | 0.50 | −0.37 |
+| CR | 0.51 | −0.36 |
+| KI | 0.53 | −0.25 |
+| LI | 0.55 | −0.44 |
+| LU | 0.56 | −0.36 |
+| MG | 0.41 | −0.15 |
+| OV | 0.54 | −0.47 |
+| PA | 0.55 | −0.43 |
+| SP | 0.51 | −0.44 |
+| ST | 0.52 | −0.41 |
+
+- **Pearson understated the link.** Pearson gave 0.15–0.30 for promoter fraction. Rank correlation gives 0.41–0.59, because expression is heavily skewed and a few very high values drag Pearson down. So gene-body chromatin is a moderately good rank predictor of expression across genes. This corrects my earlier statement that chromatin explains at most about 10% of the variance.
+- **The Quiescent signal is weaker** than the promoter signal everywhere.
+- **Mammary gland is the weakest tissue** for both measures (ρ 0.41 and −0.15). That matches its poor ChIP-seq QC, with pooled replicate correlations near 0 for H3K4me1, H3K27me3 and H3K9me3.
+- **No significance test beyond t statistics.** With n of about 24,000, every ρ is far beyond p < 1e-4. I did not correct for non-independence of neighbouring genes.
+- **GFAP in CL and CR is not explained by this.** Promoter-state fraction does separate expressed from silent genes in general. GFAP is one of the minority of genes at the opposite end of that relationship.
+
+**GFAP expression against chromatin by tissue**
+
+The heatmap tool returned no image I could read. I re-ran the same matrix as numbers, with one row per tissue:
+
+| Tissue | log2(FPKM+1) | % Quies | % promoter | % enhancer | % repressive |
+|---|---|---|---|---|---|
+| CL | 10.05 | 70 | 0 | 0 | 20 |
+| CR | 9.30 | 81 | 10.5 | 4 | 0 |
+| LI | 1.81 | 94 | 0 | 6 | 0 |
+| SP | 1.60 | 64 | 0 | 36 | 0 |
+| PA | 1.33 | 70 | 0 | 30 | 0 |
+| ST | 1.29 | 96 | 0 | 0 | 4 |
+| CO | 0.86 | 88 | 0 | 8 | 0 |
+| OV | 0.67 | 100 | 0 | 0 | 0 |
+| MG | 0.57 | 47 | 0 | 53 | 0 |
+| LU | 0.33 | 89 | 0 | 11 | 0 |
+| KI | 0.16 | 88 | 0 | 12 | 0 |
+
+- **High expression, no promoter signal.** In CL the gene is expressed about 1000-fold above its level in other tissues. Its gene body has no promoter-category state. The only non-Quiescent states are ReprP (20%) and a TssEnhBiv (bivalent) segment (about 10%, not shown in the table).
+- **CR has the only promoter-category call,** a 600 bp TssWk segment at 18.5700–18.5706 Mb. It sits downstream of the TSS at 18.5699 Mb, not on it. The TSS itself is Quiescent.
+- **Low-expression tissues** span the whole range of chromatin states. MG has the most enhancer calls (53%) and is second-lowest in expression. LI is 94% Quiescent and is the highest of the nine. Across the nine tissues below 3 FPKM, expression doesn't track chromatin, but at 0.1–2.5 FPKM I wouldn't over-read that ordering.
+- **Gene-body composition does not separate the two expressing tissues from the rest.** CL (70% Quiescent) and CR (81% Quiescent) fall inside the range of the non-expressing tissues, which is 47–100% Quiescent.
+
+**Remaining limitations**
+- **Cell-type mixing is still a hypothesis.** The bulk dataset can't test it. That would need sorted-cell or single-cell chromatin data.
+- **Resolution.** The chromatin calls are 200 bp segments.
+- **Methylation.** The methylome table has no tissue column, so a tissue-specific methylation test at GFAP isn't possible here.
+- **No publication-style figure.** The R worker was disabled, so I only have the numeric table and the heatmap.

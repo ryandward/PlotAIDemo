@@ -1,0 +1,32 @@
+**The 223-gene cluster is the liver cluster.** It is the 223 genes in cluster 1 whose `annotation_source` is "tissue", and its representative genes are classic hepatocyte plasma-protein and metabolic genes. My earlier pancreas story was too strong, and I'm retracting part of it below.
+
+**1. What the 223 refers to.**
+- Cluster 1 has 898 genes in `gene_names`: 675 with `annotation_source = 'species'` and 223 with `'tissue'`. 222 of the 223 have expression data.
+- The 223 are strongly liver-specific. Their mean z in LI is +2.35, and every other tissue is between −0.36 and −0.05. LI is the top-expressing tissue for 173 of the 223.
+- The other 675 species-sourced genes are broad, housekeeping-type genes with a pancreas bump (mean z +1.24 in PA, +0.14 in LI). They are not liver-specific.
+- My earlier "PA and LI together" reading came from pooling these two different groups.
+- I couldn't reproduce the −0.22 kidney z exactly. For the 223 genes I get −0.31 (sample SD) or −0.33 (population SD). The direction and approximate size agree: kidney is mildly below average and not a defining tissue. The −0.22 probably comes from the original paper's own z-score calculation, which isn't in this database.
+
+**2. How cluster 1 was defined.** The database stores only `k_cluster` and `annotation_source`. No method, threshold or description of the clustering is included. What the data show is that the tissue-sourced members form a clean liver module. I can't say what the source label means beyond that.
+
+**3. Representative genes and shared biology (223-gene set, top by liver FPKM).**
+- Apolipoproteins: RBP4, APOA1, APOA2, APOC1, APOC3, APOC4, APOE, APOH.
+- Coagulation and complement: FGA, FGB, FGG, F2, F9, F10, SERPINC1, HRG, ITIH1, ITIH2, CPB2, C3.
+- Carrier and acute-phase proteins: AHSG, TF, FETUB, LECT2.
+- Nitrogen disposal and amino-acid catabolism: ARG1, CPS1, OTC, CDO1.
+- Detoxification and lipid metabolism: EPHX1, PON3, HSD17B13, MGST1, TTPA.
+
+The shared biology is the hepatocyte secreted-plasma-protein program: lipoprotein transport, coagulation, complement, urea cycle and xenobiotic metabolism.
+
+**4. Pancreas ribosomal elevation: partly an artifact.** My earlier statement that PA FPKM was depressed, so the elevation was understated, was wrong. The checks show the opposite.
+- **Library scale:** PA's total FPKM is about 28M, against 0.8 to 4.8M in the other tissues. 7SL/SRP RNA ("Metazoa_SRP") alone accounts for about 14M in PA, and the top 10 genes make up 85% of the total. Protein-coding FPKM is also about 10 times higher in PA (4.8M, against 0.4 to 2.3M elsewhere). Raw PA FPKM is therefore on an inflated scale.
+- **After median-of-ratios size factors:** the PA ribosomal median falls from about 7,700 to about 6,600 but is still about 2.5 times LI (about 2,600). So some elevation survives, but much less than the raw numbers suggest.
+- **Ratio to reference genes (ACTB, GAPDH, B2M and others):** PA is 20.6, the highest. The next is OV at 4.6.
+- **Share of protein-coding output:** PA ribosomal share is only 9.8%, which is mid-table (OV 22%, MG 18%, CO 13%). This is diluted by a few very abundant digestive enzymes.
+
+My conclusion is that PA has a real but modest relative enrichment of translation machinery. It is not the dramatic signal the raw FPKM and z-scores suggest. It is also not tissue-restricted, since only 1 of 313 PA-top genes in cluster 1 passes my ratio-of-5 cutoff.
+
+**Remaining limitations.**
+- All of this rests on one sample per tissue, so there are no confidence intervals.
+- The z-scores here are computed across 11 tissues, so PA's scale inflation feeds directly into the "PA-high" housekeeping genes.
+- I could not determine the meaning of the "tissue" and "species" source labels from the dataset.

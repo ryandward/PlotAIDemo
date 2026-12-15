@@ -1,0 +1,31 @@
+I could do one of the three items. The other two can't be done with this dataset, and the check I did run weakened my earlier artifact explanation.
+
+**1. Figure (done as a heatmap only).** The figure worker is still disabled, so the scatter plot didn't render. The heatmap tool worked and shows 23 marker, glial and histone genes across all 11 tissues (log2 FPKM+1). I haven't seen the rendered image. What it plots is the table values already in my queries. They are brain-restricted in both CL and CR for the neuronal markers, and CR-low relative to the other tissues for the histone genes.
+
+**2. Per-gene significance tests (can't be done).** The database holds only one pooled FPKM value per gene per tissue. The tables with a replicate column (`rna_seq_qc`, `chip_seq_qc`, `mbd_seq_qc`) hold only QC metrics, with no per-replicate counts or FPKM. Without replicate-level counts I can't estimate variance for a DESeq2- or edgeR-style test. The 2-fold calls stay descriptive. The marker genes (PCP2, CBLN1, SATB2, TBR1 and others) differ by 3–30×, so those calls hold. Genes near the 2-fold line are not tested.
+
+**3. Histone and snoRNA artifact (can't be confirmed from per-read data).** There are no per-read or multimapping data in the database, only the per-replicate `fraction of mapq>30` in the RNA-seq QC. That fraction does not support the artifact explanation. CL rep1 has the lowest value (56%) and CR rep1 is normal (79%). A cortex mapping artifact would predict the reverse. So I'm withdrawing that point from my earlier answer.
+
+What I could do is look at all 11 tissues. These are median FPKM:
+
+| Gene group | CR | CL | Other tissues |
+|---|---|---|---|
+| Histone genes | 1.5 (lowest) | 18.7 | spleen 6.7, mammary 10.8, ovary 11.2, kidney 14.6, lung 21.8, liver 23.8, stomach 26, colon 32.9, pancreas 36 |
+| snoRNA | 8.4 (lowest) | 33.7 (second lowest after spleen at 18.3) | 77–404 in the rest |
+| Protein-coding | 8.7 | 8.2 | 7.4–8.8 |
+
+- **Histone genes:** cortex is the clear outlier, about 5× below the next-lowest tissue (spleen). This is not a general brain effect, because cerebellum sits in the normal range. Replication-dependent histone transcripts are non-polyadenylated, so they are very sensitive to library prep. Protein-coding medians are identical across tissues, so the problem isn't normalization. I still can't separate a technical cause from lower proliferative or replication-linked histone expression in cortex.
+- **snoRNA:** both brain tissues are low, cortex 8.4 and cerebellum 33.7, against 77–404 elsewhere. This looks like a brain-wide or size-selection effect, not a cortex-specific artifact. The CL-vs-CR difference of about 4× is superimposed on that.
+- **Interpretation:** I wouldn't call any histone or snoRNA difference between CL and CR cerebellar biology. The cause is unresolved, and the neuronal marker result doesn't depend on it.
+
+**Conclusions that stand:**
+- CL and CR are 94% correlated across expressed genes.
+- The real protein-coding differences are neuronal cell-type programs. Purkinje and granule cell genes are higher in CL (PCP2, CBLN1, GABRA6, CA8, CALB1). Layered glutamatergic genes are higher in CR (SATB2, TBR1, CAMK2A, GRIN2B, MEF2C). Glial genes are equal.
+- Cortex-up genes lose promoter marks (52% vs 74%) and gain repressive marks (67% vs 42%) in cerebellum, against a 7% repressive background. This is the strongest regulatory signal. The cortex ChIP-seq is poor quality (replicate Pearson 0.10–0.28 for the repressive and enhancer marks), so cortex repressive calls are under-called and this comparison is conservative.
+- The genome-wide enhancer and repressive differences (CL 7.6% and 3.1%, CR 2.3% and 0.3%) are largely a cortex ChIP-seq quality problem.
+- Super enhancer calls don't track CL/CR identity.
+
+**Remaining limitations:**
+- Two replicates per tissue, from different dogs, and no replicate-level data.
+- The cause of the histone and snoRNA depletion is unresolved.
+- The cerebellum-up chromatin signal is weak, with n=50.

@@ -1,0 +1,29 @@
+I ran all three checks. The results change the SE caveat, show the OV methylation question can't be answered here, and tell me what the figure annotation will show.
+
+**1. Scatter figure: I can't view the image, so I checked the data behind it.**
+- The figure uses 39 LU markers, 17 OV markers and 24,588 other genes.
+- On log2(FPKM+1), the other genes have Spearman 0.87 and Pearson 0.89, and 84% of them are within 2-fold between OV and LU.
+- The markers sit far off the diagonal. The median log2 OV−LU is +6.0 for OV markers and −4.8 for LU markers.
+- Marker-only correlation on the log scale is −0.72 Pearson (−0.68 Spearman). This differs from the −0.19 I reported earlier because that was on raw FPKM, where a few huge values dominate (SCGB1A1 is 13,000 FPKM).
+- That is expected from the construction: the markers are the points chosen to be far off the diagonal. The point stands, but the annotation on the figure will show about −0.7 for markers, not −0.19.
+
+**2. SE-overlapping genes are more expressed, even after controlling for gene length.**
+- I fit a logistic regression of SE overlap on log2 expression and log gene length in each tissue. SE genes are longer, which also biases the raw rates.
+- Expression has a strongly positive coefficient in 10 of 11 tissues (0.19–0.32 per log2 unit, p < 1e-70). OV and LU are 0.31 and 0.30.
+- Within length deciles, genes at FPKM ≥ 10 are about 2.3–4× more likely to overlap an SE (Mantel-Haenszel OR 3.4 in both OV and LU).
+- Within length deciles, SE genes are on average about 1 log2 unit (about 2-fold) more expressed.
+- Mammary gland is the exception. It has 5,443 SE-overlapping genes (a very large set), and the effect nearly vanishes there (OR 1.16, mean difference +0.17 log2).
+- I matched on length but not on other confounders, so this shows association only. SE calls are made from H3K27ac signal, which also tracks expression, so some of this is expected.
+- It does change how to read the marker result. The LU marker enrichment (OR 3.9) is roughly what high expression alone predicts (OR about 3.3 for FPKM ≥ 10). So the marker SE enrichment is not evidence that SEs are specially tied to tissue identity here.
+
+**3. OV hypomethylated regions vs OV markers and OV SEs: this can't be tested directly, and the proxy shows nothing.**
+- The pooled tsDMR rows in `methylome` match the per-tissue counts in `tsdmr_stats` exactly (18,363 hypo, 2,074 hyper). So the tissue labels were lost when the rows were pooled, and there is no column or source name that identifies ovary.
+- Cerebellum contributes 14,572 of the 18,363 hypo DMRs (79%), so any pooled overlap mostly reflects cerebellum.
+- Proxy 1, pooled hypo tsDMR overlap with SEs by tissue: CL 60%, CR 47%, LU 35%, MG 32%, OV 17%, PA 14%. OV SEs are depleted relative to all others (OR 0.48, p = 7e-20). This mostly reflects CL contributing most of the DMRs, and it says nothing about OV-specific DMRs.
+- Proxy 2, pooled tsDMR overlap with marker gene bodies: hypo overlaps 3 of 17 OV markers (18%) and 4 of 39 LU markers (10%), against 14.5% of other genes (Fisher p = 0.73 and 0.65). Hyper overlaps 1 of 17 OV markers, 2 of 39 LU markers, and 676 of the 24,588 other genes (2.7%). The marker counts are too small to detect anything.
+- So the methylation layer cannot say anything specific about OV vs LU. It would need the per-tissue DMR coordinates or the MBD-seq signal tracks, which this database doesn't have.
+
+**Revised bottom line.**
+- OV and LU are closely correlated genome-wide (Spearman 0.87). They differ in about 56 cell-type-specific genes, which sit in active promoter and enhancer states in their own tissue and are Quiescent, not Polycomb-repressed, in the other.
+- Super-enhancers track expression level generally, so the marker SE enrichment is mostly an expression effect.
+- Methylation can't be tested for this pair with the data available.

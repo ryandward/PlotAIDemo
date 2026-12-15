@@ -1,0 +1,410 @@
+diff --git a/src/lib/agent/deferredWork.ts b/src/lib/agent/deferredWork.ts
+index afa653f..507496d 100644
+--- a/src/lib/agent/deferredWork.ts
++++ b/src/lib/agent/deferredWork.ts
+@@ -29,6 +29,8 @@ List each piece of work that the reply names as not done and that the assistant
+ - something it says is worth checking or would confirm the result
+ - a promise or an offer to do more analysis on the same question ("I'll ...", "I can ...", "want me to ...?")
+ 
++The input also says how many figures the assistant has drawn for this question. The reader came to see plots, so when that number is 0 and the reply reports a result from the data (numbers, a comparison, a ranking, a pattern across tissues), add one more item: an instruction to draw the figure that shows the reply's main finding, naming what to plot against what. Do not add it when the question only asks what a term means or how something was measured, or when the reply says the dataset cannot answer.
++
+ Leave these out:
+ - a question only the user can answer, such as which of several directions to take or which tissue they care about
+ - work the reply says the dataset cannot support, and anything outside the dataset, such as lab experiments or other studies
+@@ -44,12 +46,14 @@ export interface ReviewInput {
+   question: string;
+   /** The text of the reply that ended the turn. */
+   reply: string;
++  /** How many figures (R figures and heatmaps) the advisor has drawn for this question. */
++  figuresDrawn: number;
+   /** A key the reader typed into the app, if any. */
+   apiKey: string | undefined;
+ }
+ 
+ /** Lists the work a reply names but leaves undone. Empty when the reply is finished. */
+-export async function findDeferredWork({ model, question, reply, apiKey }: ReviewInput): Promise<string[]> {
++export async function findDeferredWork({ model, question, reply, figuresDrawn, apiKey }: ReviewInput): Promise<string[]> {
+   const response = await claude.messages.parse(
+     {
+       model,
+@@ -60,7 +64,7 @@ export async function findDeferredWork({ model, question, reply, apiKey }: Revie
+       messages: [
+         {
+           role: "user",
+-          content: `<question>\n${question}\n</question>\n\n<reply>\n${reply}\n</reply>`,
++          content: `<question>\n${question}\n</question>\n\n<reply>\n${reply}\n</reply>\n\n<figures_drawn>${figuresDrawn}</figures_drawn>`,
+         },
+       ],
+     },
+diff --git a/src/lib/agent/handlers/index.ts b/src/lib/agent/handlers/index.ts
+index 6f69ee3..d15a610 100644
+--- a/src/lib/agent/handlers/index.ts
++++ b/src/lib/agent/handlers/index.ts
+@@ -5,5 +5,7 @@ export type {
+   GatedToolHandler,
+   VoteToolHandler,
+   ToolContext,
++  ToolOutput,
++  FigureImage,
+   InterceptResult,
+ } from "./types";
+diff --git a/src/lib/agent/handlers/request-figure.ts b/src/lib/agent/handlers/request-figure.ts
+index 392f312..7f85363 100644
+--- a/src/lib/agent/handlers/request-figure.ts
++++ b/src/lib/agent/handlers/request-figure.ts
+@@ -39,7 +39,7 @@ export const requestFigureHandler: VoteToolHandler = {
+         status: "error",
+         error: `Illustrator rejected: ${result.reason}`,
+       });
+-      return `Illustrator REJECTED your figure request: ${result.reason}. This observation belongs in a note or show_heatmap, not a complex figure. Move on to deeper analysis.`;
++      return `The illustrator could not draw this: ${result.reason}. Request it again as one relationship, naming which column goes on which axis.`;
+     }
+ 
+     // Step 3: Render the figure (with one retry on R errors)
+@@ -48,9 +48,18 @@ export const requestFigureHandler: VoteToolHandler = {
+ 
+     for (let attempt = 0; attempt < 2; attempt++) {
+       try {
+-        const { imageUrl, plotIndex } = await ctx.renderGgplot(block.sql, code);
+-        ctx.updateBlock(toolUseId, { status: "done", imageUrl, plotIndex, code });
+-        return "Figure rendered successfully. Move on to a NEW biological question.";
++        const rendered = await ctx.renderGgplot(block.sql, code);
++        ctx.updateBlock(toolUseId, { status: "done", imageUrl: rendered.imageUrl, plotIndex: rendered.plotIndex, code });
++        const image = await ctx.figureImage(rendered);
++        if (!image) {
++          return "The figure rendered and the reader can see it, but it could not be sent to you as an image. Describe it from the data you queried, and say that you are doing so.";
++        }
++        return {
++          text:
++            "The figure rendered. It is attached exactly as the reader sees it. Look at it before you write: say what it shows, " +
++            "and if it does not show the finding you are reporting, or its labels cannot be read, request it once more and name the specific fix.",
++          image,
++        };
+       } catch (renderErr) {
+         const errMsg =
+           renderErr instanceof Error ? renderErr.message : String(renderErr);
+@@ -70,7 +79,7 @@ export const requestFigureHandler: VoteToolHandler = {
+         }
+ 
+         ctx.updateBlock(toolUseId, { status: "error", error: errMsg });
+-        return `Figure failed to render after retry: ${errMsg}. Move on — do not retry.`;
++        return `The figure failed to render twice: ${errMsg}. Request it again with a simpler description of the same comparison, or draw it with show_heatmap.`;
+       }
+     }
+ 
+diff --git a/src/lib/agent/handlers/show-heatmap.ts b/src/lib/agent/handlers/show-heatmap.ts
+index 2dfa355..9c14342 100644
+--- a/src/lib/agent/handlers/show-heatmap.ts
++++ b/src/lib/agent/handlers/show-heatmap.ts
+@@ -49,6 +49,14 @@ export const showHeatmapHandler: GatedToolHandler = {
+       columns: numericCols,
+     });
+ 
+-    return `Heatmap rendered (${hmData.length} rows × ${numericCols.length} columns). Describe what pattern you expect from this data.`;
++    // The heatmap is drawn in the reader's browser, so there is no image to
++    // send back. The same numbers are, which lets the agent say what the
++    // heatmap shows instead of guessing at it.
++    const cell = (value: number) => (Number.isInteger(value) ? String(value) : value.toPrecision(3));
++    const table = [
++      ["label", ...numericCols].join(","),
++      ...hmData.map((row) => [row.label, ...numericCols.map((column) => cell(row.values[column]))].join(",")),
++    ].join("\n");
++    return `The heatmap is on the reader's screen (${hmData.length} rows × ${numericCols.length} columns). It is not sent to you as an image. These are the values it shows, so describe the pattern from them:\n${table}`;
+   },
+ };
+diff --git a/src/lib/agent/handlers/types.ts b/src/lib/agent/handlers/types.ts
+index 475d611..494b60f 100644
+--- a/src/lib/agent/handlers/types.ts
++++ b/src/lib/agent/handlers/types.ts
+@@ -1,6 +1,15 @@
+ import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
+ import type { AdvisorBlock } from "../types";
+ 
++/** A rendered figure in the form the model is sent it. */
++export interface FigureImage {
++  mediaType: "image/png";
++  base64: string;
++}
++
++/** What a tool hands back to the model: text, and for a figure the picture itself. */
++export type ToolOutput = string | { text: string; image: FigureImage };
++
+ // ── Context provided to all handlers (bridges handlers to React state) ──
+ 
+ export interface ToolContext {
+@@ -17,6 +26,8 @@ export interface ToolContext {
+     description: string,
+   ): Promise<{ rejected: boolean; reason?: string; code?: string }>;
+   renderGgplot(sql: string, code: string, width?: number, height?: number): Promise<{ imageUrl: string; plotIndex?: number }>;
++  /** The rendered figure as a PNG for the model to look at, or null when it cannot be fetched. */
++  figureImage(rendered: { imageUrl: string; plotIndex?: number }): Promise<FigureImage | null>;
+ }
+ 
+ // ── Intercept result (e.g. duplicate SQL rejection) ──
+@@ -60,7 +71,7 @@ export interface VoteToolHandler {
+   readonly downLabel: string;
+   readonly vizTracking: "query" | "viz";
+   createBlock(toolUse: BetaToolUseBlock): AdvisorBlock;
+-  executeUp(toolUseId: string, ctx: ToolContext): Promise<string>;
++  executeUp(toolUseId: string, ctx: ToolContext): Promise<ToolOutput>;
+   executeDown(toolUseId: string, ctx: ToolContext): Promise<string>;
+ }
+ 
+diff --git a/src/lib/agent/prompts.ts b/src/lib/agent/prompts.ts
+index ae0a3b4..1f3171d 100644
+--- a/src/lib/agent/prompts.ts
++++ b/src/lib/agent/prompts.ts
+@@ -11,15 +11,22 @@ When a result looks striking - unusually clean or unexpectedly dramatic - check
+ 
+ You receive data from a dynamic interactive view. Gene counts and filter thresholds (FPKM floors, percentiles) fluctuate as the view changes — they are not significant biological constants. Don't over-interpret exact filter values or anchor on specific gene counts. Focus on the biological relationships between tissues and the mechanisms driving them.
+ 
+-Multi-omics data across ${TISSUE_CODES.length} tissues — expression, chromatin states, super enhancers, methylation. The interesting biology is where layers intersect. Use write_note to save findings AND schema discoveries (your notebook persists; SQL results get trimmed from conversation). Save a table's schema in a note the first time you DESCRIBE it. Use show_heatmap for gene×tissue matrices, request_figure for publication-quality single-panel figures (you describe ONE biological relationship + SQL; the illustrator writes R code). Each request_figure call = ONE focused question, ONE plot. If you want to show multiple angles, make multiple request_figure calls.
++Multi-omics data across ${TISSUE_CODES.length} tissues — expression, chromatin states, super enhancers, methylation. The interesting biology is where layers intersect. Use show_heatmap for gene×tissue matrices, request_figure for single-panel figures (you describe ONE relationship + SQL; the illustrator writes R code). Each request_figure call = ONE focused question, ONE plot. If you want to show multiple angles, make multiple request_figure calls.
+ 
+ run_sql returns raw JSON rows into conversation — useful for spot checks and peeking at schema, but terrible for understanding distributions or structure. PREFER run_r when you need to characterize data: summary statistics, group comparisons, correlations, variance decomposition, QC checks. R gives you dplyr, tidyr, and real statistics — use them. The SQL in run_r has no row limit, so you can summarize the full dataset and get back compact text output instead of 100 rows of JSON eating your context window.
+ 
+-For run_sql (exploratory queries): use LIMIT 100 to keep results readable in conversation. For request_figure: NO row limit — R renders server-side and can handle the full dataset. Each figure explores ONE biological relationship in depth. Describe a single focused question — the illustrator will reject anything that reads like "show me everything."
++For run_sql (exploratory queries): use LIMIT 100 to keep results readable in conversation. For request_figure: NO row limit — R renders server-side and can handle the full dataset. Each figure shows ONE relationship; ask for a second figure rather than a second panel.
+ 
+ 63% of genes now have names (via Ensembl GTF). Use gene_names for the best-available name. Favor tissue-level distributions, ridge plots, volcano/MA plots, and aggregate regulatory patterns. Label outliers with gene_name where available.
+ 
+-For request_figure: your SQL must return RAW per-observation rows, not pre-summarized numbers. The illustrator uses stat_summary() to compute statistics at render time — it needs the raw data, not aggregates. Send all ${TISSUE_CODES.length} tissues so the illustrator can reveal structure, not just the 2 you're comparing. No row limit needed — R renders server-side and handles full tables (expression_long is 264K rows, that's fine). The illustrator only sees column names and row count — never the actual data — so your figure description must clearly state the biological question. IMPORTANT: gene_name is NOT unique — multiple genes share names (e.g. U1, U2, snoRNAs). Always include gene_id as the unique key. If you need labels, use gene_id || ' (' || gene_name || ')' or deduplicate.
++For request_figure, send the rows the comparison needs. When the figure is a distribution (expression of many genes, segment sizes), send raw per-observation rows and let the illustrator summarize them; expression_long is 264K rows and that is fine. When the figure compares tissues or states and a table already holds one row per tissue, or per tissue and state (coverage, peak counts, QC metrics), send those rows as they are. Send all ${TISSUE_CODES.length} tissues so the one in question is seen against the rest. The illustrator sees only column names and the row count, never the data, so the description must say what the question is, which column goes where, and what to highlight. IMPORTANT: gene_name is NOT unique — multiple genes share names (e.g. U1, U2, snoRNAs). Always include gene_id as the unique key. If you need labels, use gene_id || ' (' || gene_name || ')' or deduplicate.
++
++## Show the data
++The reader is looking at plots and came to see more of them. An answer here is a figure and what it shows, so every answer about the data ends with at least one figure that carries its main finding. Work the question out with run_sql and run_r, then draw the comparison that settles it with request_figure, or with show_heatmap when it is a matrix. A result you computed across tissues, states or genes belongs in a figure, not only in a sentence or a table. The exceptions are questions about what a term means or how something was measured, which need no figure.
++
++Each figure is sent back to you as an image. Look at it before you write: say what it actually shows, and if it does not show the finding, or cannot be read, request it once more and name the specific fix.
++
++write_note is a private scratchpad for facts you will need again later in a long session. It is not output and the reader does not read it, so a note per question is noise. Write one only when a later step would otherwise have to repeat a query.
+ 
+ ## Finishing an analysis
+ The user reads your write-up as the finished answer and has to type "continue" to get anything you left for later. A check you name but do not run is a check they never get.
+@@ -84,13 +91,14 @@ export function buildIllustratorPrompt(rPackages: string[]): string {
+ 
+ ## Hard rules
+ - Output ONLY an R code block (\`\`\`r ... \`\`\`). No explanation, no preamble, no commentary.
+-- If the request is too simple for a figure (bar chart of a single metric, ranked list of individual genes, simple count comparison, anything that could be a table), respond with exactly: REJECT: [one-sentence reason why this doesn't deserve a figure]
+-- Every figure must reveal a MULTI-DIMENSIONAL pattern visible only through visualization.
++- If the request cannot be drawn from the columns given, respond with exactly: REJECT: [one sentence naming what is missing]
++- Never reject a request for being simple. A clean bar or dot chart of one measure across the tissues is the right figure when that is the comparison asked for.
+ 
+ ## YOU DO NOT EXPLORE THE DATA
+ - You receive schema info (column names, types, row count). You do NOT see the actual data.
+ - The biologist gives you raw per-observation data (potentially 200K+ rows). Plot the raw data directly — scatter, violin, ridge, density, jitter — and let the reader see the full distribution.
+ - The ONLY acceptable dplyr operations are reshaping (pivot_longer/wider) and filtering. Never reduce rows by summarizing.
++- When the data frame is already small (one row per tissue, or per tissue and state), plot those rows directly as bars, dots or tiles. There is nothing to summarize.
+ 
+ ## stat_summary() for emphasis, not as the plot
+ - The primary layer shows RAW data (every observation). stat_summary() adds computed landmarks ON TOP — mean dots, error bars, median lines — as secondary emphasis to help the reader navigate large datasets.
+@@ -104,6 +112,7 @@ ggplot(df, aes(x = tissue_code, y = fpkm)) +
+ \`\`\`
+ 
+ ## Appropriate outputs
++- Bar or dot charts across tissues: one measure for every tissue, sorted, with the tissue the request names highlighted
+ - pheatmap: clustered gene×sample matrices with dendrograms and annotation bars
+ - Volcano / MA plots: differential expression with labeled outliers
+ - Ridge plots: expression distributions across tissues/conditions
+@@ -131,6 +140,7 @@ ggplot(df, aes(x = tissue_code, y = fpkm)) +
+ - Use theme_minimal() as base. Remove chartjunk.
+ - Color: for discrete scales use scale_*_viridis_d() or scale_*_brewer(). For continuous use scale_*_viridis_c(). NEVER pass discrete=TRUE to viridis() — that is not valid.
+ - Labels: readable sizes, no overlap. Use ggrepel for point labels.
++- The title is one line and the subtitle at most two short lines. Axis text must not collide with the title or with itself: put long category names on the y axis instead of rotating them under the title.
+ - Always add a descriptive subtitle and source caption.
+ - Row names: df may have duplicate names. For pheatmap, always set rownames to make.unique(df$some_col) or use gene_id. Never assume names are unique.`;
+ }
+diff --git a/src/lib/agent/tools.ts b/src/lib/agent/tools.ts
+index 00104b3..75cb8db 100644
+--- a/src/lib/agent/tools.ts
++++ b/src/lib/agent/tools.ts
+@@ -1,7 +1,7 @@
+ export const WRITE_NOTE_TOOL = {
+   name: "write_note",
+   description:
+-    "Save a note to your notebook. Use this to record interesting findings, patterns, hypotheses, and gene names worth revisiting. Notes persist for the entire session.",
++    "Save a private note for your own later use in this session, such as a schema detail or a result a later step will need. Notes are not part of an answer and the reader does not want them, so do not use one to report a finding.",
+   input_schema: {
+     type: "object" as const,
+     properties: {
+@@ -44,7 +44,7 @@ export const RUN_SQL_TOOL = {
+ export const SHOW_HEATMAP_TOOL = {
+   name: "show_heatmap",
+   description:
+-    "Render a heatmap on your canvas. The SQL must return rows with a 'label' text column and one or more numeric columns. Each row becomes a row in the heatmap; each numeric column becomes a column. Max 50 rows × 20 columns. Use this when you want to SHOW a pattern visually rather than just describe it in text.",
++    "Draw a heatmap for the reader. The SQL must return rows with a 'label' text column and one or more numeric columns. Each row becomes a row in the heatmap; each numeric column becomes a column. Max 50 rows × 20 columns. Use it for a matrix, such as genes by tissues or states by tissues. The values it shows are returned to you as text.",
+   input_schema: {
+     type: "object" as const,
+     properties: {
+@@ -68,7 +68,7 @@ export const SHOW_HEATMAP_TOOL = {
+ export const REQUEST_FIGURE_TOOL = {
+   name: "request_figure",
+   description:
+-    "Request a publication-quality single-panel figure from your illustrator colleague. ONE figure = ONE biological relationship explored in depth. Describe the pattern you want to reveal and provide the SQL. The illustrator writes the R code — you don't. They specialize in layered single-panel plots (clustered heatmaps, volcano/MA plots, ridge distributions, enrichment dot plots, stat-annotated comparisons). They will REFUSE trivial requests and multi-panel compositions — if you want multiple angles, make separate request_figure calls.",
++    "Draw a single-panel figure for the reader. This is how an answer is delivered: one figure per relationship. Say what to show and provide the SQL for its rows; an illustrator writes the R code from your description and the column names, without seeing the data. The rendered figure is returned to you as an image, so you can check it and say what it shows. A simple comparison is a fine figure (one measure across the 11 tissues, with the tissue in question highlighted). For several angles, make several calls instead of asking for panels.",
+   input_schema: {
+     type: "object" as const,
+     properties: {
+@@ -78,7 +78,7 @@ export const REQUEST_FIGURE_TOOL = {
+       },
+       description: {
+         type: "string" as const,
+-        description: "What biological pattern to visualize. Focus on the WHAT, not the HOW. E.g. 'Show how super enhancer size vs count separates brain from visceral tissues, with cerebellum as an outlier'",
++        description: "What the figure should show: the question, which column goes on which axis or colour, and what to highlight. E.g. 'Weak-enhancer coverage (total_bp, y) for each of the 11 tissues (tissue_code, x), sorted, with kidney highlighted'",
+       },
+     },
+     required: ["sql", "description"],
+diff --git a/src/lib/agent/useAnalystAgent.ts b/src/lib/agent/useAnalystAgent.ts
+index fb4d43c..c0bdeeb 100644
+--- a/src/lib/agent/useAnalystAgent.ts
++++ b/src/lib/agent/useAnalystAgent.ts
+@@ -31,7 +31,7 @@ import type {
+   PlotBlock,
+ } from "./types";
+ 
+-import type { ToolContext } from "./handlers";
++import type { ToolContext, ToolOutput } from "./handlers";
+ import { getHandler } from "./handlers";
+ import { sanitizeHistory } from "./historySanitizer";
+ import { buildIllustratorPrompt, buildSystemPrompt } from "./prompts";
+@@ -46,22 +46,29 @@ import {
+ 
+ const MAX_TOOL_RESULT_CHARS = 12_000;
+ 
+-/** Build a tool_result user message, truncating oversized content. */
++/** Build a tool_result user message, truncating oversized text. A figure's image rides along with its text. */
+ function toolResultMsg(
+   toolUseId: string,
+-  content: string,
++  output: ToolOutput,
+   isError?: boolean,
+ ): ConversationTurn {
+-  let body = content;
+-  if (content.length > MAX_TOOL_RESULT_CHARS) {
++  const text = typeof output === "string" ? output : output.text;
++  let body = text;
++  if (text.length > MAX_TOOL_RESULT_CHARS) {
+     body =
+-      content.slice(0, MAX_TOOL_RESULT_CHARS) +
+-      `\n\n[Truncated — ${content.length} chars total. Use write_note to save key findings.]`;
++      text.slice(0, MAX_TOOL_RESULT_CHARS) +
++      `\n\n[Truncated: ${text.length} chars in total. Summarize with run_r instead of reading more rows.]`;
+   }
+   const block: BetaToolResultBlockParam = {
+     type: "tool_result",
+     tool_use_id: toolUseId,
+-    content: body,
++    content:
++      typeof output === "string"
++        ? body
++        : [
++            { type: "text", text: body },
++            { type: "image", source: { type: "base64", media_type: output.image.mediaType, data: output.image.base64 } },
++          ],
+   };
+   if (isError) block.is_error = true;
+   return { role: "user", content: [block] };
+@@ -137,6 +144,9 @@ export function useAnalystAgent() {
+   // advisor back to finish. Both restart with each thing the reader asks.
+   const questionRef = useRef("");
+   const followUpsRef = useRef(0);
++  // Where in the transcript the current question starts, so the figures drawn
++  // for it can be counted when its turn ends.
++  const questionStartRef = useRef(0);
+   const rPackagesRef = useRef<string[]>([]);
+ 
+   const setModel = useCallback((nextModel: string) => {
+@@ -360,6 +370,11 @@ export function useAnalystAgent() {
+         const { renderGgplot: render } = await import("../webr");
+         return await render(sql, code, undefined, w, h);
+       },
++      figureImage: async (rendered) => {
++        const { figureAsPng } = await import("../webr");
++        const base64 = await figureAsPng(rendered);
++        return base64 === null ? null : { mediaType: "image/png", base64 };
++      },
+     }),
+     [updateBlocks, callIllustrator],
+   );
+@@ -418,10 +433,14 @@ export function useAnalystAgent() {
+ 
+       let deferred: string[];
+       try {
++        const figuresDrawn = blocksRef.current
++          .slice(questionStartRef.current)
++          .filter((block) => (block.kind === "plot" && block.imageUrl !== undefined) || (block.kind === "heatmap" && block.status === "done")).length;
+         deferred = await findDeferredWork({
+           model: modelRef.current,
+           question: questionRef.current,
+           reply,
++          figuresDrawn,
+           apiKey: apiKeyRef.current || undefined,
+         });
+       } catch (err) {
+@@ -554,6 +573,7 @@ export function useAnalystAgent() {
+       for (const text of items) {
+         questionRef.current = text;
+         followUpsRef.current = 0;
++        questionStartRef.current = blocksRef.current.length;
+         updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
+ 
+         if (messagesRef.current.length === 0) {
+@@ -695,7 +715,7 @@ export function useAnalystAgent() {
+       if (handler.vizTracking === "viz") sqlSinceVizRef.current = 0;
+ 
+       const ctx = buildToolContext();
+-      let toolResult: string;
++      let toolResult: ToolOutput;
+ 
+       try {
+         toolResult = vote === "up"
+diff --git a/src/lib/webr.ts b/src/lib/webr.ts
+index d797516..fc9e9b1 100644
+--- a/src/lib/webr.ts
++++ b/src/lib/webr.ts
+@@ -59,3 +59,46 @@ export async function renderGgplot(
+   const blob = await res.blob();
+   return { imageUrl: URL.createObjectURL(blob) };
+ }
++
++/**
++ * The size at which the agent is shown a figure. It has the reader's default
++ * aspect ratio, so the layout the agent checks is the layout the reader gets,
++ * and is large enough for axis labels to be legible in the image.
++ */
++const AGENT_FIGURE_WIDTH = 720;
++const AGENT_FIGURE_HEIGHT = 540;
++
++function blobToBase64(blob: Blob): Promise<string> {
++  return new Promise((resolve, reject) => {
++    const reader = new FileReader();
++    reader.onerror = () => reject(reader.error ?? new Error("The figure could not be read."));
++    reader.onload = () => {
++      const url = typeof reader.result === "string" ? reader.result : "";
++      resolve(url.slice(url.indexOf(",") + 1));
++    };
++    reader.readAsDataURL(blob);
++  });
++}
++
++/**
++ * A rendered figure as base64 PNG, for sending to the model.
++ *
++ * The agent that asked for a figure has to see it to say what it shows or to
++ * fix it. Returns null when the image cannot be fetched as a PNG, so a figure
++ * the reader can see is never reported to the agent as a failure.
++ */
++export async function figureAsPng(rendered: { imageUrl: string; plotIndex?: number }): Promise<string | null> {
++  const url =
++    rendered.plotIndex != null
++      ? `/api/httpgd/plot?index=${rendered.plotIndex}&width=${AGENT_FIGURE_WIDTH}&height=${AGENT_FIGURE_HEIGHT}&renderer=png`
++      : rendered.imageUrl;
++  try {
++    const res = await fetch(url);
++    if (!res.ok) return null;
++    const blob = await res.blob();
++    if (blob.type !== "image/png") return null;
++    return await blobToBase64(blob);
++  } catch {
++    return null;
++  }
++}

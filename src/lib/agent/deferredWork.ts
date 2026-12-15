@@ -29,6 +29,8 @@ List each piece of work that the reply names as not done and that the assistant 
 - something it says is worth checking or would confirm the result
 - a promise or an offer to do more analysis on the same question ("I'll ...", "I can ...", "want me to ...?")
 
+The input also says how many figures the assistant has drawn for this question. The reader came to see plots, so when that number is 0 and the reply reports a result from the data (numbers, a comparison, a ranking, a pattern across tissues), add one more item: an instruction to draw the figure that shows the reply's main finding, naming what to plot against what. Do not add it when the question only asks what a term means or how something was measured, or when the reply says the dataset cannot answer.
+
 Leave these out:
 - a question only the user can answer, such as which of several directions to take or which tissue they care about
 - work the reply says the dataset cannot support, and anything outside the dataset, such as lab experiments or other studies
@@ -44,12 +46,14 @@ export interface ReviewInput {
   question: string;
   /** The text of the reply that ended the turn. */
   reply: string;
+  /** How many figures (R figures and heatmaps) the advisor has drawn for this question. */
+  figuresDrawn: number;
   /** A key the reader typed into the app, if any. */
   apiKey: string | undefined;
 }
 
 /** Lists the work a reply names but leaves undone. Empty when the reply is finished. */
-export async function findDeferredWork({ model, question, reply, apiKey }: ReviewInput): Promise<string[]> {
+export async function findDeferredWork({ model, question, reply, figuresDrawn, apiKey }: ReviewInput): Promise<string[]> {
   const response = await claude.messages.parse(
     {
       model,
@@ -60,7 +64,7 @@ export async function findDeferredWork({ model, question, reply, apiKey }: Revie
       messages: [
         {
           role: "user",
-          content: `<question>\n${question}\n</question>\n\n<reply>\n${reply}\n</reply>`,
+          content: `<question>\n${question}\n</question>\n\n<reply>\n${reply}\n</reply>\n\n<figures_drawn>${figuresDrawn}</figures_drawn>`,
         },
       ],
     },

@@ -1,0 +1,27 @@
+**The neighbour enrichment holds at every threshold I tried.** I swept the anchor and partner definitions and the distance window, and the odds ratio never fell below 1.3.
+
+**Setup**
+- Anchor: a gene that is kidney-up, defined by log2FC (kidney vs mean of the other tissues) and a kidney FPKM floor.
+- Partner: its adjacent gene within the window, called kidney-up at half the anchor's fold-change and FPKM cutoffs.
+- Comparison: pairs sharing the same kidney SE versus pairs where neither gene is under a kidney SE.
+- Grid: log2FC of 1, 1.5, 2 or 3; FPKM floor of 1, 5, 10 or 20; window of 10, 25, 50 or 100 kb. That is 64 combinations.
+- I also fit a logistic model that adjusts for log pair distance, since shared-SE pairs sit closer together.
+
+**Results**
+- The odds ratio (OR) is above 1 in all 64 combinations, and the distance-adjusted OR is above 1 in all 64.
+- The unadjusted Fisher test gives p<0.05 in 58 of 64. The distance-adjusted model gives p<0.05 in 60 of 64.
+- Distance does not explain the effect. Adjusted and unadjusted ORs are nearly identical.
+- The four combinations that miss significance are all at the loosest end, with log2FC ≤1.5 and a 10 kb window. There the shared-SE group has only 20 to 87 anchors.
+- At the 25 kb window with 2-fold and 10 FPKM, the adjusted OR is 3.1.
+- Stricter definitions give larger effects. At 3-fold and ≥20 FPKM the OR is about 5.4 (shared SE 35% vs 9% without), and it is stable across windows.
+- Using the same cutoff for anchor and partner, the OR is 2.0 at 2-fold with 10 FPKM, and 4.8 at 4-fold with 10 FPKM. I label these "2-fold" and "4-fold" in the sense of log2FC 1 and 2.
+- The effect shrinks at the loosest definitions, which is expected. At log2FC >1 many genes count as "kidney-up" by chance, which raises the background rate.
+
+**Caveats**
+- The 64 tests are heavily overlapping, so they are not 64 independent confirmations. They show the result is not an artefact of one cutoff. They do not give 64-fold evidence.
+- Pairs are counted from both directions. A pair where both genes qualify as anchors appears twice, and a gene in two adjacent pairs appears in both. The Fisher p-values are therefore somewhat optimistic. The consistent direction across the grid is the more reliable signal.
+- The sample is small, with 20 to 60 shared-SE anchors in most cells.
+- Earlier I saw that shared-SE pairs are not more correlated across all 11 tissues. These results do not conflict with that. Shared SEs enrich for kidney-restricted co-activation, but they do not make neighbours co-vary across tissues in general.
+- The result is still association only. The dataset has no perturbation, so it cannot show that the SE causes the co-activation. Shared kidney transcription factors (e.g. HNF1A/HNF4A), a common open-chromatin domain, or bulk-tissue composition could all produce the same pattern.
+
+**Net result:** the enrichment of kidney-up neighbours under a shared kidney SE (SLC22A6/SLC22A8 is one example) is stable across thresholds and distance. Whether the SE is the cause cannot be answered with this dataset.

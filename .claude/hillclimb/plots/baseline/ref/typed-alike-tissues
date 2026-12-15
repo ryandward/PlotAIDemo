@@ -1,0 +1,35 @@
+The exact average-linkage heights match my hand-built tree, and the underlying heatmap values support the grouping. The R worker was still down, so I did the checks in SQL. For each merge in my hand-built tree, I averaged all pairwise CLR distances between the two clusters. That is the UPGMA height by definition.
+
+**Exact merge heights**
+
+| Step | Merge | Height |
+|---|---|---|
+| 1 | Kidney + Liver | 1.67 |
+| 2 | Ovary + Stomach | 1.67 |
+| 3 | (Kidney, Liver) + Lung | 1.87 |
+| 4 | Colon + Cortex | 2.21 |
+| 5 | Cerebellum + Pancreas | 2.93 |
+| 6 | (Kidney, Liver, Lung) + (Colon, Cortex) | 3.09 |
+| 7 | that cluster + Mammary gland | 3.34 |
+| 8 | that cluster + (Cerebellum, Pancreas) | 4.12 |
+| 9 | that cluster + Spleen | 4.68 |
+| 10 | that cluster + (Ovary, Stomach) | 4.78 |
+
+- **My earlier numbers were right.** They were rounded to about 3.1, 3.3, 4.1, 4.7 and 4.8, and the exact values agree. Each merge was also checked against a possible lower-height alternative. Every merge is the minimum available at that step, and the heights increase monotonically.
+- **Spleen and Ovary–Stomach are nearly tied.** They join at 4.68 and 4.78, so the order of the last two merges is not robust. I would say only that Spleen and Ovary–Stomach are the two most separate groups. I would not claim that Spleen sits closer to the main cluster.
+
+**Heatmap check**
+
+I could not view the rendered image. Instead I read the CLR values behind it, with tissues in tree order.
+
+- **Kidney, Liver and Lung agree across states.** Het is 1.3–1.9, EnhWk is 1.5–2.1, TssAFlnk2 is −0.9 to −1.3 and the bivalent state is −1.5 to −2.2.
+- **Ovary and Stomach share an unusual profile.** Quiescent is 6.4 and 6.5, TssAFlnk2 is −2.9 in both and bivalent is −2.9 and −2.6. TssA is 1.2 in both.
+- **The bivalent and flank values rest on very little DNA.** Ovary has only 0.22 Mb of bivalent state and 0.21 Mb of TssAFlnk2. Log ratios on such small states are noisy, so part of the Ovary–Stomach similarity may be sparse-signal noise. This fits the stomach QC concern from before.
+- **Ovary and Stomach differ in other states.** EnhA is −0.3 in Ovary and −1.5 in Stomach.
+- **Spleen shares the sparse profile but is distinct.** It has the highest Quiescent value (6.6) and EnhWk (3.2), which explains its late merge. Its resemblance to Ovary and Stomach is the near-tie above.
+- **Cerebellum and Pancreas both have high enhancer and low Quiescent values.** Cerebellum has the lowest Quiescent value (4.4), EnhA 1.2 and EnhPd 1.1. Pancreas has EnhA 1.4 and EnhPd 1.8. Both are enhancer-heavy relative to the other tissues. This does not rule out the earlier concern that peak width affects cerebellum.
+
+**Limitations**
+- The heatmap check used the values rather than the image. The grouping holds in the numbers, but I have not seen how the figure looks.
+- Differences of about 0.1–0.2 in distance are within what two replicates per mark can resolve.
+- I cannot separate peak-calling effects from biology for the non-Quiescent fraction, which correlated with total peak coverage at r = 0.92.

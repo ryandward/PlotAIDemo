@@ -1,7 +1,7 @@
 export const WRITE_NOTE_TOOL = {
   name: "write_note",
   description:
-    "Save a note to your notebook. Use this to record interesting findings, patterns, hypotheses, and gene names worth revisiting. Notes persist for the entire session.",
+    "Save a private note for your own later use in this session, such as a schema detail or a result a later step will need. Notes are not part of an answer and the reader does not want them, so do not use one to report a finding.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -44,7 +44,7 @@ export const RUN_SQL_TOOL = {
 export const SHOW_HEATMAP_TOOL = {
   name: "show_heatmap",
   description:
-    "Render a heatmap on your canvas. The SQL must return rows with a 'label' text column and one or more numeric columns. Each row becomes a row in the heatmap; each numeric column becomes a column. Max 50 rows × 20 columns. Use this when you want to SHOW a pattern visually rather than just describe it in text.",
+    "Draw a heatmap for the reader. The SQL must return rows with a 'label' text column and one or more numeric columns. Each row becomes a row in the heatmap; each numeric column becomes a column. Max 50 rows × 20 columns. Use it for a matrix, such as genes by tissues or states by tissues. The values it shows are returned to you as text.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -68,7 +68,7 @@ export const SHOW_HEATMAP_TOOL = {
 export const REQUEST_FIGURE_TOOL = {
   name: "request_figure",
   description:
-    "Request a publication-quality single-panel figure from your illustrator colleague. ONE figure = ONE biological relationship explored in depth. Describe the pattern you want to reveal and provide the SQL. The illustrator writes the R code — you don't. They specialize in layered single-panel plots (clustered heatmaps, volcano/MA plots, ridge distributions, enrichment dot plots, stat-annotated comparisons). They will REFUSE trivial requests and multi-panel compositions — if you want multiple angles, make separate request_figure calls.",
+    "Draw a single-panel figure for the reader. This is how an answer is delivered: one figure per relationship. Say what to show and provide the SQL for its rows; an illustrator writes the R code from your description and the column names, without seeing the data. The rendered figure is returned to you as an image, so you can check it and say what it shows. A simple comparison is a fine figure (one measure across the 11 tissues, with the tissue in question highlighted). For several angles, make several calls instead of asking for panels.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -78,7 +78,7 @@ export const REQUEST_FIGURE_TOOL = {
       },
       description: {
         type: "string" as const,
-        description: "What biological pattern to visualize. Focus on the WHAT, not the HOW. E.g. 'Show how super enhancer size vs count separates brain from visceral tissues, with cerebellum as an outlier'",
+        description: "What the figure should show: the question, which column goes on which axis or colour, and what to highlight. E.g. 'Weak-enhancer coverage (total_bp, y) for each of the 11 tissues (tissue_code, x), sorted, with kidney highlighted'",
       },
     },
     required: ["sql", "description"],

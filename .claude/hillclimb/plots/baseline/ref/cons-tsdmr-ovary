@@ -1,0 +1,24 @@
+Stromal and ECM genes near the candidate TsDMRs are ovary-high, but stromal content does not explain the hypo lean. Ovary does have the highest stromal-marker score of the 11 tissues, yet that score doesn't track hypo skew across tissues.
+
+**Heatmap values (FPKM)**
+- **Strongly ovary-specific:** HTRA3 (22.9 in ovary vs 0.2–7.7 elsewhere), TENM4 (18.8 vs ≤5.4), GLI2 (5.0 vs ≤1.2), SMOC2 (111 vs ≤65), CRISPLD2 (101 vs ≤29) and LAMA2 (58 vs ≤15).
+- **Ovary-high but not specific:** COL1A1 (94 in ovary, 41 in mammary gland), COL3A1 (116 vs 124 in mammary gland), COL6A1 (96 vs 95 in lung) and ANTXR1 (105 vs 119 in lung). These are generic fibroblast genes. Lung and mammary gland express them as highly as ovary.
+- **Not ovary-biased at all:** the unnamed gene ending in 19812 (1,346 in liver vs 571 in ovary), CBX5, DISP1, BANP and several others lower in the list. These dilute the candidate set.
+- **The "AGGF1" entry is not AGGF1.** It is a snoRNA with a mis-assigned name (the gene ending 27533). It is expressed everywhere (7.6–523), so I'd discount it.
+- The 35% ovary-top figure therefore comes from a real core of about 8 specific genes plus broader enrichment.
+
+**Does stromal content explain the lean?**
+- I scored each tissue by mean log(FPKM+1) of 13 fibroblast and ECM markers (collagens, DCN, LUM, SPARC, FN1 and others). Ovary ranks first (4.71), ahead of lung (4.52) and mammary gland (4.47).
+- Across the 11 tissues, stromal score vs hypo log-odds has a Spearman correlation of −0.33, or −0.40 without cerebellum and ovary. Both are weak and slightly negative, on n = 11.
+- Lung (stromal 4.52) and mammary gland (4.47) are about as stromal as ovary. They lean hypo much less: log-odds −0.36 and 0.56, against 1.98 for ovary.
+- The least stromal tissue, cerebellum (2.61), has the strongest hypo skew, and kidney and spleen are also low-stromal and strongly hypo. A composition effect should push the skew in the other direction.
+- Stromal composition therefore doesn't explain the general hypo lean. At most it could explain why the proxy TsDMRs sit near stromal genes in ovary. Super-enhancer calls and expression in ovary stroma are circular in the same way as before.
+- Expression-based stromal scoring is a crude stand-in for cell composition, and 11 tissues is a small sample. The ruling-out is therefore only moderately strong.
+
+**Final answer**
+- **The skew is real.** Ovary's odds of hypo over hyper are 5.6× the pooled other tissues (95% CI 4.9–6.5), excluding cerebellum.
+- **The measured causes I tested don't explain it.** Sex, global MBD coverage and stromal content all fail. Ovary and mammary gland share the same dogs, and mammary gland doesn't lean hypo. ChrX isn't over-represented, and the coverage and stromal correlations are weak or negative.
+- **The cause is unresolved.** Because MBD-seq reads a hypo call as weaker pulldown relative to the other tissues, the most likely remaining explanations are tissue-specific enhancer demethylation (supported by the weak-enhancer chromatin) or a batch or library effect that I can't separate here.
+- **Where the TsDMRs sit.** In my proxy set, they are mostly in weak-enhancer chromatin (124 of 208) inside ovary super enhancers. A core of ovary-specific genes lies nearby: HTRA3, TENM4, GLI2, SMOC2, CRISPLD2 and LAMA2. COL1A1 and ANTXR1 are also there but aren't specific to ovary.
+- **Enrichment.** 17 of 49 nearby genes are ovary-top, against 6% of all expressed genes (p about 10⁻⁸·⁵) and 16% of genes in ovary super enhancers (p about 10⁻³).
+- **The proxy set.** The `methylome` table carries no tissue labels, so these results are for the 208 proxy TsDMRs, not the true ovary set. Per-tissue BED files from the paper's supplement would be needed to confirm them.

@@ -1,0 +1,58 @@
+Both background corrections are done. They narrow the claim: the super-enhancer ranking holds up, and the chromatin-state result shrinks.
+
+**1. Super-enhancer enrichment against an expressed-gene background**
+
+The background is the 16,538 genes with max FPKM ≥ 1 in any tissue. Of the 22 T2D genes, 19 are in that set. I computed the hypergeometric tail in SQL because R is disabled. The BH correction below is my own hand calculation across the 11 tissues.
+
+| Tissue | T2D genes overlapping a super enhancer (of 19) | Fold | p | BH q |
+|---|---|---|---|---|
+| Stomach | 5 | 9.2× | 0.00016 | 0.002 |
+| Colon | 5 | 5.1× | 0.0024 | 0.013 |
+| Mammary gland | 10 | 2.0× | 0.0136 | 0.037 |
+| Liver | 4 | 4.2× | 0.0136 | 0.037 |
+| Pancreas | 6 | 2.6× | 0.021 | 0.046 |
+| Ovary | 3 | 3.5× | 0.051 | 0.093 |
+| Lung | 3 | 2.7× | 0.099 | 0.16 |
+| Kidney | 3 | 2.1× | 0.17 | 0.24 |
+| Spleen | 1 | 0.6× | 0.80 | 0.98 |
+| Cortex, cerebellum | 0 | 0 | 1 | 1 |
+
+- The ranking is unchanged: stomach and colon first, then mammary gland, liver and pancreas.
+- Fold changes drop by about 25 to 30% and p-values rise about threefold. The all-gene background had been inflating the result, as I suspected.
+- Stomach and colon are robust. Liver and pancreas are still significant at BH < 0.05, but only just.
+- Ovary is borderline. Lung and kidney are not significant.
+- Mammary gland still carries the caveat of permissive super-enhancer calling: 4,383 of the expressed genes overlap a super enhancer, against 473 in stomach.
+
+**2. Length-matched, expressed-gene background for chromatin state**
+
+I stratified by gene length (half-log2 bins, at least 39 background genes per bin) and kept only expressed background genes. This gives matched means for each tissue and category. R was unavailable, so I have no permutation p-values and these are descriptive differences only.
+
+| Category and tissue | T2D genes | Matched background | Earlier all-gene background |
+|---|---|---|---|
+| Promoter, pancreas | 0.20 | 0.12 | 0.073 |
+| Promoter, colon | 0.14 | 0.11 | 0.065 |
+| Promoter, liver | 0.14 | 0.10 | 0.056 |
+| Enhancer, lung | 0.20 | 0.14 | 0.10 |
+| Enhancer, colon | 0.12 | 0.08 | 0.06 |
+| Enhancer, kidney | 0.12 | 0.09 | — |
+| Enhancer, stomach | 0.03 | 0.03 | 0.019 |
+| Enhancer, spleen | 0.06 | 0.14 | — |
+| Enhancer, cerebellum | 0.08 | 0.14 | — |
+
+- **Promoter:** the pancreas promoter excess halves but persists. Colon and liver shrink to a modest excess. Cerebellum, lung, kidney and spleen are at or below background.
+- **Enhancer:** the stomach enhancer enrichment I reported earlier disappears once length and expression are matched. It was a gene-size or expression artifact. Lung and colon persist, with kidney and liver showing smaller excesses.
+- **Spleen and cerebellum:** their enhancer fractions fall below the matched background.
+- **Bivalent:** T2D genes are far above matched background in cerebellum (0.14 vs 0.02), cortex (0.10 vs 0.01), kidney (0.10 vs 0.01), colon (0.08 vs 0.01) and mammary gland (0.08 vs 0.02). Length does not explain this. These are developmental transcription-factor loci in poised chromatin.
+- **Repressive:** the excess is robust in cerebellum (0.14 vs 0.03), kidney (0.08 vs 0.02) and spleen (0.08 vs 0.01).
+
+**Revised conclusion**
+- The tissues I'd expect to carry the T2D signal are stomach and colon, then liver and pancreas, with mammary gland of uncertain meaning. Lung and kidney are weaker.
+- This rests on one robust result, the super-enhancer overlap of canonical T2D genes. The promoter and enhancer composition evidence is supportive but weaker than I stated earlier. Only pancreas promoter and the lung and colon enhancer signals survive the matching.
+- Brain tissues show T2D genes in bivalent or repressive chromatin and none in super enhancers. The T2D signal is therefore absent from cerebellum and cortex, even though some T2D genes (ABCC8, KCNJ11) are expressed there.
+- Dog annotation transfers best for the endoderm metabolic regulatory programme. The weak spot is islet-specific regulation, which bulk pancreas dilutes.
+
+**Limitations that remain**
+- The key limitation can't be fixed with this database. The inputs are 22 hand-picked canonical genes, not lifted-over GWAS variants, so this is a proxy for the paper's tissue attribution and not a reproduction of it.
+- The matched chromatin comparison has no significance test. The 22 genes would give low power anyway, so it should be read as effect sizes.
+- Max FPKM ≥ 1 in any tissue is an arbitrary expression threshold. The 19-gene set is small, so a single gene changes a fold enrichment substantially.
+- Length matching used bins and not nearest neighbours. This is adequate for 22 genes, but the matched means are coarse.

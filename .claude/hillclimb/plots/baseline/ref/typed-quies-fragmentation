@@ -1,0 +1,17 @@
+I couldn't draw the scatter, because the R worker is disabled. Both `request_figure` attempts failed for that reason. As a substitute I rendered a heatmap of the same four per-tissue metrics. I can't see the rendered image, so what follows describes the pattern in the underlying numbers, not the picture.
+
+The heatmap has 11 tissues ordered from least to most quiescent: CL, KI, PA, LU, LI, MG, CO, CR, SP, OV, ST. Each column is scaled 0–1.
+- **Quiescent fraction** runs from 0 at CL to 1 at ST.
+- **Segments per Mb** falls from 1 at CL to near 0 at ST and SP.
+- **Mean segment length** rises in the opposite direction.
+- **Non-quiescent segments per Mb** rises with quiescence, in line with its r = +0.67.
+- **MG** (sixth row) should stand out as a high-fragmentation row in the middle of the ordering.
+
+**Quiescent fraction and fragmentation are strongly negatively related across the 11 tissues.**
+- Pearson r = −0.91 and Spearman ρ = −0.87. Dropping any single tissue leaves r between −0.89 and −0.96. Dropping CL gives −0.92, so it does not drive the result, and my earlier guess that it did was wrong.
+- CL is the most fragmented tissue: quiescent 0.82, 305 segments/Mb, mean segment 3.3 kb. ST is among the least fragmented: quiescent 0.97, 99 segments/Mb, mean segment 10.1 kb. SP is similar to ST, at 104 segments/Mb.
+- Quiescent segments lengthen as quiescence rises, from about 7.4 kb in CL to about 22 kb in SP and ST.
+- The negative correlation is partly built into the metrics. Every tissue has the same 2.33 Gb total, so more quiescent sequence leaves less sequence to cut into segments.
+- The result survives controlling for ChIP QC: the partial correlation is −0.95 controlling for peak count and −0.84 controlling for NSC. SP has the weakest ChIP data, with about 118k peaks against 200–350k elsewhere, so its extreme position may partly reflect data quality.
+
+**Limitations.** n = 11, with quiescent fraction squeezed into 0.82–0.97. The QC averages mix histone marks and replicates. This is a correlation across tissues and does not show causation. No scatter plot was produced.

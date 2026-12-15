@@ -54,6 +54,24 @@ The sanitizer has a test suite (`historySanitizer.test.ts`, 26 tests) covering a
 
 On the first message of a session, context is prepended to the user's message in the history array (not the system prompt). If no prior notes exist: `"Session initialized. No prior data exists."`. If notes exist from a resumed session: the findings are included inline. The system prompt remains static — it defines persona and rules, not runtime state.
 
+## Eval
+
+`eval/` measures whether the agent delivers plots. A case is a question a reader sends: 19 are the exact text a view sends when one of its marks is clicked, 6 are typed. Each is run through the built app, served by the production image, in a headless browser with every approval granted, so the agent loop, the illustrator and the R renderer are the ones that ship. A run is graded on what it left behind: whether a figure rendered is counted, and a vision judge (`claude-opus-5-5`) looks at each figure and answers whether it bears on the question, can be read, and shows what the reply claims. `.claude/hillclimb/plots/metrics.md` defines each metric.
+
+```bash
+docker build -t plotai-eval . && docker run -d --name plotai-eval -e ANTHROPIC_API_KEY -e PORT=8080 \
+  -p 127.0.0.1:8090:8080 -v "$PWD/dist:/app/dist:ro" plotai-eval   # the app under test, on localhost only
+npm run build                                                      # what is in dist/ is what gets scored
+node eval/run-eval.mjs --flow .claude/hillclimb/plots --variant v2 # one pass over the 25 cases, about $20
+python3 eval/score.py baseline v2                                  # scores recomputed from the raw rows
+node eval/judge-check.mjs                                          # the judge against known answers
+node eval/try-case.mjs typed-k27ac-se                              # one case, printed
+```
+
+The cases are split once into train and test (`_state.json`). Changes are designed from train questions only and judged on test. The runner refuses to start when its own files changed since they were last approved with `--approve-harness`.
+
+`scripts/check-r-worker.mjs` boots the server with a short timeout and checks that a slow or crashing R job costs only itself.
+
 ## Frontend
 
 The shell is GenomeHub's: a left sidebar with a rail indicator, a scrolling content pane, and the advisor docked on the right. Each view is a hash route (`#/expression`, `#/locus?gene=GFAP`), and only the active one is mounted.

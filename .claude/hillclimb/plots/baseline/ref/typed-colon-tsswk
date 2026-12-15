@@ -1,0 +1,20 @@
+**Colon TssWk segments are mostly tissue-restricted compared with colon TssA segments, but they are not colon-specific.** I ran the overlap test I named earlier, and it changes part of my earlier reading.
+
+I took each colon TssWk segment (n = 11,742) and counted how many of the other 10 tissues have a promoter-type state overlapping it. I ran the same count for colon TssA segments (n = 18,450) as a baseline.
+
+| Metric | Colon TssWk | Colon TssA |
+|---|---|---|
+| No TssA in any other tissue | 48.6% | 11.3% |
+| TssA in ≥ 5 other tissues | 10.8% | 67.9% |
+| Mean number of other tissues with TssA | 1.5 | 6.4 |
+
+- **Tissue-restricted:** about half of colon TssWk segments are not TssA anywhere else, against 11% for TssA segments. Active promoters are broadly shared across tissues, and weak ones are much less so.
+- **Not colon-specific:** 63% of colon TssWk segments are also called TssWk in at least one other tissue. Only 25.8% have no promoter-type state in any other tissue (TssA, TssWk, TssAFlnk1 or TssAFlnk2), so about three-quarters have some promoter-like call elsewhere.
+- **Where the sharing comes from:** it is mostly other tissues' weak calls. That fits TssWk being a noisy intermediate call at the edge of K4me3 signal.
+
+**Revised reading:** this does not point to a colon-specific weak-promoter program. Colon TssWk is mostly a restricted set of low-confidence promoter-proximal calls that often have a weak or active neighbour elsewhere. That agrees with the earlier finding that those genes are largely silent, with a median of 0.04 FPKM. The ratio split across tissues is still more likely a data-quality effect than biology.
+
+**Limitations**
+- I used any-overlap between segments. Segment boundaries differ between tissues, so a few "no TssA elsewhere" cases could be small boundary shifts.
+- Tissue-restricted does not mean tissue-specific in function. A segment that is TssWk in colon and Quies elsewhere may reflect a real colon-biased promoter or a K4me3 call that crossed threshold. This dataset has no independent assay to tell the two apart.
+- R and the figure tool were unavailable, so everything is SQL-only and the rank correlations are rough.

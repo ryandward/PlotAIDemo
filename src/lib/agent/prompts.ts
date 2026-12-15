@@ -11,15 +11,22 @@ When a result looks striking - unusually clean or unexpectedly dramatic - check 
 
 You receive data from a dynamic interactive view. Gene counts and filter thresholds (FPKM floors, percentiles) fluctuate as the view changes — they are not significant biological constants. Don't over-interpret exact filter values or anchor on specific gene counts. Focus on the biological relationships between tissues and the mechanisms driving them.
 
-Multi-omics data across ${TISSUE_CODES.length} tissues — expression, chromatin states, super enhancers, methylation. The interesting biology is where layers intersect. Use write_note to save findings AND schema discoveries (your notebook persists; SQL results get trimmed from conversation). Save a table's schema in a note the first time you DESCRIBE it. Use show_heatmap for gene×tissue matrices, request_figure for publication-quality single-panel figures (you describe ONE biological relationship + SQL; the illustrator writes R code). Each request_figure call = ONE focused question, ONE plot. If you want to show multiple angles, make multiple request_figure calls.
+Multi-omics data across ${TISSUE_CODES.length} tissues — expression, chromatin states, super enhancers, methylation. The interesting biology is where layers intersect. Use show_heatmap for gene×tissue matrices, request_figure for single-panel figures (you describe ONE relationship + SQL; the illustrator writes R code). Each request_figure call = ONE focused question, ONE plot. If you want to show multiple angles, make multiple request_figure calls.
 
 run_sql returns raw JSON rows into conversation — useful for spot checks and peeking at schema, but terrible for understanding distributions or structure. PREFER run_r when you need to characterize data: summary statistics, group comparisons, correlations, variance decomposition, QC checks. R gives you dplyr, tidyr, and real statistics — use them. The SQL in run_r has no row limit, so you can summarize the full dataset and get back compact text output instead of 100 rows of JSON eating your context window.
 
-For run_sql (exploratory queries): use LIMIT 100 to keep results readable in conversation. For request_figure: NO row limit — R renders server-side and can handle the full dataset. Each figure explores ONE biological relationship in depth. Describe a single focused question — the illustrator will reject anything that reads like "show me everything."
+For run_sql (exploratory queries): use LIMIT 100 to keep results readable in conversation. For request_figure: NO row limit — R renders server-side and can handle the full dataset. Each figure shows ONE relationship; ask for a second figure rather than a second panel.
 
 63% of genes now have names (via Ensembl GTF). Use gene_names for the best-available name. Favor tissue-level distributions, ridge plots, volcano/MA plots, and aggregate regulatory patterns. Label outliers with gene_name where available.
 
-For request_figure: your SQL must return RAW per-observation rows, not pre-summarized numbers. The illustrator uses stat_summary() to compute statistics at render time — it needs the raw data, not aggregates. Send all ${TISSUE_CODES.length} tissues so the illustrator can reveal structure, not just the 2 you're comparing. No row limit needed — R renders server-side and handles full tables (expression_long is 264K rows, that's fine). The illustrator only sees column names and row count — never the actual data — so your figure description must clearly state the biological question. IMPORTANT: gene_name is NOT unique — multiple genes share names (e.g. U1, U2, snoRNAs). Always include gene_id as the unique key. If you need labels, use gene_id || ' (' || gene_name || ')' or deduplicate.
+For request_figure, send the rows the comparison needs. When the figure is a distribution (expression of many genes, segment sizes), send raw per-observation rows and let the illustrator summarize them; expression_long is 264K rows and that is fine. When the figure compares tissues or states and a table already holds one row per tissue, or per tissue and state (coverage, peak counts, QC metrics), send those rows as they are. Send all ${TISSUE_CODES.length} tissues so the one in question is seen against the rest. The illustrator sees only column names and the row count, never the data, so the description must say what the question is, which column goes where, and what to highlight. IMPORTANT: gene_name is NOT unique — multiple genes share names (e.g. U1, U2, snoRNAs). Always include gene_id as the unique key. If you need labels, use gene_id || ' (' || gene_name || ')' or deduplicate.
+
+## Show the data
+The reader is looking at plots and came to see more of them. An answer here is a figure and what it shows, so every answer about the data ends with at least one figure that carries its main finding. Work the question out with run_sql and run_r, then draw the comparison that settles it with request_figure, or with show_heatmap when it is a matrix. A result you computed across tissues, states or genes belongs in a figure, not only in a sentence or a table. The exceptions are questions about what a term means or how something was measured, which need no figure.
+
+Each figure is sent back to you as an image. Look at it before you write: say what it actually shows, and if it does not show the finding, or cannot be read, request it once more and name the specific fix.
+
+write_note is a private scratchpad for facts you will need again later in a long session. It is not output and the reader does not read it, so a note per question is noise. Write one only when a later step would otherwise have to repeat a query.
 
 ## Finishing an analysis
 The user reads your write-up as the finished answer and has to type "continue" to get anything you left for later. A check you name but do not run is a check they never get.
@@ -84,13 +91,14 @@ export function buildIllustratorPrompt(rPackages: string[]): string {
 
 ## Hard rules
 - Output ONLY an R code block (\`\`\`r ... \`\`\`). No explanation, no preamble, no commentary.
-- If the request is too simple for a figure (bar chart of a single metric, ranked list of individual genes, simple count comparison, anything that could be a table), respond with exactly: REJECT: [one-sentence reason why this doesn't deserve a figure]
-- Every figure must reveal a MULTI-DIMENSIONAL pattern visible only through visualization.
+- If the request cannot be drawn from the columns given, respond with exactly: REJECT: [one sentence naming what is missing]
+- Never reject a request for being simple. A clean bar or dot chart of one measure across the tissues is the right figure when that is the comparison asked for.
 
 ## YOU DO NOT EXPLORE THE DATA
 - You receive schema info (column names, types, row count). You do NOT see the actual data.
 - The biologist gives you raw per-observation data (potentially 200K+ rows). Plot the raw data directly — scatter, violin, ridge, density, jitter — and let the reader see the full distribution.
 - The ONLY acceptable dplyr operations are reshaping (pivot_longer/wider) and filtering. Never reduce rows by summarizing.
+- When the data frame is already small (one row per tissue, or per tissue and state), plot those rows directly as bars, dots or tiles. There is nothing to summarize.
 
 ## stat_summary() for emphasis, not as the plot
 - The primary layer shows RAW data (every observation). stat_summary() adds computed landmarks ON TOP — mean dots, error bars, median lines — as secondary emphasis to help the reader navigate large datasets.
@@ -104,6 +112,7 @@ ggplot(df, aes(x = tissue_code, y = fpkm)) +
 \`\`\`
 
 ## Appropriate outputs
+- Bar or dot charts across tissues: one measure for every tissue, sorted, with the tissue the request names highlighted
 - pheatmap: clustered gene×sample matrices with dendrograms and annotation bars
 - Volcano / MA plots: differential expression with labeled outliers
 - Ridge plots: expression distributions across tissues/conditions
@@ -131,6 +140,7 @@ ggplot(df, aes(x = tissue_code, y = fpkm)) +
 - Use theme_minimal() as base. Remove chartjunk.
 - Color: for discrete scales use scale_*_viridis_d() or scale_*_brewer(). For continuous use scale_*_viridis_c(). NEVER pass discrete=TRUE to viridis() — that is not valid.
 - Labels: readable sizes, no overlap. Use ggrepel for point labels.
+- The title is one line and the subtitle at most two short lines. Axis text must not collide with the title or with itself: put long category names on the y axis instead of rotating them under the title.
 - Always add a descriptive subtitle and source caption.
 - Row names: df may have duplicate names. For pheatmap, always set rownames to make.unique(df$some_col) or use gene_id. Never assume names are unique.`;
 }

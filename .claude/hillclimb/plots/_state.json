@@ -1,0 +1,125 @@
+{
+ "current_round": 1,
+ "reps": 1,
+ "goal": {
+  "target": "delivered",
+  "direction": "higher",
+  "hold": [
+   "answered",
+   "cost_usd"
+  ]
+ },
+ "approve_each_round": false,
+ "train_ids": [
+  "chrom-quies-mammary",
+  "cons-cluster1-kidney",
+  "cons-expressed-in-all",
+  "expr-focus-kidney",
+  "expr-gene-slc22a6",
+  "hist-k27me3-lung",
+  "locus-se-mammary",
+  "locus-tssa-cerebellum",
+  "typed-cerebellum-cortex",
+  "typed-k27ac-se",
+  "typed-quies-fragmentation",
+  "var-neutrophil"
+ ],
+ "test_ids": [
+  "chrom-enhpd-pancreas",
+  "chrom-enhwk-kidney",
+  "cons-cluster3-pancreas",
+  "cons-tsdmr-ovary",
+  "expr-corr-ovary-lung",
+  "expr-gene-slc10a1",
+  "hist-k4me1-spleen",
+  "locus-quies-kidney",
+  "typed-alike-tissues",
+  "typed-colon-tsswk",
+  "typed-gfap-chromatin",
+  "var-osteoarthritis",
+  "var-t2d"
+ ],
+ "harness_paths": [
+  "eval/agent-run.mjs",
+  "eval/grade.mjs",
+  "eval/cases.jsonl"
+ ],
+ "metrics": [
+  {
+   "id": "delivered",
+   "kind": "binary",
+   "label": "Plot delivered"
+  },
+  {
+   "id": "drew",
+   "kind": "binary",
+   "label": "Drew a figure"
+  },
+  {
+   "id": "relevant",
+   "kind": "binary",
+   "label": "On question"
+  },
+  {
+   "id": "readable",
+   "kind": "binary",
+   "label": "Readable"
+  },
+  {
+   "id": "finding_visible",
+   "kind": "binary",
+   "label": "Claim shown"
+  },
+  {
+   "id": "answered",
+   "kind": "binary",
+   "label": "Answered"
+  },
+  {
+   "id": "useful_figs",
+   "kind": "float",
+   "label": "Useful figs"
+  },
+  {
+   "id": "notes",
+   "kind": "float",
+   "label": "Notes",
+   "better": "lower"
+  },
+  {
+   "id": "fig_errors",
+   "kind": "float",
+   "label": "Fig errors",
+   "better": "lower"
+  }
+ ],
+ "perf_fields": [
+  {
+   "id": "cost_usd",
+   "label": "Cost",
+   "unit": "$"
+  },
+  {
+   "id": "latency_s",
+   "label": "Latency",
+   "unit": "s"
+  },
+  {
+   "id": "tool_calls",
+   "label": "Tool calls"
+  },
+  {
+   "id": "advisor_calls",
+   "label": "Model calls"
+  },
+  {
+   "id": "follow_ups",
+   "label": "Follow-ups"
+  }
+ ],
+ "harness_sha": "0698459d16c6673653ed6f50369f03c63c368fb51a2a3bf0436029d2ff514739",
+ "best": {
+  "round": 1,
+  "test_score": 0.92
+ }
+}

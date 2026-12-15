@@ -1,0 +1,46 @@
+**The two remaining checks are done. The tissue spread in gene-body EnhA comes from the ChromHMM segmentation, not from ChIP-seq quality. A promoter-centred TssA definition makes the liver-specific pattern sharper than the gene-body version did.**
+
+**1. Does the tissue spread in gene-body EnhA reflect QC or segmentation?**
+
+The measure is the fraction of silent genes (< 0.1 FPKM, 10–40 kb long) that carry EnhA in the gene body and no TssA, per tissue. I compared it with the H3K27ac ChIP QC and with each tissue's genome-wide chromatin-state mix. This is 11 tissues, so the correlations are rough.
+
+| Predictor (Spearman against the tissue rate) | rho | p |
+|---|---|---|
+| Reads | 0.15 | 0.65 |
+| NRF | 0.10 | 0.78 |
+| RSC | −0.04 | 0.92 |
+| NSC | 0.16 | 0.63 |
+| Peak count | 0.45 | 0.16 |
+| Genome-wide EnhA fraction | **0.85** | **0.002** |
+| Genome-wide Quiescent fraction | −0.75 | 0.01 |
+
+- **QC does not explain it.** No library-quality metric tracks the rate.
+- **Stomach shows the segmentation effect directly.** It has the lowest rate (0.6%) and calls EnhA over only 0.03% of its genome. Its H3K27ac QC is fine (RSC 2.5, 59M reads), apart from the lowest NRF at 0.63. The rate is low because few enhancer segments are called in stomach at all.
+- **Cerebellum is at the opposite end.** It calls EnhA over 3.2% of its genome and has a high rate (14%).
+- **What it means.** The tissue differences in "stray gene-body EnhA" mostly reflect how liberally each tissue was segmented, so they are not biological. Colon sits mid-range on both measures (EnhA 1.1% of genome, rate 10%), so SLC10A1's colon EnhA is ordinary background, as I concluded before.
+- **Not tested.** I did not check segmentation-model differences beyond the state mix, for example emission parameters. I also did not check H3K4me3 or H3K27me3 QC.
+
+**2. Promoter-centred TssA (TSS ± 1 kb, strand-aware)**
+
+Liver-specific genes are defined as before (LI ≥ 10 FPKM, every other tissue < 1). This definition gives 69 genes. The earlier 65 came from the gene-body table, which probably dropped a few genes through the join.
+
+| Measure | Gene-body (earlier) | Promoter-centred |
+|---|---|---|
+| TssA in liver | 80% | **65%** |
+| TssA in the other 10 tissues (gene–tissue pairs) | 8.3% | **2.3%** |
+| Liver TssA and no other tissue with TssA | 51% | **57%** |
+| Liver TssA and at most one other tissue | 66% | 64% |
+| Broadly expressed genes, TssA in liver | 81% | 74% |
+| Genes silent everywhere, TssA in liver | 12% | 9% |
+
+- **Specificity is better.** TssA at the liver-specific genes' TSS is 65% in liver and 2.3% elsewhere, an odds ratio of about 78 (Fisher, 95% CI 37–170, p < 2e-16). The gene-body definition inflated the "elsewhere" rate to 8% by picking up neighbouring promoters, as I suspected.
+- **The 80% fell to 65%.** Some of the earlier gene-body TssA was not at the TSS. The 65% is comparable with broadly expressed genes (74%), so a missing TSS-proximal TssA in about a third of highly expressed genes looks like a general limit of the calls. Likely causes are TSS annotation error, promoters called as TssAFlnk or TssWk, and the 1 kb window.
+- **Across all tissues,** TssA at the TSS is present for 69% of highly expressed gene–tissue pairs and 6.5% of silent ones.
+- **SLC10A1.** It sits in the clean class. It has a liver TssA over the TSS and nothing at its TSS elsewhere.
+
+**Conclusion**
+SLC10A1 is a typical liver-specific gene. About 57% of such genes show liver TssA at the TSS and none in any other tissue, and 64% show it in liver and at most one other tissue. The colon gene-body EnhA is background that depends on how many enhancers each tissue's segmentation called.
+
+**Remaining limitations**
+- The liver-specific set is small (about 69 genes), and the 1 kb window and the 10 and 1 FPKM thresholds are arbitrary choices. I did not vary them.
+- The data has one segmentation per tissue and no signal tracks, so I cannot separate a missing mark from a weak call.

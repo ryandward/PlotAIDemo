@@ -1,0 +1,28 @@
+**Kidney's distinctiveness is in its super-enhancers (SEs) and the genes they mark. Its chromatin states and methylation are not distinctive.**
+
+**1. Super-enhancers: large, but mostly shared**
+- KI has 1,220 SEs, the third-highest count after MG (6,299) and PA (2,980). MG looks like an outlier.
+- They average 72 kb, fourth-longest after CL and LU, and total 88 Mb, the third-largest footprint after MG and PA.
+- SEs overlapping KI's kidney-enriched genes (UMOD, SLC22A6, SLC22A8, SLC12A3, CUBN, SLC47A2, CLDN2, SLC5A12) are the clearest kidney signal. These are nephron transporters, so the SE biology is real.
+- KI SEs are not very tissue-private, though. Only 10% have no overlap with any other tissue, which is 4th-lowest. MG has 58%, PA 35% and CL 21%.
+- The private KI SEs are smaller than shared ones (48 kb vs 64 kb median, p=8e-12).
+- Genes under private KI SEs are modestly more KI-biased (median KI share of expression 0.12 vs 0.09, p=1e-6). Examples are SLC5A12, CCDC198, BAMBI, ACOX3 and VDR.
+- Tissue-specific genes are enriched for own-tissue SE overlap at OR≈3.0 in KI. That is middling next to CL (7.3), OV (6.8), ST (5.1) and LI (4.3). KI's SEs are more a large, shared transport/metabolic enhancer set than a sharply kidney-exclusive one.
+
+**2. Chromatin states: the apparent difference is mostly a data artefact**
+- Raw KI profile: 88% quiescent, one of the lowest (only CL is lower). It is also high in Het (3.7%), ReprP (1.6%) and Repr (0.16%), has the highest TssA (0.92%), and has short segments (3.8 kb mean).
+- Across tissues, quiescent fraction tracks ChIP data yield. Pooled peak count vs quiescent fraction gives Spearman rho=-0.89 (p=4e-4). Replicate Pearson correlation gives rho=-0.75 (p=0.01).
+- After regressing each state on log peak count, every KI residual is within about ±1 SD (|z| ≤ 1.03). KI's state composition is what you'd expect from its data richness, not something intrinsic to kidney.
+- KI's replicates are also uneven. Rep1 is the female dog (679) with NRF ≈0.97. Rep2 is the male (jj8) with NRF ≈0.80–0.84. KI's K27me3, K4me1 and K9me3 pooled replicate correlations are only 0.37–0.39.
+- The two dogs are the same across tissues, so sex and individual are confounded with tissue. I can't separate them with this data.
+
+**3. Methylation: unremarkable**
+- KI has 18 hyper and 185 hypo tsDMRs, about 1% of the roughly 20.4k total. CL and OV carry about 94% of the hypo-DMRs (14,572 and 2,788).
+- With so few DMRs, I wouldn't build a kidney methylation story on them.
+- The tsDMR table has spreadsheet artefacts: the 'Genome coverage' and 'Total count' rows, a CRCL row, and a `total` column holding formula text. The methylome table has no tissue column, so I can't assign DMRs to tissues independently of this table.
+
+**Bottom line:** Kidney's regulatory identity is its large SE set over proximal-tubule transport genes. That set is mostly shared with other tissues and only moderately enriched for tissue-specific genes. The chromatin-state and methylation differences either disappear after adjusting for ChIP yield or are too small to interpret.
+
+**Remaining caveats**
+- SE calls and the ChromHMM states come from the same ChIP data, so the yield confound affects both layers.
+- I didn't test the sex/individual confound, since the data can't separate it.

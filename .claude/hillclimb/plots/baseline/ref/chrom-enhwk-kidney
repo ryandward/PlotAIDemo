@@ -1,0 +1,27 @@
+**The kidney-specific EnhWk enrichment holds under every cutoff I tried and after adjusting for gene length. The 429 vs 335 gap comes from short non-coding genes with no expression data. I don't need to change my earlier conclusions.**
+
+**1. Cutoff sweep**
+I varied the minimum FPKM (1, 2, 5, 10) and the fold over the cross-tissue mean (2×, 4×, 8×). That is 12 combinations, and kidney-specific gene sets ranged from 61 to 630 genes. Each fit is a linear model of gene-body EnhWk fraction on specificity plus log10 gene length, against other expressed genes (FPKM ≥ 1).
+
+- **Kidney:** the length-adjusted effect is positive and significant in all 12 combinations. The adjusted difference in EnhWk fraction is +0.038 to +0.082, with p from 1e-32 to 5e-4. It strengthens as the FPKM floor rises (about +0.05 at 1 FPKM, +0.08 at 10 FPKM) and weakens at the strictest fold cutoff, where there are only 61–127 genes.
+- **Other tissues:** the same holds for CO and LI in 12 of 12 combinations, for LU in 12 of 12, for PA in 11 of 12 and for SP in 10 of 12. PA's effect is tiny (+0.002 to +0.015). My earlier unadjusted PA test was null, so PA is the one tissue where the signal is essentially absent.
+- **Gene length:** the gene-body comparison is now length-adjusted, and the enrichment survives it. This matches the earlier length-adjusted flank result (OR ≈ 2.3).
+- **Kidney is not special:** kidney's effect sits in the middle of the range, so the earlier reading stands.
+
+**2. The 429 vs 335 gap**
+- The 429 counts every gene in `gene_chromatin` with more than 50% EnhWk in its gene body. The 335 is the subset that also has a kidney row in `expression_long`. The 94 dropped genes have no expression data.
+- They are almost all short non-coding RNAs: 31 snRNA, 25 miRNA, 12 snoRNA, 9 lncRNA, 2 pseudogenes and 14 protein-coding. Their median length is 106 bp, against 2,380 bp for the retained dominated genes.
+- Genes without expression rows are mostly very short (median 487 bp, against 15 kb for genes with expression rows). A short gene is easily more than 50% EnhWk just because it fits inside one segment, so the dominated set is partly a gene-length artefact.
+- The fraction of genes called dominated is about the same either way (1.5% vs 1.4%), so the gap doesn't bias the expression comparison. The median FPKM of 0.94 for the 335 retained genes stands.
+- The 12 kidney-specific genes that are EnhWk-dominated came from the 429 set. Those genes all have expression, so none were lost.
+
+**Final conclusion**
+- Kidney's 3% EnhWk coverage (rank 4 of 11) is typical of the five-tissue high group (MG, LU, LI, KI, SP).
+- It comes with more repressive chromatin and fewer poised enhancers. It is also not linked to genome-wide expression.
+- Within it, EnhWk is enriched about 2× on kidney-specific genes. That holds across specificity cutoffs and after adjusting for gene length, and it includes HNF1B and PAX8.
+- The enrichment is a general feature of EnhWk in most tissues, not a kidney-specific one.
+
+**Remaining limits**
+- Two replicates per tissue.
+- The data show association, not regulatory causation.
+- Gene length is the only confounder I adjusted for. I did not model GC content or local gene density.

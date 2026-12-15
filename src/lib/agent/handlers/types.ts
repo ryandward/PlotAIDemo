@@ -1,6 +1,15 @@
 import type { BetaToolUseBlock } from "@anthropic-ai/sdk/resources/beta/messages";
 import type { AdvisorBlock } from "../types";
 
+/** A rendered figure in the form the model is sent it. */
+export interface FigureImage {
+  mediaType: "image/png";
+  base64: string;
+}
+
+/** What a tool hands back to the model: text, and for a figure the picture itself. */
+export type ToolOutput = string | { text: string; image: FigureImage };
+
 // ── Context provided to all handlers (bridges handlers to React state) ──
 
 export interface ToolContext {
@@ -17,6 +26,8 @@ export interface ToolContext {
     description: string,
   ): Promise<{ rejected: boolean; reason?: string; code?: string }>;
   renderGgplot(sql: string, code: string, width?: number, height?: number): Promise<{ imageUrl: string; plotIndex?: number }>;
+  /** The rendered figure as a PNG for the model to look at, or null when it cannot be fetched. */
+  figureImage(rendered: { imageUrl: string; plotIndex?: number }): Promise<FigureImage | null>;
 }
 
 // ── Intercept result (e.g. duplicate SQL rejection) ──
@@ -60,7 +71,7 @@ export interface VoteToolHandler {
   readonly downLabel: string;
   readonly vizTracking: "query" | "viz";
   createBlock(toolUse: BetaToolUseBlock): AdvisorBlock;
-  executeUp(toolUseId: string, ctx: ToolContext): Promise<string>;
+  executeUp(toolUseId: string, ctx: ToolContext): Promise<ToolOutput>;
   executeDown(toolUseId: string, ctx: ToolContext): Promise<string>;
 }
 

@@ -59,3 +59,46 @@ export async function renderGgplot(
   const blob = await res.blob();
   return { imageUrl: URL.createObjectURL(blob) };
 }
+
+/**
+ * The size at which the agent is shown a figure. It has the reader's default
+ * aspect ratio, so the layout the agent checks is the layout the reader gets,
+ * and is large enough for axis labels to be legible in the image.
+ */
+const AGENT_FIGURE_WIDTH = 720;
+const AGENT_FIGURE_HEIGHT = 540;
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error("The figure could not be read."));
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : "";
+      resolve(url.slice(url.indexOf(",") + 1));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * A rendered figure as base64 PNG, for sending to the model.
+ *
+ * The agent that asked for a figure has to see it to say what it shows or to
+ * fix it. Returns null when the image cannot be fetched as a PNG, so a figure
+ * the reader can see is never reported to the agent as a failure.
+ */
+export async function figureAsPng(rendered: { imageUrl: string; plotIndex?: number }): Promise<string | null> {
+  const url =
+    rendered.plotIndex != null
+      ? `/api/httpgd/plot?index=${rendered.plotIndex}&width=${AGENT_FIGURE_WIDTH}&height=${AGENT_FIGURE_HEIGHT}&renderer=png`
+      : rendered.imageUrl;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (blob.type !== "image/png") return null;
+    return await blobToBase64(blob);
+  } catch {
+    return null;
+  }
+}

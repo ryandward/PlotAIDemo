@@ -31,7 +31,7 @@ import type {
   PlotBlock,
 } from "./types";
 
-import type { ToolContext } from "./handlers";
+import type { ToolContext, ToolOutput } from "./handlers";
 import { getHandler } from "./handlers";
 import { sanitizeHistory } from "./historySanitizer";
 import { buildIllustratorPrompt, buildSystemPrompt } from "./prompts";
@@ -46,22 +46,29 @@ import {
 
 const MAX_TOOL_RESULT_CHARS = 12_000;
 
-/** Build a tool_result user message, truncating oversized content. */
+/** Build a tool_result user message, truncating oversized text. A figure's image rides along with its text. */
 function toolResultMsg(
   toolUseId: string,
-  content: string,
+  output: ToolOutput,
   isError?: boolean,
 ): ConversationTurn {
-  let body = content;
-  if (content.length > MAX_TOOL_RESULT_CHARS) {
+  const text = typeof output === "string" ? output : output.text;
+  let body = text;
+  if (text.length > MAX_TOOL_RESULT_CHARS) {
     body =
-      content.slice(0, MAX_TOOL_RESULT_CHARS) +
-      `\n\n[Truncated — ${content.length} chars total. Use write_note to save key findings.]`;
+      text.slice(0, MAX_TOOL_RESULT_CHARS) +
+      `\n\n[Truncated: ${text.length} chars in total. Summarize with run_r instead of reading more rows.]`;
   }
   const block: BetaToolResultBlockParam = {
     type: "tool_result",
     tool_use_id: toolUseId,
-    content: body,
+    content:
+      typeof output === "string"
+        ? body
+        : [
+            { type: "text", text: body },
+            { type: "image", source: { type: "base64", media_type: output.image.mediaType, data: output.image.base64 } },
+          ],
   };
   if (isError) block.is_error = true;
   return { role: "user", content: [block] };
@@ -137,6 +144,9 @@ export function useAnalystAgent() {
   // advisor back to finish. Both restart with each thing the reader asks.
   const questionRef = useRef("");
   const followUpsRef = useRef(0);
+  // Where in the transcript the current question starts, so the figures drawn
+  // for it can be counted when its turn ends.
+  const questionStartRef = useRef(0);
   const rPackagesRef = useRef<string[]>([]);
 
   const setModel = useCallback((nextModel: string) => {
@@ -360,6 +370,11 @@ export function useAnalystAgent() {
         const { renderGgplot: render } = await import("../webr");
         return await render(sql, code, undefined, w, h);
       },
+      figureImage: async (rendered) => {
+        const { figureAsPng } = await import("../webr");
+        const base64 = await figureAsPng(rendered);
+        return base64 === null ? null : { mediaType: "image/png", base64 };
+      },
     }),
     [updateBlocks, callIllustrator],
   );
@@ -418,10 +433,14 @@ export function useAnalystAgent() {
 
       let deferred: string[];
       try {
+        const figuresDrawn = blocksRef.current
+          .slice(questionStartRef.current)
+          .filter((block) => (block.kind === "plot" && block.imageUrl !== undefined) || (block.kind === "heatmap" && block.status === "done")).length;
         deferred = await findDeferredWork({
           model: modelRef.current,
           question: questionRef.current,
           reply,
+          figuresDrawn,
           apiKey: apiKeyRef.current || undefined,
         });
       } catch (err) {
@@ -554,6 +573,7 @@ export function useAnalystAgent() {
       for (const text of items) {
         questionRef.current = text;
         followUpsRef.current = 0;
+        questionStartRef.current = blocksRef.current.length;
         updateBlocks((prev) => [...prev, { kind: "user", content: text }]);
 
         if (messagesRef.current.length === 0) {
@@ -695,7 +715,7 @@ export function useAnalystAgent() {
       if (handler.vizTracking === "viz") sqlSinceVizRef.current = 0;
 
       const ctx = buildToolContext();
-      let toolResult: string;
+      let toolResult: ToolOutput;
 
       try {
         toolResult = vote === "up"

@@ -49,6 +49,14 @@ export const showHeatmapHandler: GatedToolHandler = {
       columns: numericCols,
     });
 
-    return `Heatmap rendered (${hmData.length} rows × ${numericCols.length} columns). Describe what pattern you expect from this data.`;
+    // The heatmap is drawn in the reader's browser, so there is no image to
+    // send back. The same numbers are, which lets the agent say what the
+    // heatmap shows instead of guessing at it.
+    const cell = (value: number) => (Number.isInteger(value) ? String(value) : value.toPrecision(3));
+    const table = [
+      ["label", ...numericCols].join(","),
+      ...hmData.map((row) => [row.label, ...numericCols.map((column) => cell(row.values[column]))].join(",")),
+    ].join("\n");
+    return `The heatmap is on the reader's screen (${hmData.length} rows × ${numericCols.length} columns). It is not sent to you as an image. These are the values it shows, so describe the pattern from them:\n${table}`;
   },
 };
