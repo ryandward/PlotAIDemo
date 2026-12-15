@@ -17,27 +17,57 @@ const R_PACKAGES = readFileSync(join(__dirname, "r-packages.txt"), "utf-8")
   .filter(Boolean);
 
 // ── Persistent R worker ──────────────────────────────────────────
+//
+// One R process serves every R job, one at a time, from a queue. The goal is
+// that a bad job costs only itself: a job that runs too long is stopped and
+// the jobs waiting behind it still run, and no number of bad jobs takes R
+// away from everyone until the next deploy.
 
 let _rWorker = null;
-let _rReady = null;
-const _rQueue = []; // { job, resolve, reject }
+const _rQueue = []; // { job, timeout, timer, resolve, reject }; the head is the running job when _rBusy
 let _rBusy = false;
 let _httpgdPort = null; // Set when R worker reports HTTPGD_PORT:XXXX
 let _rEnabled = true;
-let _rRestartCount = 0;
-const R_MAX_RESTARTS = 3;
+/** Crashes since the last job that succeeded. A stopped slow job is not a crash. */
+let _rCrashes = 0;
+const R_MAX_CRASHES = 3;
+/** How long one job may run. The clock starts when the job starts, not while it waits its turn. */
+const R_JOB_TIMEOUT_MS = Number(process.env.R_JOB_TIMEOUT_MS) || 30_000;
+/** After repeated crashes R rests this long, then is tried again. */
+const R_COOLDOWN_MS = Number(process.env.R_COOLDOWN_MS) || 60_000;
+const R_RESPAWN_DELAY_MS = 500;
 
-function _disableRWorker(reason) {
+function _disableRWorker(reason, { permanent = false } = {}) {
   if (!_rEnabled) return;
   _rEnabled = false;
   console.error(`R worker disabled: ${reason}`);
 
   while (_rQueue.length > 0) {
-    const { reject } = _rQueue.shift();
-    reject(new Error(`R worker unavailable: ${reason}`));
+    const entry = _rQueue.shift();
+    clearTimeout(entry.timer);
+    entry.reject(new Error(`R worker unavailable: ${reason}`));
   }
   _rBusy = false;
   _httpgdPort = null;
+
+  // Crashing three times in a row is usually one poisonous input or a spike
+  // in memory, and it passes. Only a missing Rscript cannot fix itself.
+  if (permanent) return;
+  setTimeout(() => {
+    _rEnabled = true;
+    _rCrashes = 0;
+    console.log("R worker: enabled again after cooling down");
+    _drainRQueue();
+  }, R_COOLDOWN_MS).unref();
+}
+
+function _respawnSoon() {
+  setTimeout(() => {
+    getRWorker();
+    // Jobs that were waiting must be picked up here. Nothing else restarts
+    // the queue until the next new job arrives.
+    _drainRQueue();
+  }, R_RESPAWN_DELAY_MS);
 }
 
 function spawnRWorker() {
@@ -48,6 +78,8 @@ function spawnRWorker() {
 
   let lineBuf = "";
   proc.stdout.on("data", (chunk) => {
+    // A worker that was stopped can still flush a line. It answers no job.
+    if (_rWorker !== proc) return;
     lineBuf += chunk.toString();
     let nl;
     while ((nl = lineBuf.indexOf("\n")) !== -1) {
@@ -66,38 +98,41 @@ function spawnRWorker() {
     // Parse httpgd port announcement
     const portMatch = msg.match(/HTTPGD_PORT:(\d+)/);
     if (portMatch) {
-      _httpgdPort = parseInt(portMatch[1], 10);
-      console.log(`R worker: httpgd running on port ${_httpgdPort}`);
+      if (_rWorker === proc) _httpgdPort = parseInt(portMatch[1], 10);
+      console.log(`R worker: httpgd running on port ${portMatch[1]}`);
       return;
     }
     if (msg) console.error("R worker stderr:", msg);
   });
 
   proc.on("exit", (code) => {
-    if (!_rEnabled) return;
-    _rRestartCount += 1;
-    console.error(`R worker exited with code ${code}, restarting (${_rRestartCount}/${R_MAX_RESTARTS})...`);
-    // Reject any pending job
-    if (_rQueue.length > 0 && _rBusy) {
-      const { reject } = _rQueue.shift();
-      reject(new Error(`R worker crashed (exit ${code})`));
-      _rBusy = false;
-    }
+    // A worker stopped for a slow job was already replaced by the code that
+    // stopped it. Its exit is expected and is not a crash.
+    if (_rWorker !== proc) return;
     _rWorker = null;
     _httpgdPort = null; // httpgd dies with the worker
+    if (!_rEnabled) return;
 
-    if (_rRestartCount >= R_MAX_RESTARTS) {
-      _disableRWorker(`exceeded restart limit (${R_MAX_RESTARTS})`);
+    _rCrashes += 1;
+    console.error(`R worker exited with code ${code} (crash ${_rCrashes} of ${R_MAX_CRASHES} in a row)`);
+    // The job it was running dies with it. The jobs behind that one do not.
+    if (_rBusy && _rQueue.length > 0) {
+      const entry = _rQueue.shift();
+      clearTimeout(entry.timer);
+      entry.reject(new Error(`R worker crashed (exit ${code})`));
+    }
+    _rBusy = false;
+
+    if (_rCrashes >= R_MAX_CRASHES) {
+      _disableRWorker(`crashed ${R_MAX_CRASHES} times in a row`);
       return;
     }
-
-    // Respawn after brief delay
-    setTimeout(() => { getRWorker(); }, 500);
+    _respawnSoon();
   });
 
   proc.on("error", (err) => {
-    _rWorker = null;
-    _disableRWorker(err?.message || "failed to spawn Rscript");
+    if (_rWorker === proc) _rWorker = null;
+    _disableRWorker(err?.message || "failed to spawn Rscript", { permanent: true });
   });
 
   return proc;
@@ -111,60 +146,61 @@ function getRWorker() {
 }
 
 function _onRResponse(line) {
-  if (_rQueue.length === 0) {
-    console.error("R worker: unexpected response (no pending job):", line);
+  if (!_rBusy || _rQueue.length === 0) {
+    console.error("R worker: unexpected response (no running job):", line.slice(0, 200));
     return;
   }
-  const { resolve, reject } = _rQueue.shift();
+  const entry = _rQueue.shift();
+  clearTimeout(entry.timer);
   _rBusy = false;
+  _rCrashes = 0;
   try {
-    const result = JSON.parse(line);
-    resolve(result);
-  } catch (e) {
-    reject(new Error(`R worker returned invalid JSON: ${line}`));
+    entry.resolve(JSON.parse(line));
+  } catch {
+    entry.reject(new Error(`R worker returned invalid JSON: ${line.slice(0, 200)}`));
   }
   _drainRQueue();
+}
+
+/** Stops the running job because it ran too long, and replaces the worker it was running in. */
+function _stopSlowJob(entry) {
+  if (_rQueue[0] !== entry || !_rBusy) return;
+  _rQueue.shift();
+  _rBusy = false;
+  entry.reject(new Error(`R job ran longer than ${Math.round(entry.timeout / 1000)} s and was stopped`));
+  console.error(`R worker: stopped a job after ${Math.round(entry.timeout / 1000)} s; ${_rQueue.length} job(s) waiting`);
+
+  const worker = _rWorker;
+  _rWorker = null; // marks this worker's exit as expected
+  _httpgdPort = null;
+  if (worker) worker.kill("SIGKILL");
+  _respawnSoon();
 }
 
 function _drainRQueue() {
   if (_rBusy || _rQueue.length === 0) return;
   if (!_rEnabled) {
-    const { reject } = _rQueue.shift();
-    reject(new Error("R worker unavailable"));
-    _drainRQueue();
+    while (_rQueue.length > 0) _rQueue.shift().reject(new Error("R worker disabled"));
+    return;
+  }
+  const worker = getRWorker();
+  if (!worker) {
+    while (_rQueue.length > 0) _rQueue.shift().reject(new Error("R worker unavailable"));
     return;
   }
   _rBusy = true;
-  const { job } = _rQueue[0];
-  const worker = getRWorker();
-  if (!worker) {
-    const { reject } = _rQueue.shift();
-    _rBusy = false;
-    reject(new Error("R worker unavailable"));
-    _drainRQueue();
-    return;
-  }
-  worker.stdin.write(JSON.stringify(job) + "\n");
+  const entry = _rQueue[0];
+  entry.timer = setTimeout(() => _stopSlowJob(entry), entry.timeout);
+  worker.stdin.write(JSON.stringify(entry.job) + "\n");
 }
 
-function runR(job, timeout = 30000) {
+function runR(job, timeout = R_JOB_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     if (!_rEnabled) {
       reject(new Error("R worker disabled"));
       return;
     }
-
-    const timer = setTimeout(() => {
-      reject(new Error("R worker timeout — killing and restarting"));
-      // Kill the worker so it respawns clean
-      if (_rWorker) { _rWorker.kill(); _rWorker = null; }
-    }, timeout);
-
-    _rQueue.push({
-      job,
-      resolve: (result) => { clearTimeout(timer); resolve(result); },
-      reject: (err) => { clearTimeout(timer); reject(err); },
-    });
+    _rQueue.push({ job, timeout, timer: null, resolve, reject });
     _drainRQueue();
   });
 }
